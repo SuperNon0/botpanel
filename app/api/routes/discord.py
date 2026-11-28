@@ -75,3 +75,28 @@ async def list_forum_posts(channel_id: str = Query(...)) -> list[dict]:
     ]
     posts.sort(key=lambda p: p["name"])
     return posts
+
+
+@router.get("/threads")
+async def list_active_threads() -> list[dict]:
+    """Liste les fils et posts forum actifs de la guild (id utilisable comme salon)."""
+    guild = await _get_guild()
+    if guild is None:
+        return []
+    try:
+        threads = await guild.active_threads()
+    except discord.HTTPException as exc:
+        logger.warning("Impossible de lister les fils actifs : %s", exc)
+        threads = list(guild.threads)
+    result = [
+        {
+            "id": str(t.id),
+            "name": t.name,
+            "parent_id": str(t.parent_id or ""),
+            "parent": t.parent.name if t.parent else "",
+        }
+        for t in threads
+        if not t.archived
+    ]
+    result.sort(key=lambda t: (t["parent"], t["name"]))
+    return result
