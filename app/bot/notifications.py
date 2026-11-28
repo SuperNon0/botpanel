@@ -277,6 +277,13 @@ async def _get_or_create_thread(
         except (discord.NotFound, discord.HTTPException):
             pass
 
+    # Fil deja present dans le salon avec ce nom (cree a la main, ou oublie) :
+    # on le reprend au lieu d'en creer un doublon.
+    for t in channel.threads:
+        if t.name == group_name and not t.archived:
+            await repo.upsert(group_name, str(channel.id), str(t.id))
+            return t
+
     thread = await channel.create_thread(
         name=group_name,
         auto_archive_duration=10080,
@@ -337,14 +344,19 @@ async def _send_to_forum(
 
 
 async def send_notification_object(
-    notif: Notification, variables: dict | None = None, source: str | None = None
+    notif: Notification,
+    variables: dict | None = None,
+    source: str | None = None,
+    *,
+    use_groups: bool = False,
 ) -> discord.Message | None:
     """Envoie une notification selon son thread_mode.
 
     - none   : envoi direct dans le channel
     - thread : envoi dans un fil du channel texte (cree/recupere par group_name)
     - forum  : envoi dans un post du channel forum (cree/recupere par group_name)
-    Les tests et previews (notif.id == 0) ignorent thread/forum et vont dans le channel.
+    Les tests et previews (notif.id == 0) ignorent thread/forum et vont dans le channel,
+    sauf si `use_groups` (message rapide MCP, qui vise vraiment un fil / post).
 
     `variables` : valeurs dynamiques optionnelles (API) pour les {var:nom}.
     """
@@ -371,8 +383,8 @@ async def send_notification_object(
     view = await build_notification_view(notif, variables)
 
     message: discord.Message | None = None
-    log_detail: str | None = "ephemere (test)" if not notif.id else None
-    use_mode = notif.thread_mode if (notif.id and notif.group_name) else "none"
+    log_detail: str | None = "ephemere (test)" if not (notif.id or use_groups) else None
+    use_mode = notif.thread_mode if ((notif.id or use_groups) and notif.group_name) else "none"
 
     mention_content: str | None = notif.mention or None
 

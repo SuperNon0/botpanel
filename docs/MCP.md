@@ -81,10 +81,10 @@ Puis redémarre Claude Desktop.
 |-------|------|
 | `list_notifications` | Liste les notifications (slug, titre, groupe) |
 | `send_notification` | Déclenche une notif existante (par slug, + variables) |
-| `create_notification` | Crée une nouvelle notification (titre, message, salon, couleur, champs, **images**, **boutons d'action** HA / lien / webhook, boutons Supprimer/Snooze) |
-| `update_notification` | Modifie une notification existante (par slug) — seuls les champs fournis changent ; peut la renommer |
+| `create_notification` | Crée une nouvelle notification (titre, message, **destination** salon / fil / post forum, mention, couleur, champs, **images**, **boutons d'action** HA / lien / webhook, boutons Supprimer/Snooze, horodatage) |
+| `update_notification` | Modifie une notification existante (par slug) — seuls les champs fournis changent (destination comprise) ; peut la renommer |
 | `delete_notification` | Supprime définitivement une notification (par slug) |
-| `send_quick_message` | Envoie un message ponctuel sur un salon Discord (sans sauvegarder) |
+| `send_quick_message` | Envoie un message ponctuel (sans sauvegarder) dans un salon, un **fil** ou un **post forum**, nouveau ou existant ; champs, mention, boutons **lien** |
 | `get_state` | État : bot en ligne, envois du jour / total, dernière alerte |
 | `list_history` | Historique (envois, commandes, monitoring, clics), filtrable par type |
 | `list_errors` | Erreurs récentes : échecs de l'historique + avertissements/erreurs du serveur depuis le dernier redémarrage |
@@ -108,7 +108,7 @@ Puis redémarre Claude Desktop.
 | `preview_notification` | Aperçu d'une notification avec les vraies valeurs HA, **sans l'envoyer** |
 | `duplicate_command` | Duplique une commande (copie `<nom>-copie`, créée désactivée) |
 | `duplicate_monitoring` | Duplique un bloc (copie créée inactive) |
-| `list_channels` | Liste les salons Discord (texte, ou `kind=forum`) avec leur id |
+| `list_channels` | Liste les salons Discord (texte, `kind=forum`, ou `kind=thread` pour les fils / posts actifs) avec leur id |
 | `list_forum_posts` | Liste les posts actifs d'un salon forum |
 | `list_favorite_channels` / `set_favorite_channel` / `delete_favorite_channel` | Gère les salons favoris |
 | `list_threads` / `delete_thread` | Liste les fils Discord des groupes / en oublie un (le prochain envoi recrée un fil) |
@@ -120,6 +120,22 @@ Puis redémarre Claude Desktop.
 | `check_update` | Vérifie si une mise à jour du code est disponible (git) — lecture seule |
 | `update_site` | **Sauvegarde le code** puis met à jour + redémarre — **n'agit QUE si `confirm="OUI"`** |
 | `rollback_site` | Revient à la dernière sauvegarde + redémarre — **n'agit QUE si `confirm="OUI"`** |
+
+### Destination (salon, fil, forum)
+
+`create_notification`, `update_notification` et `send_quick_message` prennent les mêmes paramètres, comme le choix « mode d'envoi » de l'éditeur :
+
+| Paramètre | Effet |
+|---|---|
+| `destination` | `channel` (défaut) = dans le salon ; `thread` = dans un fil du salon texte ; `forum` = dans un post du salon forum (`channel_id` = id du forum) |
+| `thread_name` | Nom du fil ou du post (requis avec `thread` / `forum`). S'il existe déjà, il est repris ; sinon il est créé |
+| `thread_id` | Id d'un fil ou post **existant** (voir `list_channels kind=thread` ou `list_forum_posts`) : on poste directement dedans |
+| `mention` | Texte au-dessus de l'embed pour notifier (`@everyone`, `<@&ID_ROLE>`…) |
+
+Exemple : « envoie un message rapide dans le forum Sauvegardes, post *Proxmox* » →
+`send_quick_message {channel_id: <id forum>, destination: "forum", thread_name: "Proxmox", …}`.
+
+Un message rapide n'est pas enregistré : il n'accepte que des boutons **lien**. Pour des boutons HA ou webhook, crée une notification puis envoie-la.
 
 ### Mise à jour pilotée par Claude (sécurisée)
 Claude peut mettre à jour l'instance, mais avec une **double sécurité** :

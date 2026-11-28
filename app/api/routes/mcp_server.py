@@ -116,6 +116,116 @@ def _button_summary(b) -> str:
     return f"« {b.label} » ({b.ha_service})"
 
 
+
+# Destination d'une notification / d'un message rapide : salon, fil ou post forum.
+_DEST_PROPS = {
+    "destination": {
+        "type": "string",
+        "enum": ["channel", "thread", "forum"],
+        "description": "Où poster : channel = directement dans le salon (défaut) ; thread = dans un fil "
+        "du salon texte, nommé thread_name (repris s'il existe, créé sinon) ; forum = dans un post du "
+        "salon forum (channel_id = id du forum), nommé thread_name (post existant repris, sinon nouveau post).",
+    },
+    "thread_name": {
+        "type": "string",
+        "description": "Nom du fil (thread) ou du post forum. Requis si destination = thread ou forum.",
+    },
+    "thread_id": {
+        "type": "string",
+        "description": "Id d'un fil ou post forum EXISTANT (voir list_channels kind=thread / list_forum_posts) : "
+        "poste directement dedans. Remplace channel_id et destination.",
+    },
+    "mention": {
+        "type": "string",
+        "description": "Texte au-dessus de l'embed pour notifier, ex. \"@everyone\", \"<@&ID_ROLE>\", \"<@ID_USER>\".",
+    },
+}
+
+_MODE_OF = {"channel": "none", "thread": "thread", "forum": "forum", "none": "none"}
+
+
+def _apply_destination(args: dict, data: dict) -> None:
+    """Applique destination / thread_name / thread_id / mention (forme MCP) sur `data`.
+
+    `data` : dict d'une NotificationIn (channel_id, thread_mode, group_name, mention).
+    Seuls les champs fournis changent. Leve ValueError si incoherent.
+    """
+    if "mention" in args:
+        data["mention"] = (args.get("mention") or "").strip() or None
+    if "thread_name" in args:
+        data["group_name"] = (args.get("thread_name") or "").strip() or None
+    if "destination" in args and args.get("destination"):
+        dest = str(args["destination"]).strip()
+        if dest not in _MODE_OF:
+            raise ValueError("destination doit valoir channel, thread ou forum.")
+        data["thread_mode"] = _MODE_OF[dest]
+    thread_id = str(args.get("thread_id") or "").strip()
+    if thread_id:
+        # Fil / post existant : on poste directement dedans (un fil Discord
+        # s'adresse comme un salon), sans logique de groupe.
+        data["channel_id"] = thread_id
+        data["thread_mode"] = "none"
+        data["group_name"] = None
+    mode = data.get("thread_mode") or "none"
+    if mode == "none" and "destination" in args and not thread_id:
+        data["group_name"] = None
+    if mode in ("thread", "forum") and not data.get("group_name"):
+        raise ValueError(f"thread_name est requis avec destination = {'thread' if mode == 'thread' else 'forum'}.")
+
+
+def _destination_summary(n) -> str:
+    mode = getattr(n, "thread_mode", "none") or "none"
+    if mode == "thread" and n.group_name:
+        return f"fil « {n.group_name} » du salon {n.channel_id}"
+    if mode == "forum" and n.group_name:
+        return f"post « {n.group_name} » du forum {n.channel_id}"
+    return f"salon {n.channel_id}"
+
+
+async def _destination_warning(channel_id: str, mode: str) -> str:
+    """Avertit (sans bloquer) si le type de salon ne colle pas au mode choisi."""
+    try:
+        import discord
+
+        from app.bot.client import bot
+        from app.bot.notifications import _resolve_channel
+
+        if not bot.is_ready() or not channel_id:
+            return ""
+        ch = await _resolve_channel(channel_id)
+    except Exception:  # noqa: BLE001 — simple vérification de confort
+        return ""
+    if ch is None:
+        return f"\n⚠️ Salon {channel_id} introuvable pour le bot."
+    if mode == "forum" and not isinstance(ch, discord.ForumChannel):
+        return f"\n⚠️ {channel_id} n'est pas un salon forum : utilise list_channels kind=forum."
+    if mode == "thread" and not isinstance(ch, discord.TextChannel):
+        return f"\n⚠️ {channel_id} n'est pas un salon texte : un fil se crée dans un salon texte."
+    if mode == "none" and isinstance(ch, discord.ForumChannel):
+        return "\n⚠️ C'est un salon forum : choisis destination=forum + thread_name, ou un thread_id existant."
+    return ""
+
+
+_FIELDS_SCHEMA = {
+    "type": "array",
+    "description": "Champs en grille : liste d'objets {name, value, inline}.",
+    "items": {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string"},
+            "value": {"type": "string"},
+            "inline": {"type": "boolean", "description": "Côte à côte (défaut true) ou sur toute la largeur."},
+        },
+        "required": ["name", "value"],
+    },
+}
+
+_NOTIF_EXTRA_PROPS = {
+    "show_timestamp": {"type": "boolean", "description": "Affiche la date/heure d'envoi en pied de l'embed."},
+    "snooze_minutes": {"type": "integer", "minimum": 1, "description": "Durée du bouton Snooze en minutes (défaut 15)."},
+}
+
+
 TOOLS = [
     {
         "name": "list_notifications",
@@ -143,7 +253,8 @@ TOOLS = [
     {
         "name": "create_notification",
         "description": "Crée une nouvelle notification permanente dans BotPanel. "
-        "Le slug doit être unique (minuscules, chiffres, underscore).",
+        "Le slug doit être unique (minuscules, chiffres, underscore). Destination au choix : salon, "
+        "fil d'un salon texte, post d'un forum (nouveau ou existant), ou fil existant (thread_id).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -157,18 +268,9 @@ TOOLS = [
                 "color": {"type": "string", "description": "Couleur hex, ex. \"#e8c547\"."},
                 "footer": {"type": "string", "description": "Texte de pied de page (optionnel)."},
                 "list_group": {"type": "string", "description": "Groupe de rangement sur le site (optionnel)."},
-                "fields": {
-                    "type": "array",
-                    "description": "Champs en grille : liste d'objets {name, value}.",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "name": {"type": "string"},
-                            "value": {"type": "string"},
-                        },
-                        "required": ["name", "value"],
-                    },
-                },
+                **_DEST_PROPS,
+                "fields": _FIELDS_SCHEMA,
+                **_NOTIF_EXTRA_PROPS,
                 "image_url": {"type": "string", "description": "Grande image affichée sous le texte (URL)."},
                 "icon_url": {"type": "string", "description": "Petite image (miniature) en haut à droite (URL)."},
                 "delete_button": {"type": "boolean", "description": "Ajoute le bouton intégré « Supprimer »."},
@@ -180,8 +282,8 @@ TOOLS = [
     },
     {
         "name": "send_quick_message",
-        "description": "Envoie un message ponctuel sur un salon Discord, SANS créer "
-        "de notification permanente.",
+        "description": "Envoie un message ponctuel sur Discord, SANS créer de notification permanente : "
+        "dans un salon, un fil (nouveau ou existant), ou un post forum (nouveau ou existant).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -194,6 +296,15 @@ TOOLS = [
                 "color": {"type": "string", "description": "Couleur hex, ex. \"#e8c547\"."},
                 "image_url": {"type": "string", "description": "Grande image sous le texte (URL, optionnel)."},
                 "icon_url": {"type": "string", "description": "Miniature en haut à droite (URL, optionnel)."},
+                "footer": {"type": "string", "description": "Pied de page (optionnel)."},
+                "fields": _FIELDS_SCHEMA,
+                **_DEST_PROPS,
+                "buttons": {
+                    **_BUTTONS_SCHEMA,
+                    "description": "Boutons LIEN uniquement (action=link, url requise) : un message rapide n'est "
+                    "pas enregistré, donc ses boutons HA / webhook ne pourraient pas répondre. Pour ceux-là, "
+                    "crée une notification (create_notification) puis send_notification.",
+                },
             },
             "required": ["title", "message"],
         },
@@ -284,14 +395,11 @@ TOOLS = [
                 "icon_url": {"type": "string"},
                 "delete_button": {"type": "boolean"},
                 "snooze_button": {"type": "boolean"},
+                **_NOTIF_EXTRA_PROPS,
+                **_DEST_PROPS,
                 "fields": {
-                    "type": "array",
-                    "description": "Remplace TOUS les champs par cette liste {name, value}.",
-                    "items": {
-                        "type": "object",
-                        "properties": {"name": {"type": "string"}, "value": {"type": "string"}},
-                        "required": ["name", "value"],
-                    },
+                    **_FIELDS_SCHEMA,
+                    "description": "Remplace TOUS les champs par cette liste {name, value, inline}.",
                 },
                 "buttons": {
                     **_BUTTONS_SCHEMA,
@@ -357,16 +465,16 @@ async def _tool_create_notification(args: dict) -> str:
     slug = (args.get("slug") or "").strip()
     if await repo.get_by_slug(slug) is not None:
         raise ValueError(f"Le slug '{slug}' existe déjà.")
-    fields = [
-        NotificationField(name=f.get("name", ""), value_template=f.get("value", ""), position=i)
-        for i, f in enumerate(args.get("fields") or [])
-    ]
-    buttons = []
-    for i, b in enumerate(args.get("buttons") or []):
-        buttons.append(NotificationButton(**_button_kwargs(b), position=i))
+    fields = _fields_from_args(args.get("fields"))
+    buttons = _buttons_from_args(args.get("buttons"))
+    dest = {"channel_id": (args.get("channel_id") or _default_channel()), "thread_mode": "none",
+            "group_name": None, "mention": None}
+    _apply_destination(args, dest)
     payload = NotificationIn(
         slug=slug,
-        channel_id=(args.get("channel_id") or _default_channel()),
+        **dest,
+        show_timestamp=bool(args.get("show_timestamp")),
+        snooze_minutes=int(args.get("snooze_minutes") or 15),
         title=args.get("title", ""),
         message=args.get("message", ""),
         color=_parse_color(args.get("color")),
@@ -386,19 +494,35 @@ async def _tool_create_notification(args: dict) -> str:
     if fields:
         extra.append(f"{len(fields)} champ(s)")
     suffix = (" — " + ", ".join(extra)) if extra else ""
-    return f"✅ Notification créée : slug '{notif.slug}' (id {notif.id}){suffix}. Déclenche-la avec send_notification."
+    warn = await _destination_warning(notif.channel_id, notif.thread_mode)
+    return (
+        f"✅ Notification créée : slug '{notif.slug}' (id {notif.id}), vers {_destination_summary(notif)}{suffix}. "
+        f"Déclenche-la avec send_notification.{warn}"
+    )
 
 
 async def _tool_send_quick_message(args: dict) -> str:
     from app.bot.notifications import send_notification_object
 
-    channel_id = (args.get("channel_id") or _default_channel()).strip()
-    if not channel_id:
-        raise ValueError("Aucun salon : fournis 'channel_id' ou configure un salon par défaut.")
+    dest = {"channel_id": (args.get("channel_id") or _default_channel()).strip(), "thread_mode": "none",
+            "group_name": None, "mention": None}
+    _apply_destination(args, dest)
+    if not dest["channel_id"]:
+        raise ValueError("Aucun salon : fournis 'channel_id' (ou 'thread_id') ou configure un salon par défaut.")
+    buttons = _buttons_from_args(args.get("buttons"))
+    bad = [b.label for b in buttons if b.action != "link"]
+    if bad:
+        raise ValueError(
+            "Un message rapide n'accepte que des boutons lien (action=link). Pour un bouton HA ou webhook "
+            f"({', '.join(bad)}), crée une notification avec create_notification puis envoie-la."
+        )
     notif = Notification(
         id=0,
         slug="_mcp_quick",
-        channel_id=channel_id,
+        **dest,
+        footer=args.get("footer") or None,
+        fields=_fields_from_args(args.get("fields")),
+        buttons=buttons,
         title=args.get("title", ""),
         message=args.get("message", ""),
         color=_parse_color(args.get("color"), default=0xE8C547),
@@ -406,10 +530,14 @@ async def _tool_send_quick_message(args: dict) -> str:
         image_url=args.get("image_url") or None,
         show_timestamp=True,
     )
-    msg = await send_notification_object(notif, source="mcp")
+    msg = await send_notification_object(notif, source="mcp", use_groups=True)
     if msg is None:
-        raise RuntimeError("Échec de l'envoi (salon injoignable ou bot hors ligne).")
-    return f"✅ Message envoyé sur le salon {channel_id} (message Discord {msg.id})."
+        warn = await _destination_warning(notif.channel_id, notif.thread_mode)
+        raise RuntimeError(f"Échec de l'envoi (salon injoignable, mauvais type de salon ou bot hors ligne).{warn}")
+    where = _destination_summary(notif)
+    if args.get("thread_id"):
+        where = f"fil {notif.channel_id}"
+    return f"✅ Message envoyé dans le {where} (message Discord {msg.id}, fil/salon {msg.channel.id})."
 
 
 async def _tool_get_state(args: dict) -> str:
@@ -457,7 +585,12 @@ def _log_line(l) -> str:
 
 def _fields_from_args(raw) -> list:
     return [
-        NotificationField(name=f.get("name", ""), value_template=f.get("value", ""), position=i)
+        NotificationField(
+            name=f.get("name", ""),
+            value_template=f.get("value", ""),
+            inline=f.get("inline") is not False,
+            position=i,
+        )
         for i, f in enumerate(raw or [])
     ]
 
@@ -509,6 +642,11 @@ async def _tool_update_notification(args: dict) -> str:
         data["delete_button"] = bool(args["delete_button"])
     if "snooze_button" in args:
         data["snooze_button"] = bool(args["snooze_button"])
+    if "show_timestamp" in args:
+        data["show_timestamp"] = bool(args["show_timestamp"])
+    if args.get("snooze_minutes"):
+        data["snooze_minutes"] = int(args["snooze_minutes"])
+    _apply_destination(args, data)
     if "fields" in args:
         data["fields"] = _fields_from_args(args["fields"])
     if "buttons" in args:
@@ -525,7 +663,10 @@ async def _tool_update_notification(args: dict) -> str:
     if await repo.update(existing.id, payload) is None:
         raise RuntimeError("Mise à jour échouée.")
     suffix = f" (renommée '{payload.slug}')" if renamed else ""
-    return f"✅ Notification '{slug}' mise à jour{suffix}."
+    warn = ""
+    if any(k in args for k in ("channel_id", "destination", "thread_id")):
+        warn = await _destination_warning(payload.channel_id, payload.thread_mode)
+    return f"✅ Notification '{slug}' mise à jour{suffix}, vers {_destination_summary(payload)}.{warn}"
 
 
 HANDLERS = {
@@ -1284,10 +1425,17 @@ TOOLS.extend([
     {
         "name": "list_channels",
         "description": "Liste les salons du serveur Discord (nom, catégorie, id), pour trouver l'id d'un salon "
-        "à partir de son nom. kind=forum pour les forums.",
+        "à partir de son nom. kind=forum pour les forums, kind=thread pour les fils / posts actifs.",
         "inputSchema": {
             "type": "object",
-            "properties": {"kind": {"type": "string", "enum": ["text", "forum"], "description": "Défaut : text."}},
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": ["text", "forum", "thread"],
+                    "description": "text = salons texte (défaut), forum = salons forum, thread = fils et posts "
+                    "actifs (leur id sert de thread_id).",
+                }
+            },
         },
     },
     {
@@ -1451,7 +1599,9 @@ async def _tool_preview_notification(args: dict) -> str:
             lines.append(f"{label} : {await r(url)}")
     if notif.buttons:
         lines.append("Boutons : " + ", ".join(_button_summary(b) for b in notif.buttons))
-    lines.append(f"Salon : {notif.channel_id} · couleur #{notif.color:06x}")
+    if notif.mention:
+        lines.append(f"Mention : {notif.mention}")
+    lines.append(f"Destination : {_destination_summary(notif)} · couleur #{notif.color:06x}")
     return "Aperçu (non envoyé) :\n" + "\n".join(lines)
 
 
@@ -1477,6 +1627,14 @@ async def _tool_list_channels(args: dict) -> str:
 
     if not bot.is_ready():
         raise RuntimeError("Bot Discord hors ligne : impossible de lister les salons.")
+    if args.get("kind") == "thread":
+        from app.api.routes.discord import list_active_threads
+
+        threads = await list_active_threads()
+        if not threads:
+            return "Aucun fil ni post actif."
+        lines = [f"- {t['name']} — id {t['id']} · dans #{t['parent']} ({t['parent_id']})" for t in threads]
+        return f"{len(threads)} fil(s) / post(s) actif(s) :\n" + "\n".join(lines)
     forum = args.get("kind") == "forum"
     channels = await (list_forum_channels() if forum else list_text_channels())
     if not channels:
