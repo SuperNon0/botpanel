@@ -18,6 +18,13 @@
   <link rel="preload" href="/static/encre/polices/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/encre/polices.css?v=1">
   <link rel="stylesheet" href="/static/encre/encre.css?v=1">
-  <link rel="stylesheet" href="/static/css/botpanel.css?v=2">
+  <link rel="stylesheet" href="/static/css/botpanel.css?v=3">
   <script defer src="/static/encre/encre.js?v=1"></script>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <!-- Écran d'accueil. use-credentials : le manifest doit être lu avec la
+       session (Cloudflare Access), sinon Android garde une icône générique. -->
+  <link rel="manifest" href="/manifest.webmanifest?v=3" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BotPanel">

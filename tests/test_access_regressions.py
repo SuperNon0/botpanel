@@ -96,6 +96,18 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json(), {"status": "sent", "message_id": "42"})
         send.assert_awaited_once_with("ha_test", {"device": "test"}, source="api")
 
+    async def test_home_screen_icons_stay_public_in_cloudflare_only_mode(self):
+        await self.settings.set_many({"cf_allow_local": False})
+        for path in ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):
+            response = await self.client.get(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["content-type"], "image/png")
+        manifest = (await self.client.get("/manifest.webmanifest")).json()
+        purposes = {icon["purpose"] for icon in manifest["icons"]}
+        self.assertEqual(purposes, {"any", "maskable"})
+        for icon in manifest["icons"]:
+            self.assertEqual((await self.client.get(icon["src"])).status_code, 200)
+
 
 class DiscordTests(unittest.IsolatedAsyncioTestCase):
     async def test_ha_command_requires_admin_and_allowed_service(self):

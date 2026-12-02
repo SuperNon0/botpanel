@@ -37,7 +37,8 @@ logger = logging.getLogger(__name__)
 
 # Chemins toujours accessibles, meme en mode configuration (sinon on ne pourrait
 # pas afficher /setup, servir le CSS, ni verifier l'etat du service).
-_SETUP_ALLOWED_PREFIXES = ("/login", "/setup", "/api/setup", "/static", "/health", "/api/system")
+_SETUP_ALLOWED_PREFIXES = ("/login", "/setup", "/api/setup", "/static", "/health", "/api/system",
+                           "/manifest.webmanifest", "/apple-touch-icon")
 
 # Chemins toujours accessibles meme quand la protection par mot de passe est active :
 # - la page de connexion et son API
@@ -49,7 +50,7 @@ _AUTH_PUBLIC_PREFIXES = (
     # jamais derrière le login humain.
     "/mcp",
     # PWA : le manifest et le service worker doivent rester accessibles.
-    "/manifest.webmanifest", "/sw.js",
+    "/manifest.webmanifest", "/sw.js", "/apple-touch-icon",
 )
 
 
