@@ -264,6 +264,30 @@
 </div>
   </div>
 </details>
+
+<details class="card group-card settings-section" data-sec="ecran-accueil">
+  <summary>
+    <span class="group-arrow">&#9656;</span>
+    <span class="sec-ico"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-download"/></svg></span>
+    <span class="group-name">Ajouter l'application à l'écran d'accueil</span>
+    <span class="sec-sub">icône · installation</span>
+  </summary>
+  <div class="sec-body">
+<div class="sub-block">
+  <h3>Icône et installation<button type="button" class="help-dot" data-help="pwa_install">?</button></h3>
+  <div class="pwa-install">
+    <figure class="pwa-preview">
+      <img src="/apple-touch-icon.png?v=3" width="72" height="72" alt="Icône BotPanel">
+      <figcaption>BotPanel</figcaption>
+    </figure>
+    <div class="pwa-steps">
+      <p class="hint" id="pwa-hint">Chargement…</p>
+      <button type="button" class="btn btn-primary" id="pwa-install-btn" hidden>Installer</button>
+    </div>
+  </div>
+</div>
+  </div>
+</details>
 {% endblock %}
 
 {% block scripts %}
@@ -783,6 +807,49 @@ document.querySelectorAll("[data-reveal]").forEach(btn => btn.addEventListener("
   btn.textContent = show ? "Masquer" : "Afficher";
 }));
 
+// ============================================================
+// Écran d'accueil : explication selon l'appareil + bouton Installer
+// ============================================================
+function bindPwaInstall() {
+  const hint = document.getElementById("pwa-hint");
+  const btn = document.getElementById("pwa-install-btn");
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const SHARE = '<svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-share"/></svg>';
+  function render() {
+    btn.hidden = true;
+    if (installed()) {
+      hint.innerHTML = "L'application est déjà installée sur cet appareil.";
+    } else if (window.bpInstallPrompt) {
+      hint.innerHTML = "Appuie sur <b>Installer</b> : l'icône ci-contre arrive sur ton écran d'accueil.";
+      btn.hidden = false;
+    } else if (ios) {
+      hint.innerHTML = "Dans Safari : " + SHARE + " <b>Partager</b>, puis <b>Sur l'écran d'accueil</b>.";
+    } else if (android) {
+      hint.innerHTML = "Menu <b>⋮</b> du navigateur, puis <b>Installer l'application</b> (ou <b>Ajouter à l'écran d'accueil</b>).";
+    } else {
+      hint.innerHTML = "Utilise l'icône d'installation dans la barre d'adresse, ou le menu du navigateur.";
+    }
+  }
+  btn.addEventListener("click", async () => {
+    const ev = window.bpInstallPrompt;
+    if (!ev) return render();
+    ev.prompt();
+    try {
+      const { outcome } = await ev.userChoice;
+      if (outcome === "accepted") toast("Application ajoutée à l'écran d'accueil");
+    } catch { /* ignore */ }
+    window.bpInstallPrompt = null;
+    render();
+  });
+  document.addEventListener("bp-install-ready", render);
+  document.addEventListener("bp-installed", render);
+  render();
+}
+
+bindPwaInstall();
 bindSections();
 loadHomeUrl();
 loadSystemInfo();

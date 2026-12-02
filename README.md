@@ -46,6 +46,8 @@ Le site est l'interface d'administration du bot, accessible sur `http://IP_LXC:8
 > **États vides illustrés** : quand une liste est vide, un écran avec icône + message + bouton d'action s'affiche (au lieu d'un simple texte).
 >
 > **PWA installable** : BotPanel peut être **ajouté à l'écran d'accueil** (mobile/desktop) et s'ouvre en plein écran comme une app. Fourni par `manifest.webmanifest` + `sw.js` (service worker, servis à la racine) et les icônes `static/icons/`. Le service worker fait du **network-first** avec repli hors-ligne et **ne met jamais en cache les appels `/api/`** (données live / webhooks machines).
+>
+> **Ajouter à l'écran d'accueil** : **Paramètres → Ajouter l'application à l'écran d'accueil** montre l'icône qui sera affichée et la marche à suivre selon l'appareil (iPhone : Safari → Partager → « Sur l'écran d'accueil » ; Android / ordinateur : bouton **Installer** quand le navigateur le propose, sinon son menu). Icônes : `apple-touch-icon.png` 180 px **opaque** (aussi servie à la racine `/apple-touch-icon.png`, publique), `icon-192/512` et `icon-maskable-192/512` pour Android, régénérables avec `python tools/gen_icons.py` depuis le dessin du logo. Le manifest est lu **avec la session** (`crossorigin="use-credentials"`), sinon derrière Cloudflare Access Android ne le voit pas et pose une icône générique. Une ancienne icône (capture, lettre) : supprimer le raccourci, recharger, l'ajouter à nouveau.
 
 > **Design « encre »** : le panel suit le design « encre » (le même que cinéthèque). Le kit complet est dans [`design-encre/`](design-encre/LISEZMOI.md) ; ses fichiers sont servis depuis `static/encre/` (`encre.css`, `encre.js`, `polices.css` + `polices/`, `icones.svg`) et `static/css/botpanel.css` habille les briques propres au panel avec les mêmes jetons. Ce qu'il apporte :
 > - **Thème clair / sombre** automatique (suit l'appareil) ou forcé, et **couleur d'accent au choix** (or, ambre, corail, menthe ou lavande, par défaut lavande) dans **Paramètres → Apparence**. Le choix reste **sur l'appareil** (navigateur).
@@ -111,6 +113,7 @@ Chaque réglage n'affiche qu'**une phrase courte** ; les explications détaillé
 - **🔌 Intégrations** : **clé API unique** (HA, Proxmox, Claude) **masquée par défaut** (bouton 👁 Afficher, Copier sans l'afficher, Régénérer), **secret des boutons webhook** (masqué, Copier, Régénérer), diagnostic du module Home Assistant, et URLs du serveur **MCP** pour Claude (l'URL contenant la clé est masquée aussi)
 - **🔒 Compte & sécurité** : mot de passe admin (LAN) et **Cloudflare / Accès** (équipe + AUD + **Tester**, option « accès uniquement Cloudflare »)
 - **💾 Sauvegarde** : export/import JSON de toute la configuration
+- **📲 Ajouter l'application à l'écran d'accueil** (`#ecran-accueil`) : aperçu de l'icône, consigne adaptée à l'appareil (iPhone, Android, ordinateur) et bouton **Installer** quand le navigateur le permet
 
 ### Historique (`/historique`)
 
@@ -335,6 +338,7 @@ ok = hmac.compare_digest(expected, request.headers["X-BotPanel-Signature"])
 |---------|-------|-------|
 | `GET` | `/manifest.webmanifest` | Manifest PWA (installable) |
 | `GET` | `/sw.js` | Service worker (repli hors-ligne, ne cache jamais `/api/`) |
+| `GET` | `/apple-touch-icon.png` | Icône iOS 180 px opaque (publique, aussi `-precomposed`) |
 
 ### Pages web
 

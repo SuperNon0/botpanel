@@ -189,6 +189,19 @@ window.BP_HELP["ha_integration"] = {
     '<div class="hbox hbox-tip">Installation : dossier <code>custom_components/botpanel/</code> du dépôt (compatible HACS), puis ajoute l\'intégration avec l\'URL de BotPanel + la <b>Clé API</b>.</div>',
 };
 
+window.BP_HELP["pwa_install"] = {
+  title: "Ajouter à l'écran d'accueil",
+  html:
+    '<p>BotPanel s\'ouvre alors en plein écran, comme une app, avec l\'icône affichée ici.</p>' +
+    '<ul>' +
+    '<li><b>iPhone / iPad</b> : dans <b>Safari</b>, bouton <b>Partager</b> (carré avec une flèche), puis <b>Sur l\'écran d\'accueil</b> et <b>Ajouter</b>.</li>' +
+    '<li><b>Android</b> : le bouton <b>Installer</b> apparaît ici quand Chrome le permet. Sinon, menu <b>⋮</b> puis <b>Installer l\'application</b> ou <b>Ajouter à l\'écran d\'accueil</b>.</li>' +
+    '<li><b>Ordinateur</b> (Chrome, Edge) : bouton <b>Installer</b> ici, ou icône d\'installation à droite de la barre d\'adresse.</li>' +
+    '</ul>' +
+    '<div class="hbox hbox-tip">Une ancienne icône (capture d\'écran, lettre) ? Supprime le raccourci de l\'écran d\'accueil, recharge cette page, puis ajoute-le à nouveau.</div>' +
+    '<div class="hbox hbox-info">Derrière Cloudflare Access, connecte-toi d\'abord au panel dans le navigateur avant d\'ajouter l\'icône.</div>',
+};
+
 window.BP_HELP["home_url"] = {
   title: "URL d'accueil",
   html:

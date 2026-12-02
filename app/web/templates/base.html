@@ -16,12 +16,20 @@
 <head>
   {% include "_encre_head.html" %}
   <title>{% block title %}BotPanel{% endblock %}</title>
-  <!-- PWA (installable sur écran d'accueil) -->
-  <meta name="apple-mobile-web-app-capable" content="yes">
+  <!-- PWA : manifest + icônes dans _encre_head.html. -->
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="botpanel">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+  <script>
+    /* Android / ordinateur : garde l'invitation d'installation pour le bouton
+       « Installer » de Paramètres → Écran d'accueil (elle arrive très tôt). */
+    window.addEventListener("beforeinstallprompt", function (e) {
+      e.preventDefault(); window.bpInstallPrompt = e;
+      document.dispatchEvent(new Event("bp-install-ready"));
+    });
+    window.addEventListener("appinstalled", function () {
+      window.bpInstallPrompt = null;
+      document.dispatchEvent(new Event("bp-installed"));
+    });
+  </script>
 </head>
 <body data-page="{{ active_page }}">
 
@@ -85,7 +93,7 @@
 <script src="/static/js/emoji.js"></script>
 <script src="/static/js/anim.js"></script>
 <script src="/static/js/editor.js?v=3"></script>
-<script src="/static/js/help-content.js?v=6"></script>
+<script src="/static/js/help-content.js?v=7"></script>
 <script src="/static/js/help.js?v=3"></script>
 <script src="/static/js/ux.js?v=2"></script>
 <script>
@@ -109,6 +117,7 @@ document.addEventListener("DOMContentLoaded", () => {
     { titre: "Nouvelle commande", icone: "plus", mots: "créer ajouter slash", href: "/commands/new" },
     { titre: "Nouveau bloc de monitoring", icone: "plus", mots: "créer ajouter suivi", href: "/monitoring/new" },
     { titre: "Apparence", sous: "Couleur d'accent, thème", icone: "palette", mots: "couleur theme clair sombre", href: "/settings#apparence" },
+    { titre: "Ajouter à l'écran d'accueil", sous: "Icône, installation", icone: "download", mots: "installer app pwa iphone android raccourci", href: "/settings#ecran-accueil" },
   ];
 });
 

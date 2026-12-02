@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from app.auth import cf_config
@@ -20,8 +20,9 @@ router = APIRouter()
 # PWA : manifest + service worker (servis a la racine pour un scope "/").
 # ----------------------------------------------------------------------
 _MANIFEST = {
+    "id": "/",
     "name": "BotPanel",
-    "short_name": "botpanel",
+    "short_name": "BotPanel",
     "description": "Bot Discord x Home Assistant — panneau d'administration",
     "lang": "fr",
     "start_url": "/dashboard",
@@ -31,16 +32,19 @@ _MANIFEST = {
     "background_color": "#0b0f17",
     "theme_color": "#0b0f17",
     "icons": [
-        {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-        {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-        {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        {"src": "/static/icons/icon-192.png?v=3", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+        {"src": "/static/icons/icon-512.png?v=3", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        {"src": "/static/icons/icon-maskable-192.png?v=3", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+        {"src": "/static/icons/icon-maskable-512.png?v=3", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
     ],
 }
+
+_ICONS_DIR = Path(__file__).resolve().parents[2] / "web" / "static" / "icons"
 
 # Service worker : network-first, cache de repli hors-ligne. Ne met JAMAIS en
 # cache les appels /api/ (donnees live / webhooks machines).
 _SERVICE_WORKER = """\
-const CACHE = 'botpanel-v2';  // suit la version du site (design « encre »)
+const CACHE = 'botpanel-v3';  // suit la version du site (design « encre »)
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) =>
@@ -67,6 +71,14 @@ self.addEventListener('fetch', (e) => {
 @router.get("/manifest.webmanifest", include_in_schema=False)
 async def pwa_manifest():
     return JSONResponse(_MANIFEST, media_type="application/manifest+json")
+
+
+@router.api_route("/apple-touch-icon.png", methods=["GET", "HEAD"], include_in_schema=False)
+@router.api_route("/apple-touch-icon-precomposed.png", methods=["GET", "HEAD"], include_in_schema=False)
+async def apple_touch_icon():
+    # iOS cherche aussi cette adresse à la racine (icône d'écran d'accueil).
+    return FileResponse(_ICONS_DIR / "apple-touch-icon.png", media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=86400"})
 
 
 @router.get("/sw.js", include_in_schema=False)
