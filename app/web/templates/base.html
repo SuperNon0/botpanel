@@ -8,11 +8,11 @@
   ("commands", "/commands", "hash", "Commandes", "Commandes"),
   ("monitoring", "/monitoring", "signal", "Monitoring", "Suivi"),
   ("historique", "/historique", "clock", "Historique", "Historique"),
-  ("settings", "/settings", "gear", "Paramètres", "Réglages"),
+  ("settings", "/settings", "gear", "Réglages", "Réglages"),
   ("aide", "/aide", "help", "Aide", "Aide"),
 ] -%}
 <!DOCTYPE html>
-<html lang="fr" data-accent-defaut="lavande" data-encre-sprite="{{ S }}">
+<html lang="fr" data-accent-defaut="lavande" data-style-defaut="encre" data-encre-sprite="{{ S }}">
 <head>
   {% include "_encre_head.html" %}
   <title>{% block title %}BotPanel{% endblock %}</title>
@@ -49,7 +49,7 @@
       <div class="side-compte">
         <span class="av" aria-hidden="true" data-user-initial>?</span>
         <span data-user-name></span>
-        <button type="button" class="ib form-deco" data-logout title="Se déconnecter" aria-label="Se déconnecter">{{ ic("logout", "s18") }}</button>
+        <a class="ib" href="/outpost.goauthentik.io/sign_out" title="Se déconnecter de tous les sites" aria-label="Se déconnecter">{{ ic("logout", "s18") }}</a>
       </div>
     </div>
   </aside>
@@ -85,7 +85,8 @@
     <a class="qt" href="/settings#apparence">{{ ic("palette", "s22") }}Apparence</a>
   </div>
   <button type="button" class="q-ext" data-encre-recherche>{{ ic("search") }}<span>Rechercher</span></button>
-  <button type="button" class="q-ext dn" data-logout data-user-box hidden>{{ ic("logout") }}<span>Se déconnecter</span></button>
+  <a class="q-ext" href="https://auth.super-nono.cc/if/user/">{{ ic("user") }}<span>Mon compte</span></a>
+  <a class="q-ext dn" href="/outpost.goauthentik.io/sign_out">{{ ic("logout") }}<span>Se déconnecter</span></a>
 </template>
 
 <script src="/static/js/api.js"></script>
@@ -117,6 +118,8 @@ document.addEventListener("DOMContentLoaded", () => {
     { titre: "Nouvelle commande", icone: "plus", mots: "créer ajouter slash", href: "/commands/new" },
     { titre: "Nouveau bloc de monitoring", icone: "plus", mots: "créer ajouter suivi", href: "/monitoring/new" },
     { titre: "Apparence", sous: "Couleur d'accent, thème", icone: "palette", mots: "couleur theme clair sombre", href: "/settings#apparence" },
+    { titre: "Claude", sous: "Connecteur MCP", icone: "sparkle", mots: "mcp connecteur oauth deconnecter", href: "/settings#claude" },
+    { titre: "Comptes", sous: "Qui est entré dans BotPanel", icone: "users", mots: "utilisateurs suspendre", href: "/settings#comptes" },
     { titre: "Ajouter à l'écran d'accueil", sous: "Icône, installation", icone: "download", mots: "installer app pwa iphone android raccourci", href: "/settings#ecran-accueil" },
   ];
 });
@@ -131,35 +134,17 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 })();
 
-// Profil / déconnexion (affiché seulement si la protection est active et connecté)
+// Profil : la personne connectée par la passerelle (Authentik).
 (async function() {
   try {
     const me = await API.get("/auth/me");
-    if (me.enabled && me.authenticated) {
-      const isCf = me.method === "cloudflare";
-      const name = isCf ? (me.email || "cloudflare") : (me.username || "admin");
-      window.__bpUser = { name, isCf };
-      document.querySelectorAll("[data-user-name]").forEach((el) => { el.textContent = name; });
-      document.querySelectorAll("[data-user-initial]").forEach((el) => { el.textContent = name.charAt(0).toUpperCase(); });
-      document.querySelectorAll("[data-user-box]").forEach((el) => { el.hidden = false; });
-      // La feuille « Plus » est copiée depuis le <template> : on y montre aussi la déconnexion.
-      const tpl = document.getElementById("encre-plus");
-      if (tpl) tpl.content.querySelectorAll("[data-user-box]").forEach((el) => { el.hidden = false; });
-    }
-  } catch { /* pas d'auth : rien à afficher */ }
+    if (!me.authenticated) return;
+    const name = me.nom || me.email;
+    document.querySelectorAll("[data-user-name]").forEach((el) => { el.textContent = me.email; el.title = me.email; });
+    document.querySelectorAll("[data-user-initial]").forEach((el) => { el.textContent = name.charAt(0).toUpperCase(); });
+    document.querySelectorAll("[data-user-box]").forEach((el) => { el.hidden = false; });
+  } catch { /* rien à afficher */ }
 })();
-
-document.addEventListener("click", async (e) => {
-  if (!e.target.closest("[data-logout]") || !window.__bpUser) return;
-  e.preventDefault();
-  if (window.__bpUser.isCf) {
-    // Session gérée par Cloudflare : on se déconnecte côté Cloudflare.
-    window.location.href = "/cdn-cgi/access/logout";
-    return;
-  }
-  try { await API.post("/auth/logout"); } catch {}
-  window.location.href = "/login";
-});
 </script>
 {% block scripts %}{% endblock %}
 

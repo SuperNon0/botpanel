@@ -173,10 +173,10 @@ window.BP_HELP["notif_intro"] = {
 window.BP_HELP["integration_key"] = {
   title: "Clé API",
   html:
-    '<p>Clé secrète qui permet au <b>module Home Assistant</b>, aux <b>webhooks Proxmox</b> et à <b>Claude (MCP)</b> de se connecter à BotPanel (en-tête <code>X-API-Key</code>).</p>' +
-    '<div class="hbox hbox-tip"><b>Home Assistant</b> : colle-la à l\'ajout de l\'intégration BotPanel (URL + clé).<br><b>Proxmox</b> : dans l\'en-tête du webhook.<br><b>Claude</b> : dans le connecteur (voir le « ? » du bloc Claude).</div>' +
+    '<p>Clé secrète qui permet au <b>module Home Assistant</b> de se connecter à BotPanel (en-tête <code>X-API-Key</code> sur <code>/api/integration/…</code>).</p>' +
+    '<div class="hbox hbox-tip"><b>Home Assistant</b> : colle-la à l\'ajout de l\'intégration BotPanel (URL + clé). Un jeton <code>SERVICE_JETONS</code> du <code>.env</code> marche aussi.</div>' +
     '<div class="hbox hbox-info">Masquée par défaut : <b>Afficher</b> pour la voir, <b>Copier</b> pour la copier sans l\'afficher.</div>' +
-    '<div class="hbox hbox-warn"><b>Régénérer</b> invalide l\'ancienne clé : il faudra la remettre partout (HA, Proxmox, Claude).</div>' +
+    '<div class="hbox hbox-warn"><b>Régénérer</b> invalide l\'ancienne clé : il faudra la remettre dans Home Assistant.</div>' +
     '<div class="hbox hbox-info">Les webhooks simples (<code>/api/notify</code>) fonctionnent <b>sans</b> cette clé.</div>',
 };
 
@@ -199,7 +199,7 @@ window.BP_HELP["pwa_install"] = {
     '<li><b>Ordinateur</b> (Chrome, Edge) : bouton <b>Installer</b> ici, ou icône d\'installation à droite de la barre d\'adresse.</li>' +
     '</ul>' +
     '<div class="hbox hbox-tip">Une ancienne icône (capture d\'écran, lettre) ? Supprime le raccourci de l\'écran d\'accueil, recharge cette page, puis ajoute-le à nouveau.</div>' +
-    '<div class="hbox hbox-info">Derrière Cloudflare Access, connecte-toi d\'abord au panel dans le navigateur avant d\'ajouter l\'icône.</div>',
+    '<div class="hbox hbox-info">Le manifeste et les icônes restent lisibles sans connexion (la passerelle les laisse passer) : le raccourci prend bien l\'icône de BotPanel.</div>',
 };
 
 window.BP_HELP["home_url"] = {
@@ -242,30 +242,6 @@ window.BP_HELP["threads"] = {
   html:
     '<p>Quand une notification est en mode <b>Thread</b> ou <b>Forum</b>, elle est rangée dans un fil (ou post) portant le nom de son groupe. La liste montre ceux que BotPanel a créés.</p>' +
     '<div class="hbox hbox-tip"><b>Réinitialiser</b> force la création d\'un nouveau fil au prochain envoi — utile si tu l\'as supprimé à la main sur Discord.</div>',
-};
-
-window.BP_HELP["cf_access"] = {
-  title: "Cloudflare Access",
-  html:
-    '<p>Permet de te connecter <b>sans mot de passe</b> quand tu passes par <b>Cloudflare Access</b> (ton e-mail est déjà vérifié).</p>' +
-    '<ul><li><b>Équipe</b> : le nom seul (ex. <code>super-nono</code>), pas l\'URL complète.</li>' +
-    '<li><b>AUD</b> : le « Application Audience Tag » de ton app Access.</li></ul>' +
-    '<div class="hbox hbox-ok">BotPanel <b>vérifie le badge signé</b> (JWT) : impossible de se faire passer pour Cloudflare en local.</div>' +
-    '<div class="hbox hbox-warn"><b>Accès local décoché</b> = uniquement via Cloudflare : tout accès direct est refusé (403). Ne le décoche que si le serveur est injoignable hors Cloudflare, sinon tu risques de te bloquer dehors.</div>' +
-    '<p class="help-label">Résultat du bouton « Tester »</p>' +
-    '<ul><li><b>non testé</b> : aucun badge reçu (tu n\'es pas passé par Cloudflare).</li>' +
-    '<li>Erreur <b>audience</b> : l\'AUD ne correspond pas à l\'app Access.</li>' +
-    '<li>Erreur <b>…cloudflareaccess.com…</b> : mets le <b>nom seul</b> dans Équipe.</li></ul>',
-};
-
-window.BP_HELP["password"] = {
-  title: "Mot de passe",
-  html:
-    '<p>Protection <b>optionnelle</b> par mot de passe (compte unique <code>admin</code>) pour l\'accès local. Sans protection, le panel est ouvert à tout ton réseau.</p>' +
-    '<ul><li><b>Activer / changer / désactiver</b> ici même (6 caractères minimum).</li>' +
-    '<li><b>Mot de passe oublié</b> : sur le serveur →</li></ul>' +
-    _cb("Réinitialisation (serveur)", "sudo bash /opt/botpanel/deploy/reset_admin.sh \"nouveau-mot-de-passe\"") +
-    '<div class="hbox hbox-info">Les routes machine (<code>/api/notify</code>, webhooks) restent toujours ouvertes.</div>',
 };
 
 window.BP_HELP["backup"] = {
@@ -313,36 +289,21 @@ window.BP_HELP["api_usage"] = {
     _cb("Requête", "POST http://IP_BOTPANEL:8080/api/notify\nContent-Type: application/json\n\n{ \"id\": \"backup_done\" }") +
     '<p>Avec du texte qui change, mets des <code>{var:nom}</code> dans la notif et envoie les valeurs :</p>' +
     _cb("Avec variables", "{ \"id\": \"backup_done\",\n  \"vars\": { \"vmid\": \"100\", \"duree\": \"2m34s\" } }") +
-    '<div class="hbox hbox-ok">Cette route reste <b>toujours accessible</b>, même avec la protection par mot de passe : tes projets ne sont jamais bloqués.</div>' +
+    '<div class="hbox hbox-ok">Cette route reste <b>ouverte aux machines</b>, sans connexion : tes projets ne sont jamais bloqués. Un jeton <code>Authorization: Bearer …</code> (SERVICE_JETONS) est accepté.</div>' +
     '<div class="hbox hbox-info">Guide complet (Python, Node, PHP, Bash) : <code>docs/API.md</code>.</div>',
 };
 
 /* ---------- Serveur MCP (piloter BotPanel depuis Claude) ---------- */
 window.BP_HELP["mcp"] = {
-  title: "Serveur MCP — piloter BotPanel depuis Claude",
+  title: "Claude (connecteur MCP)",
   html:
-    '<p>Le <b>serveur MCP</b> connecte BotPanel à <b>Claude</b> (claude.ai, app Claude ou Claude Desktop). Une fois branché, <b>Claude peut agir sur BotPanel</b> : lister, déclencher et créer des notifications, envoyer un message ponctuel, lire l\'état et l\'historique.</p>' +
-    '<div class="hbox hbox-tip"><b>Exemple :</b> « Claude, crée une notif qui prévient quand la porte du garage s\'ouvre » → Claude lit l\'entité dans Home Assistant <b>et</b> crée la notif dans BotPanel, en direct.</div>' +
-    '<p class="help-label">1) L\'URL et la clé</p>' +
-    '<p>L\'<b>URL</b> est affichée dans le bloc. La clé = la <b>Clé API</b> du bloc du dessus (la même que Home Assistant / Proxmox, masquée par défaut : bouton 👁 Afficher). Deux façons de la présenter :</p>' +
-    '<ul>' +
-    '<li><b>En-tête</b> <code>Authorization: Bearer &lt;clé&gt;</code> ou <code>X-API-Key: &lt;clé&gt;</code> (recommandé)</li>' +
-    '<li><b>Dans l\'URL</b> : <code>.../mcp/&lt;clé&gt;</code> (si le client ne gère pas les en-têtes — la clé apparaît alors dans les logs)</li>' +
-    '</ul>' +
-    '<p class="help-label">2) Connexion depuis claude.ai / app Claude</p>' +
-    '<div class="hbox hbox-warn"><b>Important — Cloudflare :</b> le site est protégé par Cloudflare Access (login). Claude vient d\'Internet, il faut donc <b>ouvrir le chemin <code>/mcp</code> dans Cloudflare Zero Trust</b> (Access → Applications → app sur le path <code>mcp</code> → policy <b>Bypass / Everyone</b>). BotPanel garde la protection par clé API. Détails dans <code>docs/MCP.md</code>.</div>' +
-    '<div class="hbox hbox-info">Réglages → <b>Connecteurs</b> → <b>Ajouter un connecteur personnalisé</b> → colle l\'URL. Si on te demande une auth, mets <code>Authorization = Bearer &lt;clé&gt;</code> ; sinon utilise l\'<b>URL avec la clé incluse</b>.</div>' +
-    '<p class="help-label">3) Connexion depuis Claude Desktop</p>' +
-    _cb("claude_desktop_config.json", '{\n  "mcpServers": {\n    "botpanel": {\n      "command": "npx",\n      "args": ["mcp-remote", "https://TON-DOMAINE/mcp",\n               "--header", "Authorization: Bearer TA_CLE"]\n    }\n  }\n}') +
-    '<p class="help-label">Ce que Claude peut faire</p>' +
-    '<ul>' +
-    '<li><code>list_notifications</code> — lister tes notifications</li>' +
-    '<li><code>send_notification</code> — déclencher une notif (par slug + variables)</li>' +
-    '<li><code>create_notification</code> — créer une nouvelle notif</li>' +
-    '<li><code>send_quick_message</code> — envoyer un message ponctuel sur Discord</li>' +
-    '<li><code>get_state</code> — état (bot en ligne, envois, dernière alerte)</li>' +
-    '<li><code>list_history</code> — derniers envois</li>' +
-    '</ul>' +
-    '<div class="hbox hbox-warn">Route <b>machine</b> protégée uniquement par la clé API. Si tu régénères la clé, remets-la à jour dans le connecteur Claude.</div>' +
+    '<p>Claude pilote BotPanel : notifications, commandes, monitoring, historique, mise à jour du site.</p>' +
+    '<p class="help-label">Brancher Claude</p>' +
+    '<ul><li>Claude → Paramètres → <b>Connecteurs</b> → <b>Ajouter un connecteur personnalisé</b>.</li>' +
+    '<li>Adresse : <code>https://botpanel.super-nono.cc/api/mcp</code>, <b>Client ID et secret vides</b>.</li>' +
+    '<li><b>Se connecter</b> → connexion Authentik → <b>Autoriser</b>.</li></ul>' +
+    _cb("Claude Code", "claude mcp add --transport http botpanel https://botpanel.super-nono.cc/api/mcp") +
+    '<div class="hbox hbox-info">Réservé au groupe « authentik Admins » (réglable par <code>PASSERELLE_MCP_POUR</code>). Un compte suspendu dans Réglages → Comptes coupe aussi Claude.</div>' +
+    '<div class="hbox hbox-warn"><b>Déconnecter Claude</b> rend caducs tous les jetons : il faudra refaire « Se connecter ».</div>' +
     '<div class="hbox hbox-info">Guide complet : <code>docs/MCP.md</code>.</div>',
 };

@@ -1,7 +1,8 @@
 # Design « encre » — le dossier
 
 Le style de cinéthèque (version 29), rangé dans un dossier pour le réutiliser
-sur n'importe quel site. Version du dossier : **1.0** (3 novembre 2026).
+sur n'importe quel site. Version du dossier : **1.1** (27 novembre 2026) : la 1.0
+plus le style « Verre » (voir la section 6 bis).
 
 **En deux phrases.** « encre » n'est pas un thème tout fait trouvé sur
 internet : c'est le style fait sur mesure pour cinéthèque pendant la refonte, à
@@ -18,6 +19,7 @@ avec la barre de navigation flottante en verre flouté.
 4. [Les polices et les tailles](#4-les-polices-et-les-tailles)
 5. [Formes, espaces, ombres, mouvements](#5-formes-espaces-ombres-mouvements)
 6. [La barre de navigation flottante](#6-la-barre-de-navigation-flottante)
+   - [6 bis. Le style « Verre »](#6-bis-le-style--verre--nouveau-en-11)
 7. [Les briques](#7-les-briques)
 8. [Le comportement (encre.js)](#8-le-comportement-encrejs)
 9. [Tous les écrans](#9-tous-les-écrans)
@@ -36,11 +38,12 @@ avec la barre de navigation flottante en verre flouté.
 | `demo.html` | La démonstration : ouvre-la dans un navigateur (double-clic). Toutes les briques, en vrai, avec leur HTML. |
 | `modele.html` | Le squelette minimal d'un site : 3 pages, barre flottante, menu de gauche, choix de la couleur. Le point de départ à copier. |
 | `encre.css` | Tout le style : les jetons (couleurs, polices, formes), puis les briques. Un seul fichier, sans compilation. |
-| `encre.js` | Les comportements : thème et couleur, feuilles, menus, « Annuler », bouton retour du téléphone… Sans dépendance. |
+| `verre.css` | Le style « Verre » (verre dépoli, reflets) par-dessus `encre.css`. Actif seulement avec `data-style="verre"` sur `<html>`, choisi dans Réglages → Apparence. |
+| `encre.js` | Les comportements : style, thème et couleur, feuilles, menus, « Annuler », bouton retour du téléphone… Sans dépendance. |
 | `polices.css` + `polices/` | Les 3 polices (10 fichiers woff2), servies par le site lui-même. |
 | `icones.svg` | Les 77 icônes au trait (24 × 24). |
 | `tailwind/encre-tailwind.css` | Les jetons en classes Tailwind v4, pour un site Next.js (comme RecipeLog). |
-| `captures/` | À quoi ça ressemble : téléphone, ordinateur, clair, sombre, les 5 couleurs. |
+| `captures/` | À quoi ça ressemble (version 1.0, style Encre) : dans le dépôt SuperNon0/Biblioth-que-de-filme, branche claude/project-thread-vegilo. Pas recopiées ici. |
 
 Rien à installer : copier les fichiers suffit. `encre.css` marche seul ;
 `encre.js` ajoute les comportements.
@@ -322,6 +325,38 @@ Ce qui va avec :
 
 ---
 
+## 6 bis. Le style « Verre » (nouveau en 1.1)
+
+Un deuxième habillage, au choix de chaque personne dans Réglages → Apparence →
+Style : verre dépoli, reflets, pastilles rondes. Même structure, mêmes classes,
+mêmes comportements : seul l'habillage change.
+
+- **Fichier** : `verre.css`, chargé **après** `encre.css`. Il ne fait rien tant
+  que `<html>` n'a pas `data-style="verre"`.
+- **Qui pose l'attribut** : `encre.js` d'après le choix enregistré (clé
+  `encre-apparence`, champ `style`), et le petit script du `<head>` avant
+  l'affichage. Style par défaut du site : `data-style-defaut="encre"` (ou
+  `"verre"`) sur `<html>`.
+- **Clair et sombre** : en verre, le clair se lit sur `data-theme="light"`.
+  Le script du `<head>` pose donc **toujours** `data-theme`, même en
+  automatique (avec `data-encre-auto`). Ne le retire pas.
+- **Le choix dans Réglages** : le bloc `.style-choix[data-encre-style]` de
+  `modele.html` (deux cartes `data-v="encre"` et `data-v="verre"`), stylé par
+  `verre.css`. Par code : `Encre.apparence.choisir({ style: "verre" })`.
+- **CSS propre à ton site** : quand une brique à toi doit changer en verre,
+  écris la variante `:root[data-style="verre"] .ma-brique { … }` dans ta
+  feuille, avec les jetons (`--v-reflet`, `--accent`…), jamais de couleur en dur.
+- **Barre du téléphone** : `encre.js` règle `meta theme-color` selon le style
+  et le thème.
+- **Tailwind** : `tailwind/encre-tailwind.css` ne couvre que les jetons
+  d'encre. Les classes du kit (`btn`, `tabbar`, `carte`…) prennent le verre
+  toutes seules, pas les classes Tailwind écrites à la main.
+
+Exemple complet en place : le hub de la passerelle (dépôt SuperNon0/site,
+`passerelle/hub/hub/templates/_head.html`, `_base.html`, `reglages.html`).
+
+---
+
 ## 7. Les briques
 
 Chaque brique garde le même nom de classe sur tous les sites. `demo.html` les
@@ -474,7 +509,7 @@ l'encoche (`env(safe-area-inset-…)`) et les hauteurs plein écran utilisent
 
 ### Étape par étape (tous les sites)
 
-1. **Copier** `encre.css`, `encre.js`, `polices.css`, `polices/` et
+1. **Copier** `encre.css`, `verre.css`, `encre.js`, `polices.css`, `polices/` et
    `icones.svg` dans les fichiers statiques du site (par exemple
    `static/encre/`).
 2. **Dans `<head>`** (adresses à adapter) :
@@ -486,9 +521,10 @@ l'encoche (`env(safe-area-inset-…)`) et les hauteurs plein écran utilisent
    <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
    <meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)">
    <script>
-     /* Avant l'affichage : accent et thème gardés sur cet appareil (rien ne clignote). */
+     /* Avant l'affichage : style, accent et thème gardés sur cet appareil (rien ne clignote). */
      try {
        var p = JSON.parse(localStorage.getItem("encre-apparence") || "{}"), h = document.documentElement;
+       if (p.style === "verre") h.dataset.style = "verre";
        if (p.accent) h.dataset.accent = p.accent;
        if (p.theme === "sombre") h.dataset.theme = "dark";
        else if (p.theme === "clair") h.dataset.theme = "light";
@@ -498,9 +534,11 @@ l'encoche (`env(safe-area-inset-…)`) et les hauteurs plein écran utilisent
    <link rel="preload" href="/static/encre/polices/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
    <link rel="stylesheet" href="/static/encre/polices.css">
    <link rel="stylesheet" href="/static/encre/encre.css">
+   <link rel="stylesheet" href="/static/encre/verre.css">
    <script defer src="/static/encre/encre.js"></script>
    ```
 
+   Et sur `<html>` : `data-accent-defaut="lavande" data-style-defaut="encre"`.
    (Si le serveur pose lui-même `data-accent` / `data-theme` d'après le
    compte, le petit script est inutile : mets `data-encre-prefs` sur `<html>`.)
 3. **Les icônes** : colle le contenu de `icones.svg` juste après `<body>`, ou
@@ -514,8 +552,8 @@ l'encoche (`env(safe-area-inset-…)`) et les hauteurs plein écran utilisent
 6. **Retirer les anciennes couleurs et polices** : tout passe par les jetons.
 7. **Remplacer** chaque `alert`, `confirm`, `prompt` par `Encre.toast`,
    `Encre.confirmer`, `Encre.demander`.
-8. **Ajouter Réglages → Apparence** : pastilles de couleur + thème, copiés de
-   `modele.html` (ils marchent tout seuls).
+8. **Ajouter Réglages → Apparence** : style (Encre ou Verre), pastilles de
+   couleur et thème, copiés de `modele.html` (ils marchent tout seuls).
 9. **Vérifier** avec la liste de la section 11.
 
 Site à plusieurs pages côté serveur (chaque page est une adresse) : mets
@@ -599,6 +637,7 @@ Copie `modele.html` et les fichiers à côté, puis remplace les pages.
 - [ ] Aucune couleur écrite en dur en dehors des jetons de `encre.css`.
 - [ ] Le zoom marche, et toucher un champ ne zoome pas tout seul.
 - [ ] Les textes restent lisibles en clair comme en sombre.
+- [ ] Le style Verre (Réglages → Apparence → Style) s'applique partout, en clair comme en sombre, et reste après un rechargement.
 - [ ] Aucune erreur dans la console du navigateur.
 
 ---
@@ -613,8 +652,8 @@ projet du site (par exemple dans un dossier `design-encre/` du dépôt) avec :
 > `modele.html`. Garde toutes les fonctions du site telles quelles, ne change
 > que l'apparence et la navigation. Je veux la barre de navigation flottante en
 > verre flouté en bas sur téléphone, le menu à gauche sur ordinateur, le choix
-> de la couleur (lavande par défaut) et le thème automatique dans Réglages →
-> Apparence. Respecte les règles de la section 2, coche la liste de la
+> du style (Encre ou Verre), de la couleur (lavande par défaut) et le thème
+> automatique dans Réglages → Apparence. Respecte les règles de la section 2, coche la liste de la
 > section 11, et montre-moi des captures téléphone et ordinateur avant de
 > fusionner.
 

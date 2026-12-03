@@ -2,7 +2,7 @@
    encre.js — les comportements du design « encre » (sans dépendance).
 
    Reprise de cinéthèque (v29), rendue indépendante du site :
-   - Apparence : couleur d'accent + thème auto / clair / sombre, enregistrés
+   - Apparence : style encre / verre, couleur d'accent + thème auto / clair / sombre, enregistrés
      sur l'appareil (et sur le compte si le site fournit Encre.apparence.sauver).
    - Navigation : onglet actif de la barre flottante et du menu de gauche,
      feuille « Plus », ombre de la barre du haut quand on défile.
@@ -47,8 +47,13 @@
   /* ================================================================ apparence */
   const ACCENTS = ["or", "ambre", "corail", "menthe", "lavande"];
   const THEMES = ["auto", "clair", "sombre"];
+  const STYLES = ["encre", "verre"];                     // verre = verre.css (data-style="verre")
   const CLE = "encre-apparence";
-  const FOND = { sombre: "#0b0f17", clair: "#f5f3ee" };   // = --bg des deux thèmes
+  /* = --bg de chaque thème, pour la barre du téléphone (meta theme-color). */
+  const FONDS = {
+    encre: { sombre: "#0b0f17", clair: "#f5f3ee" },
+    verre: { sombre: "#08102a", clair: "#e7eefc" },
+  };
 
   function lireLocal() {
     try { return JSON.parse(localStorage.getItem(CLE) || "{}") || {}; } catch (_) { return {}; }
@@ -58,9 +63,10 @@
   }
 
   const Apparence = {
-    ACCENTS, THEMES,
+    ACCENTS, THEMES, STYLES,
     /* Accent par défaut du site : data-accent-defaut sur <html> (lavande sinon). */
-    defaut: { accent: ACCENTS.includes(h.dataset.accentDefaut) ? h.dataset.accentDefaut : "lavande", theme: "auto" },
+    defaut: { accent: ACCENTS.includes(h.dataset.accentDefaut) ? h.dataset.accentDefaut : "lavande", theme: "auto",
+      style: STYLES.includes(h.dataset.styleDefaut) ? h.dataset.styleDefaut : "encre" },
     prefs: null,
     /* Optionnel : async (prefs, changement) => { … } pour enregistrer sur le
        compte (côté serveur). Une erreur annule le changement et l'affiche. */
@@ -76,11 +82,16 @@
       let theme = "encreAuto" in h.dataset ? "auto"
         : h.dataset.theme === "dark" ? "sombre" : h.dataset.theme === "light" ? "clair" : null;
       if (!theme) theme = !serveur && THEMES.includes(local.theme) ? local.theme : this.defaut.theme;
-      return { accent, theme };
+      const style = STYLES.includes(h.dataset.style) ? h.dataset.style
+        : (!serveur && STYLES.includes(local.style) ? local.style : this.defaut.style);
+      return { accent, theme, style };
     },
 
     appliquer(p = this.prefs) {
       h.dataset.accent = p.accent;
+      /* Style : rien (encre) ou data-style="verre" (habillage de verre.css). */
+      if (p.style === "verre") h.dataset.style = "verre";
+      else h.removeAttribute("data-style");
       /* Automatique : data-theme suit quand même l'appareil (avec data-encre-auto),
          pour que des jetons sans requête média (tokens.css compilé) suivent aussi. */
       if (p.theme === "auto") {
@@ -99,6 +110,7 @@
         if (media) m.media = media;
         document.head.append(m);
       };
+      const FOND = FONDS[p.style] || FONDS.encre;
       if (p.theme === "auto") {
         meta(FOND.sombre, "(prefers-color-scheme: dark)");
         meta(FOND.clair, "(prefers-color-scheme: light)");
@@ -106,7 +118,8 @@
       this.marquer();
     },
 
-    /* Change l'accent et/ou le thème : Encre.apparence.choisir({accent: "or"}). */
+    /* Change l'accent, le thème et/ou le style :
+       Encre.apparence.choisir({ accent: "or" }), choisir({ style: "verre" }). */
     async choisir(changement, { message = "Enregistré" } = {}) {
       const avant = { ...this.prefs };
       this.prefs = { ...this.prefs, ...changement };
@@ -124,7 +137,8 @@
       }
     },
 
-    /* Allume la bonne pastille ([data-encre-accent]) et le bon segment ([data-encre-theme]). */
+    /* Allume la bonne pastille ([data-encre-accent]), le bon segment
+       ([data-encre-theme]) et la bonne carte de style ([data-encre-style]). */
     marquer(racine = document) {
       if (!this.prefs) return;
       $$("[data-encre-accent] [data-v]", racine).forEach((b) => {
@@ -138,6 +152,11 @@
         b.classList.toggle("on", on);
         b.setAttribute("aria-pressed", on ? "true" : "false");
       });
+      $$("[data-encre-style] [data-v]", racine).forEach((b) => {
+        const on = b.dataset.v === this.prefs.style;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-checked", on ? "true" : "false");
+      });
     },
 
     brancher() {
@@ -148,9 +167,9 @@
         });
       } catch (_) { /* très vieux navigateur : au prochain chargement */ }
       document.addEventListener("click", (e) => {
-        const b = e.target.closest("[data-encre-accent] [data-v], [data-encre-theme] [data-v]");
+        const b = e.target.closest("[data-encre-accent] [data-v], [data-encre-theme] [data-v], [data-encre-style] [data-v]");
         if (!b) return;
-        const cle = b.closest("[data-encre-accent]") ? "accent" : "theme";
+        const cle = b.closest("[data-encre-accent]") ? "accent" : b.closest("[data-encre-style]") ? "style" : "theme";
         if (b.dataset.v !== this.prefs[cle]) this.choisir({ [cle]: b.dataset.v });
       });
       // Flèches du clavier dans les pastilles d'accent (groupe radio).
