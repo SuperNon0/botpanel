@@ -8,7 +8,6 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from app.auth import cf_config
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent.parent / "web" / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -31,11 +30,13 @@ _MANIFEST = {
     "orientation": "portrait",
     "background_color": "#0b0f17",
     "theme_color": "#0b0f17",
+    # Icônes dans /icones/ : le hub ouvre ces adresses sans connexion (un téléphone
+    # les lit sans cookie). Ne pas les déplacer.
     "icons": [
-        {"src": "/static/icons/icon-192.png?v=3", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-        {"src": "/static/icons/icon-512.png?v=3", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-        {"src": "/static/icons/icon-maskable-192.png?v=3", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
-        {"src": "/static/icons/icon-maskable-512.png?v=3", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        {"src": "/icones/icone-192.png?v=4", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+        {"src": "/icones/icone-512.png?v=4", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        {"src": "/icones/icone-maskable-192.png?v=4", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+        {"src": "/icones/icone-maskable-512.png?v=4", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
     ],
 }
 
@@ -44,7 +45,7 @@ _ICONS_DIR = Path(__file__).resolve().parents[2] / "web" / "static" / "icons"
 # Service worker : network-first, cache de repli hors-ligne. Ne met JAMAIS en
 # cache les appels /api/ (donnees live / webhooks machines).
 _SERVICE_WORKER = """\
-const CACHE = 'botpanel-v3';  // suit la version du site (design « encre »)
+const CACHE = 'botpanel-v4';  // suit la version du site (Encre & Verre 1.1, passerelle)
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) =>
@@ -81,6 +82,23 @@ async def apple_touch_icon():
                         headers={"Cache-Control": "public, max-age=86400"})
 
 
+_ICONES = {
+    "icone-192.png": "icon-192.png",
+    "icone-512.png": "icon-512.png",
+    "icone-maskable-192.png": "icon-maskable-192.png",
+    "icone-maskable-512.png": "icon-maskable-512.png",
+}
+
+
+@router.api_route("/icones/{nom}", methods=["GET", "HEAD"], include_in_schema=False)
+async def icone(nom: str):
+    fichier = _ICONES.get(nom)
+    if fichier is None:
+        return Response(status_code=404)
+    return FileResponse(_ICONS_DIR / fichier, media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+
 @router.get("/sw.js", include_in_schema=False)
 async def pwa_service_worker():
     return Response(
@@ -94,29 +112,6 @@ async def pwa_service_worker():
 async def page_setup(request: Request):
     return templates.TemplateResponse(
         "setup.html", {"request": request, "active_page": "setup"}
-    )
-
-
-@router.get("/login", response_class=HTMLResponse)
-async def page_login(request: Request):
-    # Mode « Cloudflare uniquement » : pas de login local -> page « Acces refuse ».
-    cfg = await cf_config()
-    if not cfg["allow_local"]:
-        email = request.headers.get("cf-access-authenticated-user-email") or "—"
-        return templates.TemplateResponse(
-            "bloque.html",
-            {"request": request, "email": email, "active_page": "login"},
-            status_code=403,
-        )
-    return templates.TemplateResponse(
-        "login.html", {"request": request, "active_page": "login"}
-    )
-
-
-@router.get("/login/forgot", response_class=HTMLResponse)
-async def page_forgot(request: Request):
-    return templates.TemplateResponse(
-        "forgot.html", {"request": request, "active_page": "login"}
     )
 
 

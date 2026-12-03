@@ -29,7 +29,7 @@ from app.api.routes import (
     system as system_routes,
     web,
 )
-from app.auth import auth_state, verify_session_token, COOKIE_NAME, cf_access_email, cf_config
+from app import passerelle as P
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -37,21 +37,34 @@ logger = logging.getLogger(__name__)
 
 # Chemins toujours accessibles, meme en mode configuration (sinon on ne pourrait
 # pas afficher /setup, servir le CSS, ni verifier l'etat du service).
-_SETUP_ALLOWED_PREFIXES = ("/login", "/setup", "/api/setup", "/static", "/health", "/api/system",
-                           "/manifest.webmanifest", "/apple-touch-icon")
+_SETUP_ALLOWED_PREFIXES = ("/setup", "/api/setup", "/static", "/health", "/api/system",
+                           "/manifest.webmanifest", "/apple-touch-icon", "/icones/", "/favicon")
 
-# Chemins toujours accessibles meme quand la protection par mot de passe est active :
-# - la page de connexion et son API
-# - les assets statiques et le health-check
-# - IMPORTANT : /api/notify (et webhooks) pour ne jamais bloquer Home Assistant / Proxmox
-_AUTH_PUBLIC_PREFIXES = (
-    "/login", "/api/auth", "/static", "/health", "/favicon", "/api/notify",
-    # Serveur MCP : route machine (protégée par la clé API dans le handler),
-    # jamais derrière le login humain.
-    "/mcp",
-    # PWA : le manifest et le service worker doivent rester accessibles.
-    "/manifest.webmanifest", "/sw.js", "/apple-touch-icon",
+# Chemins ouverts SANS personne connectee (a declarer dans le hub, sauf les
+# fichiers de l'ecran d'accueil que le hub ouvre deja sur tous les sites).
+# Aucune lecture d'identite ni action d'admin dessus : chacun se protege lui-meme.
+#   - fichiers statiques, sante, manifeste, icones, service worker ;
+#   - /api/notify : declenche une notification (hub, autres sites, HA, Proxmox) ;
+#   - guichet OAuth du MCP (fiches, inscription, jeton) : le kit verifie tout ;
+#   - /api/mcp : verifie le jeton OAuth ou SERVICE_JETONS dans la route.
+_PUBLIC_PREFIXES = (
+    "/static/", "/health", "/favicon", "/manifest.webmanifest", "/apple-touch-icon",
+    "/icones/", "/sw.js",
+    "/api/notify",
+    "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server",
+    "/api/mcp/oauth/inscription", "/api/mcp/oauth/jeton",
 )
+_PUBLIC_EXACT = ("/api/mcp", "/api/mcp/")
+# Page « Autoriser Claude ? » : derriere Authentik (jamais publique), mais ouverte a
+# toute personne connectee : le kit applique PASSERELLE_MCP_POUR lui-meme.
+_PERSONNE_SEULE = ("/api/mcp/oauth/autoriser",)
+
+
+def _est_public(path: str) -> bool:
+    if path in _PUBLIC_EXACT or path.startswith(_PUBLIC_PREFIXES):
+        return True
+    # Ancienne adresse du MCP (/mcp, cle API) : la route decide (MCP_ANCIENNE_ADRESSE).
+    return path == "/mcp" or path.startswith("/mcp/")
 
 
 async def _setup_guard(request, call_next):
@@ -69,86 +82,56 @@ async def _setup_guard(request, call_next):
     return await call_next(request)
 
 
-def _blocked_response(request):
-    """Acces direct refuse (mode Cloudflare uniquement) : 403.
-
-    - Navigation web (GET HTML) -> page « Acces refuse » (bloque.html), statut 403.
-    - Tout le reste (API, POST…) -> JSON 403. La page machine reste, elle, ouverte
-      car filtree en amont par `_AUTH_PUBLIC_PREFIXES`.
-    """
+def _refus(request, statut: int, titre: str, texte: str, email: str | None = None):
+    """401/403 : page assortie au design pour un navigateur, JSON pour le reste."""
     accept = request.headers.get("accept", "")
     if request.method == "GET" and "text/html" in accept:
         # Import differe pour eviter un cycle a l'import du module.
         from app.api.routes.web import templates
-        email = request.headers.get("cf-access-authenticated-user-email") or "—"
         return templates.TemplateResponse(
-            "bloque.html",
-            {"request": request, "email": email, "active_page": "login"},
-            status_code=403,
+            "acces.html",
+            {"request": request, "titre": titre, "texte": texte, "email": email,
+             "deconnexion": P.LIEN_DECONNEXION},
+            status_code=statut,
         )
-    return JSONResponse({"detail": "Acces refuse (Cloudflare uniquement)."}, status_code=403)
+    return JSONResponse({"detail": texte}, status_code=statut)
 
 
 async def _auth_guard(request, call_next):
-    """Controle d'acces a deux portes + mode « Cloudflare uniquement ».
+    """Controle d'acces derriere la passerelle Authentik.
 
-    Portes d'entree acceptees :
-      1. un badge Cloudflare valide (JWT verifie), OU
-      2. une session mot de passe (LAN) — uniquement si l'entree locale est permise.
-
-    Selon la config :
-      - allow_local = True  : entree LAN autorisee (mot de passe si active, sinon ouvert).
-      - allow_local = False : entree UNIQUEMENT via Cloudflare ; tout acces direct
-        (sans badge valide) est refuse (403), meme en POST.
-
-    Les routes machine (/api/notify, webhooks) restent TOUJOURS ouvertes
-    (filtrees par `_AUTH_PUBLIC_PREFIXES`) : elles se protegent par cle API / LAN.
-    Les pages web protegees sont redirigees vers /login ; les appels API -> 401.
+    - Personnes : identite lue SEULEMENT via passerelle_auth (X-Passerelle-Cle
+      verifiee), compte retrouve par e-mail (cree s'il manque), role admin requis.
+    - Machines : /api/integration/* (cle X-API-Key de BotPanel ou jeton
+      SERVICE_JETONS), /api/notify et le MCP (chemins publics, voir plus haut).
     """
     path = request.url.path
-    # Endpoints machine de l'integration Home Assistant : proteges par la cle API
-    # (X-API-Key), jamais par le login humain. Verifie TOUJOURS (meme en mode
-    # configuration) pour ne jamais laisser ces routes ouvertes.
+    # Endpoints machine de l'integration Home Assistant : cle API (X-API-Key) ou
+    # jeton SERVICE_JETONS, jamais une personne. Verifie TOUJOURS.
     if path.startswith("/api/integration"):
         from app.integration import verify_api_key, touch_last_seen
-        if await verify_api_key(request):
+        if await verify_api_key(request) or P.machine(request):
             await touch_last_seen()
             return await call_next(request)
         return JSONResponse({"detail": "Cle API invalide ou absente."}, status_code=401)
 
-    if not any(path.startswith(p) for p in _AUTH_PUBLIC_PREFIXES):
-        cfg = await cf_config()
-        state = await auth_state()
-        local_disabled = not cfg["allow_local"]
-        # On ne filtre que s'il y a quelque chose a faire respecter :
-        #   - un mot de passe est actif, OU
-        #   - l'entree locale est desactivee (mode Cloudflare uniquement).
-        if state["enabled"] or local_disabled:
-            # Porte 1 : badge Cloudflare verifie ?
-            cf_ok = False
-            try:
-                if await cf_access_email(request):
-                    cf_ok = True
-            except Exception:  # noqa: BLE001
-                cf_ok = False
+    if _est_public(path):
+        return await call_next(request)
 
-            if not cf_ok:
-                if local_disabled:
-                    # Cloudflare uniquement : acces direct refuse (403).
-                    return _blocked_response(request)
-                # Porte 2 : session mot de passe (LAN), si un mot de passe est actif.
-                authed = True
-                if state["enabled"]:
-                    token = request.cookies.get(COOKIE_NAME)
-                    authed = bool(
-                        token and state["secret"]
-                        and verify_session_token(token, state["secret"])
-                    )
-                if not authed:
-                    accept = request.headers.get("accept", "")
-                    if request.method == "GET" and "text/html" in accept:
-                        return RedirectResponse("/login")
-                    return JSONResponse({"detail": "Non authentifie"}, status_code=401)
+    u = P.utilisateur(request)
+    if u is None:
+        return _refus(request, 401, "Connexion requise",
+                      "BotPanel s'ouvre par la passerelle de super-nono.cc, qui te connecte.")
+    if path.startswith(_PERSONNE_SEULE):
+        return await call_next(request)
+    compte = await P.assurer_compte(u)
+    request.state.compte = compte
+    if not compte.actif:
+        return _refus(request, 403, "Compte suspendu",
+                      "Ton compte est suspendu dans BotPanel.", u.email)
+    if not compte.admin:
+        return _refus(request, 403, "Réservé aux administrateurs",
+                      "BotPanel est réservé au groupe « authentik Admins ».", u.email)
     return await call_next(request)
 
 
@@ -164,7 +147,7 @@ def create_app() -> FastAPI:
     )
 
     # Middlewares (le dernier ajoute s'execute en premier) :
-    # protection par mot de passe, puis redirection vers l'assistant de config.
+    # connexion (passerelle Authentik), puis redirection vers l'assistant de config.
     app.add_middleware(BaseHTTPMiddleware, dispatch=_auth_guard)
     app.add_middleware(BaseHTTPMiddleware, dispatch=_setup_guard)
 
@@ -180,6 +163,7 @@ def create_app() -> FastAPI:
     app.include_router(ha_proxy.router, prefix="/api/ha", tags=["ha"])
     app.include_router(settings_routes.router, prefix="/api/settings", tags=["settings"])
     app.include_router(integration_routes.router, prefix="/api/integration", tags=["integration"])
+    app.include_router(P.router, tags=["mcp"])
     app.include_router(mcp_server.router, tags=["mcp"])
     app.include_router(discord_routes.router, prefix="/api/discord", tags=["discord"])
     app.include_router(logs.router, prefix="/api/logs", tags=["logs"])

@@ -7,12 +7,17 @@ l'assistant de configuration (page /setup) au lieu de planter.
 
 from pathlib import Path
 
+from dotenv import load_dotenv
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ENV_PATH = PROJECT_ROOT / ".env"
+
+# Le kit de la passerelle (app/passerelle_auth.py) lit os.environ : on y charge
+# aussi le .env quand BotPanel n'est pas lance par systemd (EnvironmentFile).
+load_dotenv(ENV_PATH, override=False)
 
 
 class Settings(BaseSettings):
@@ -54,18 +59,10 @@ class Settings(BaseSettings):
     # --- Logs ---
     log_level: str = "INFO"
 
-    # --- Cloudflare Access (valeurs de repli ; l'UI Parametres est prioritaire) ---
-    # Nom d'equipe seul, ex. "super-nono" (pas l'URL complete).
-    cf_access_team_domain: str = ""
-    cf_access_aud: str = ""       # Application Audience (AUD) tag de l'app Access
-    cf_verify_jwt: bool = True    # verifier la signature du badge (recommande)
-    # Autoriser l'entree locale (mot de passe LAN / secours). False = acces
-    # UNIQUEMENT via Cloudflare : tout acces direct (sans badge) est refuse (403).
-    allow_local_login: bool = True
-    # Mot de passe admin de PREMIERE INSTALL : si le store est vide au demarrage,
-    # il est hashe et enregistre une fois (ensuite, le store fait foi ; modifiable
-    # dans Parametres). Laisse vide si tu geres le mot de passe uniquement via l'UI.
-    admin_password: str = ""
+    # --- Connexion : passerelle Authentik ---
+    # Lues directement par app/passerelle_auth.py (kit) dans l'environnement :
+    # PASSERELLE_CLE, SERVICE_JETONS, PASSERELLE_URL_SITE, PASSERELLE_MCP_SECRET,
+    # PASSERELLE_MCP_POUR, PASSERELLE_MCP_FICHIER (voir .env.example).
 
     # --- Integration Home Assistant (cle API machine) ---
     # Cle de PREMIERE INSTALL pour /api/integration/* ; si vide, une cle est

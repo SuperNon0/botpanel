@@ -172,6 +172,24 @@ CREATE TABLE IF NOT EXISTS admin_auth (
 );
 
 -- ==========================================================
+-- COMPTES (passerelle Authentik)
+-- Un compte par e-mail (en minuscules), cree a la premiere visite.
+-- role : 'admin' (groupe « authentik Admins ») ou 'membre', relu a chaque
+-- visite. actif = 0 suspend la personne dans BotPanel seulement.
+-- L'ancienne table admin_auth (mot de passe) est gardee telle quelle,
+-- mais n'est plus lue.
+-- ==========================================================
+CREATE TABLE IF NOT EXISTS comptes (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    email           TEXT NOT NULL UNIQUE,
+    nom             TEXT NOT NULL DEFAULT '',
+    role            TEXT NOT NULL DEFAULT 'membre',
+    actif           INTEGER NOT NULL DEFAULT 1,
+    cree_le         TEXT NOT NULL DEFAULT (datetime('now')),
+    vu_le           TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- ==========================================================
 -- THREADS DISCORD
 -- Associe un group_name + channel_id a un thread_id Discord.
 -- Permet de retrouver le thread existant sans scanner Discord.

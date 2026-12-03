@@ -37,9 +37,6 @@ class SetupPayload(BaseModel):
     api_port: int = 8080
     site_base_url: str = ""
     log_level: str = "INFO"
-    # Protection par mot de passe (facultative)
-    admin_username: str = "admin"
-    admin_password: str = ""
 
 
 @router.get("/status")
@@ -84,7 +81,23 @@ def _build_env(payload: SetupPayload) -> str:
         _env_line("LOG_LEVEL", payload.log_level or "INFO"),
         "",
     ]
+    # Connexion par la passerelle : on garde les lignes deja presentes
+    # (PASSERELLE_CLE, SERVICE_JETONS…), sans quoi personne ne pourrait plus entrer.
+    gardees = _lignes_passerelle()
+    if gardees:
+        lines += ["# --- Passerelle Authentik (gardees de l'ancien .env) ---", *gardees, ""]
     return "\n".join(lines)
+
+
+def _lignes_passerelle() -> list[str]:
+    try:
+        texte = ENV_PATH.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    return [
+        ligne.strip() for ligne in texte.splitlines()
+        if ligne.strip().startswith(("PASSERELLE_", "SERVICE_JETONS=", "MCP_ANCIENNE_ADRESSE="))
+    ]
 
 
 @router.post("")
@@ -108,17 +121,6 @@ async def save_setup(payload: SetupPayload) -> dict[str, object]:
             status_code=500,
             detail=f"Impossible d'ecrire le fichier .env ({exc}).",
         )
-
-    # Mot de passe admin optionnel : active la protection des le depart.
-    if payload.admin_password and len(payload.admin_password) >= 6:
-        from app.auth import hash_password
-        from app.db.repositories import AuthRepository
-
-        await AuthRepository().set_password(
-            hash_password(payload.admin_password),
-            username=(payload.admin_username or "admin").strip() or "admin",
-        )
-        logger.info("Protection par mot de passe activee depuis l'assistant.")
 
     logger.info("Configuration enregistree dans %s — redemarrage...", ENV_PATH)
 

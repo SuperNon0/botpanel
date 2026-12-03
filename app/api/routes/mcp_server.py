@@ -6,13 +6,16 @@ couleurs préconfigurées, envoyer
 un message ponctuel sur Discord, lire l'état, l'historique et les erreurs.
 
 Transport : MCP « Streamable HTTP » implémenté à la main (JSON-RPC 2.0 sur
-POST /mcp). Les réponses sont renvoyées en **SSE** (`text/event-stream`) quand le
+POST /api/mcp). Les réponses sont renvoyées en **SSE** (`text/event-stream`) quand le
 client l'accepte — ce qu'attendent la plupart des clients MCP, dont Claude — et
-en `application/json` sinon. `GET /mcp` -> 405 (pas de flux serveur->client).
+en `application/json` sinon. `GET /api/mcp` -> 405 (pas de flux serveur->client).
 
-Sécurité : route MACHINE (hors login humain, cf. `_AUTH_PUBLIC_PREFIXES`),
-protégée par la **clé API BotPanel** présentée en `Authorization: Bearer <clé>`
-ou `X-API-Key: <clé>`.
+Sécurité : guichet OAuth de la passerelle (passerelle/docs/mcp-oauth.md du dépôt
+SuperNon0/site) : jeton `ra_…` donné après « Autoriser ? » (connexion Authentik),
+ou jeton de machine SERVICE_JETONS. Voir `app/passerelle.py` (`acces_mcp`).
+
+Ancienne adresse `/mcp` (clé API BotPanel en en-tête ou dans l'URL) : coupée,
+sauf `MCP_ANCIENNE_ADRESSE=1` dans le .env, le temps de reconnecter Claude.
 """
 from __future__ import annotations
 
@@ -47,6 +50,7 @@ from app.db.repositories import (
     SlashCommandRepository,
     ThreadRepository,
 )
+from app import passerelle as P
 from app.integration import get_api_key
 
 logger = logging.getLogger(__name__)
@@ -1800,19 +1804,20 @@ HANDLERS.update({
 
 
 # ======================================================================
-#  Auth (clé API BotPanel : Bearer, X-API-Key, ou jeton dans l'URL)
+#  Ancienne adresse /mcp (clé API) : seulement avec MCP_ANCIENNE_ADRESSE=1
 # ======================================================================
-async def _authorized(request: Request, path_token: str | None = None) -> bool:
+def _ancienne_adresse_active() -> bool:
+    return os.environ.get("MCP_ANCIENNE_ADRESSE", "").strip() == "1"
+
+
+async def _ancienne_cle_valide(request: Request, path_token: str | None = None) -> bool:
     stored = await get_api_key()
     if not stored:
         return False
-    # 1) en-tête Authorization: Bearer <clé>
     auth = request.headers.get("authorization", "")
     token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
-    # 2) en-tête X-API-Key
     if not token:
         token = (request.headers.get("x-api-key") or "").strip()
-    # 3) jeton dans l'URL (/mcp/<clé>) — pratique pour les connecteurs sans en-tête
     if not token and path_token:
         token = path_token.strip()
     return bool(token) and hmac.compare_digest(stored, token)
@@ -1891,25 +1896,49 @@ def _respond(payload, headers: dict, sse: bool):
     return StreamingResponse(_gen(), media_type="text/event-stream", headers=h)
 
 
-@router.post("/mcp")
-@router.post("/mcp/")
+@router.api_route("/api/mcp", methods=["POST", "GET", "DELETE", "OPTIONS"])
+@router.api_route("/api/mcp/", methods=["POST", "GET", "DELETE", "OPTIONS"], include_in_schema=False)
 async def mcp_endpoint(request: Request):
-    return await _serve(request, None)
+    if request.method == "OPTIONS":
+        return Response(status_code=204, headers=P.pa.CORS)
+    qui = await P.acces_mcp(request)
+    if isinstance(qui, Response):
+        return qui  # 401 + WWW-Authenticate : « Se connecter » dans Claude
+    if request.method == "GET":
+        # Pas de flux SSE serveur -> méthode non autorisée (conforme au spec).
+        return Response(status_code=405, headers={"Allow": "POST"})
+    if request.method == "DELETE":
+        return Response(status_code=200)  # fin de session : serveur sans état
+    return await _serve(request)
 
 
-@router.post("/mcp/{token}")
-async def mcp_endpoint_token(token: str, request: Request):
-    # Variante avec la clé dans l'URL (connecteurs sans en-tête custom).
-    return await _serve(request, token)
+@router.post("/mcp", include_in_schema=False)
+@router.post("/mcp/", include_in_schema=False)
+async def mcp_ancienne_adresse(request: Request):
+    return await _ancienne(request, None)
 
 
-async def _serve(request: Request, path_token: str | None):
-    if not await _authorized(request, path_token):
+@router.post("/mcp/{token}", include_in_schema=False)
+async def mcp_ancienne_adresse_cle(token: str, request: Request):
+    return await _ancienne(request, token)
+
+
+async def _ancienne(request: Request, path_token: str | None):
+    if not _ancienne_adresse_active():
+        return JSONResponse(
+            {"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message":
+             "Adresse remplacée : reconnecte Claude sur https://botpanel.super-nono.cc/api/mcp."}},
+            status_code=410,
+        )
+    if not await _ancienne_cle_valide(request, path_token):
         return JSONResponse(
             {"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": "Clé API invalide ou absente."}},
             status_code=401,
-            headers={"WWW-Authenticate": "Bearer"},
         )
+    return await _serve(request)
+
+
+async def _serve(request: Request):
     try:
         body = await request.json()
     except Exception:  # noqa: BLE001
@@ -1934,17 +1963,3 @@ async def _serve(request: Request, path_token: str | None):
     if response is None:  # notification -> 202 sans corps
         return Response(status_code=202, headers=headers)
     return _respond(response, headers, sse)
-
-
-@router.get("/mcp")
-@router.get("/mcp/{token}")
-async def mcp_get(token: str | None = None) -> Response:
-    # Pas de flux SSE serveur -> méthode non autorisée (conforme au spec).
-    return Response(status_code=405, headers={"Allow": "POST"})
-
-
-@router.delete("/mcp")
-@router.delete("/mcp/{token}")
-async def mcp_delete(token: str | None = None) -> Response:
-    # Fin de session : rien à nettoyer (serveur sans état).
-    return Response(status_code=200)
