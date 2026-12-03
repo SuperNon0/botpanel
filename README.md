@@ -431,6 +431,13 @@ BotPanel est publié par la passerelle de super-nono.cc (hub → Sites → Ajout
 `botpanel`, `192.168.0.170:8080`). Plus de tunnel ni d'application Cloudflare
 Access propres au site : voir [docs/CONNEXION.md](docs/CONNEXION.md).
 
+Pour passer une installation existante à la passerelle, en une commande sur le
+LXC : `sudo bash /opt/botpanel/deploy/passerelle.sh` (ou la branche à installer
+en argument). Le script demande la clé de la passerelle, génère le secret MCP et,
+si tu veux, les jetons des machines, met le `.env` à jour (copie de sauvegarde
+avant, variables Cloudflare et mot de passe retirées), puis récupère le code et
+redémarre le service. Il peut être relancé sans risque.
+
 ## Configuration Home Assistant
 
 Deux façons de connecter Home Assistant :
