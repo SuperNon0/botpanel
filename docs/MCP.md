@@ -21,6 +21,8 @@ l'URL ni dans un en-tête.
 2. Adresse : **`https://botpanel.super-nono.cc/api/mcp`**, **Client ID et secret vides**.
 3. **Se connecter** → connexion Authentik (rien si tu l'es déjà) → **« Autoriser ? »** → Autoriser.
 
+Claude se présente par l'adresse de sa fiche publique (`client_id=https://claude.ai/oauth/mcp-oauth-client-metadata`). BotPanel la lit lui-même : le LXC doit pouvoir **sortir en HTTPS vers claude.ai** (le pare-feu ne bloque que l'entrant). Le lecteur se présente sous le nom `BotPanel-MCP/1.0`, car claude.ai refuse le nom par défaut de Python (sinon « Application inconnue »).
+
 ### Claude Code
 ```bash
 claude mcp add --transport http botpanel https://botpanel.super-nono.cc/api/mcp
