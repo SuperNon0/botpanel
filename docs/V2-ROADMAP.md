@@ -19,16 +19,14 @@
   `{var:message}`, `{var:statut}`, `{var:titre}` restent toujours garantis.
 
 ## Idées plus larges (à rediscuter)
-- **SSO Cloudflare centralisé** pour toute la flotte (le noyau
-  `app/cloudflare_access.py` est déjà partagé, ce qui prépare le terrain).
 - **Passer des variables au déclenchement depuis Home Assistant** (on reste
   « par ID pur » pour l'instant).
 - **Exemples de notifications prêts à cloner** (Proxmox, HA…).
 - **Boutons choisis à l'envoi** (2026-11-26) : laisser un site (ex. RecipeLog)
   envoyer lui-même la liste des boutons dans l'appel `/api/notify`, sans les
   préconfigurer dans le panel. Reporté : les boutons lien/webhook avec
-  `{var:...}` couvrent déjà le besoin ; à faire avec une clé API sur
-  `/api/notify` (route aujourd'hui ouverte).
+  `{var:...}` couvrent déjà le besoin ; à faire avec un jeton `SERVICE_JETONS`
+  obligatoire sur `/api/notify` (déjà possible avec `NOTIFY_JETON_REQUIS=1`).
 - **Autres types d'action de bouton** : « envoyer une autre notification »,
   « lancer une commande »… Le champ `action` des boutons est prévu pour ça.
 
@@ -36,11 +34,13 @@
 - Intégration **Home Assistant** (composant : boutons, capteurs, action) + clé API.
 - **Aperçu live** de l'éditeur avec vraies valeurs HA + sélecteur d'entités.
 - **Commandes / Monitoring** au niveau des notifications (vraies valeurs, boutons HA,
-  images, groupes, cloner/tester) + **Paramètres en blocs repliables** et presets
+  images, groupes, cloner/tester) + presets
   de couleurs créables depuis les éditeurs.
 - **Source dans l'historique** (Home Assistant / Proxmox / API / Manuel / Test).
 - Intégration **Proxmox / PBS** (webhook natif → notif, variables, couleur auto).
 - **Aide contextuelle** (« ? » → feuille) partout, en remplacement de la page Aide.
-- **Design « encre »** (clair / sombre, choix de l'accent, barre flottante en verre).
-- Authentification **Cloudflare Access** + mot de passe LAN ; **PWA** ; animations.
+- **Design « encre » 1.2** (clair / sombre, choix de l'accent, Réglages en liste ; style Verre écarté).
+- **Connexion par la passerelle Authentik** (SSO de toute la flotte, remplace
+  Cloudflare Access et le mot de passe LAN), comptes par e-mail, **MCP en OAuth**
+  sur `/api/mcp` ; **PWA** ; animations.
 - **Boutons d'action au choix** : Home Assistant, **lien** ou **webhook** signé.

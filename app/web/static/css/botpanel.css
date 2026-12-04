@@ -485,16 +485,14 @@ form.is-dirty .savebar .dirty-flag { display: inline; }
   .gf-table-row span:nth-child(3), .gf-table-row span:nth-child(4) { display: none; }
 }
 
-/* ------------------------------------------------------ paramètres */
-.settings-section > summary .sec-ico { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--pop); border: 1px solid var(--line); color: var(--text); flex: none; }
-.settings-section > summary .sec-ico svg.i { width: 18px; height: 18px; }
-.settings-section[open] > summary .sec-ico { background: var(--acc-dim); border-color: var(--acc-line); color: var(--accent); }
-.settings-section > summary .sec-sub { font: 400 12.5px var(--f-body); color: var(--muted); margin-left: auto; text-align: right; }
-.settings-section .sec-body { padding: 16px; display: flex; flex-direction: column; gap: 20px; }
-@media (min-width: 760px) { .settings-section .sec-body { padding: 18px 20px 20px; } }
+/* ------------------------------------------------------ réglages */
+/* La page Réglages suit la brique « reglages » du kit (liste + panneau).
+   Les blocs repris de l'ancienne page (sub-block) se rangent dans le panneau. */
+.reg-panneau > .sub-block { margin-top: 16px; }
+.reg-panneau > .sub-block:first-of-type { margin-top: 4px; }
 .sub-block + .sub-block { border-top: 1px solid var(--line); padding-top: 18px; }
 .sub-block > h3 { font-size: calc(17px * var(--t-scale)); }
-@media (max-width: 600px) { .settings-section > summary .sec-sub { display: none; } }
+.reg-det h2 .help-dot { margin-left: 2px; }
 
 /* ------------------------------------------- guides repliables (Aide) */
 .help-card > summary {

@@ -1,4 +1,6 @@
-{# Tête commune du design « encre » (voir design-encre/LISEZMOI.md, § 10). #}
+{# Tête commune du design « Encre & Verre » 1.1 (voir design-encre/LISEZMOI.md, § 10).
+   Ordre : script d'apparence, polices.css, encre.css, botpanel.css, encre.js.
+   Style « Verre » volontairement NON chargé : Noë ne le veut pas sur BotPanel. #}
   <meta charset="UTF-8">
   <!-- Zoom autorisé : pas de maximum-scale ni de user-scalable=no. -->
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,15 +18,16 @@
     } catch (e) {}
   </script>
   <link rel="preload" href="/static/encre/polices/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/encre/polices.css?v=1">
-  <link rel="stylesheet" href="/static/encre/encre.css?v=1">
-  <link rel="stylesheet" href="/static/css/botpanel.css?v=3">
-  <script defer src="/static/encre/encre.js?v=1"></script>
+  <link rel="stylesheet" href="/static/encre/polices.css?v=11">
+  <link rel="stylesheet" href="/static/encre/encre.css?v=11">
+  <link rel="stylesheet" href="/static/css/botpanel.css?v=4">
+  <script defer src="/static/encre/encre.js?v=12"></script>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-  <!-- Écran d'accueil. use-credentials : le manifest doit être lu avec la
-       session (Cloudflare Access), sinon Android garde une icône générique. -->
-  <link rel="manifest" href="/manifest.webmanifest?v=3" crossorigin="use-credentials">
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3">
+  <!-- Écran d'accueil : manifeste, /icones/ et /apple-touch-icon.png restent
+       ouverts sans connexion par la passerelle (le téléphone les lit sans cookie). -->
+  <link rel="manifest" href="/manifest.webmanifest?v=4">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icones/icone-192.png?v=4">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="BotPanel">

@@ -1,103 +1,112 @@
-﻿import asyncio
+"""Garanties d'accès derrière la passerelle Authentik (voir app/passerelle.py)."""
+import asyncio
+import base64
+import hashlib
+import os
+import re
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, PropertyMock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import discord
 import httpx
-import jwt
-from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app import main
 from app.api.server import app
-from app.auth import COOKIE_NAME, hash_password
 from app.bot.slash_sync import _build_generic_ha_command
-from app.cloudflare_access import normalize_team
 from app.config import settings
 from app.db.database import init_db
-from app.db.repositories import AuthRepository, SettingsRepository
+from app.db.repositories import SettingsRepository
+
+CLE = "cle-de-la-passerelle-" + "0123456789" * 3  # 51 caractères, comme la vraie (48)
+JETON_HA = "homeassistant:" + "h" * 30
+BASE = "https://botpanel.super-nono.cc"
+
+
+def personne(email="noe@exemple.fr", groupes="authentik Admins|Membres", cle=CLE):
+    h = {"X-Authentik-Email": email, "X-Authentik-Name": "Noë Test".encode(), "X-Authentik-Groups": groupes}
+    if cle is not None:
+        h["X-Passerelle-Cle"] = cle
+    return h
 
 
 class AccessTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.object(settings, "database_path", Path(directory) / "test.db"))
+        self.enterContext(patch.dict(os.environ, {
+            "PASSERELLE_CLE": CLE, "SERVICE_JETONS": JETON_HA, "PASSERELLE_URL_SITE": BASE,
+            "PASSERELLE_MCP_SECRET": "",  # facultatif : vide = clé tirée de PASSERELLE_CLE
+             "PASSERELLE_MCP_FICHIER": str(Path(directory) / "mcp.json"),
+            "PASSERELLE_DEV_EMAIL": "",
+        }))
+        self.enterContext(patch.object(type(settings), "is_configured", new_callable=PropertyMock, return_value=True))
         await init_db()
         self.client = await self.enterAsyncContext(httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="https://testserver"
         ))
         self.settings = SettingsRepository()
 
-    async def test_cloudflare_only_rejects_forged_headers_and_config_changes(self):
-        await self.settings.set_many({"cf_allow_local": False, "cf_verify": False})
-        headers = {"CF-Access-Authenticated-User-Email": "pretend@example.com"}
-        for path, data in (
-            ("/api/auth/cf-config", {"allow_local": True}),
-            ("/api/auth/cf-test", {"team": "example.org/path"}),
-            ("/api/auth/password", {"new_password": "newpassword"}),
-        ):
-            response = await self.client.post(path, json=data, headers=headers)
-            self.assertEqual(response.status_code, 401)
-        self.assertFalse(await self.settings.get("cf_allow_local"))
-        self.assertEqual((await self.client.get("/api/dashboard", headers=headers)).status_code, 403)
+    async def test_person_with_key_gets_in_and_account_is_created_by_email(self):
+        r = await self.client.get("/api/auth/me", headers=personne(email="Noe@Exemple.FR"))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["email"], "noe@exemple.fr")
+        self.assertTrue(r.json()["admin"])
+        comptes = (await self.client.get("/api/auth/comptes", headers=personne())).json()
+        self.assertEqual([c["email"] for c in comptes], ["noe@exemple.fr"])
+        page = await self.client.get("/dashboard", headers={**personne(), "Accept": "text/html"})
+        self.assertEqual(page.status_code, 200)
 
-    async def test_open_local_setup_can_configure_access_but_rejects_bad_team(self):
-        response = await self.client.post("/api/auth/cf-config", json={"team": "example.org/path"})
-        self.assertEqual(response.status_code, 422)
-        response = await self.client.post("/api/auth/cf-config", json={"team": "https://my-team.cloudflareaccess.com/"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(await self.settings.get("cf_team"), "my-team")
-        response = await self.client.post("/api/auth/cf-config", json={
-            "team": "my-team", "aud": "test-aud", "allow_local": False,
-        })
-        self.assertEqual(response.status_code, 422)
+    async def test_forged_authentik_headers_without_key_are_refused(self):
+        for h in (personne(cle=None), personne(cle="mauvaise-cle")):
+            self.assertEqual((await self.client.get("/api/dashboard", headers=h)).status_code, 401)
+            self.assertEqual((await self.client.get("/api/auth/comptes", headers=h)).status_code, 401)
+            page = await self.client.get("/settings", headers={**h, "Accept": "text/html"})
+            self.assertEqual(page.status_code, 401)
+            self.assertIn("Connexion requise", page.text)
 
-    async def test_valid_cloudflare_badge_can_enable_and_manage_cloudflare_only(self):
-        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        token = jwt.encode({"email": "admin@example.com", "iss": "https://my-team.cloudflareaccess.com",
-                            "aud": "test-aud", "exp": int(time.time()) + 60}, key, algorithm="RS256")
-        jwks = Mock()
-        jwks.get_signing_key_from_jwt.return_value = SimpleNamespace(key=key.public_key())
-        headers = {"CF-Access-Jwt-Assertion": token}
-        payload = {"team": "my-team", "aud": "test-aud", "allow_local": False}
-        with patch("app.cloudflare_access._get_jwk_client", return_value=jwks):
-            response = await self.client.post("/api/auth/cf-config", json=payload, headers=headers)
-            self.assertEqual(response.status_code, 200)
-            self.assertFalse(await self.settings.get("cf_allow_local"))
-            response = await self.client.get("/api/auth/cf-config", headers=headers)
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.json()["team"], "my-team")
+    async def test_members_and_suspended_accounts_are_refused(self):
+        r = await self.client.get("/api/dashboard", headers=personne(email="ami@exemple.fr", groupes="Membres"))
+        self.assertEqual(r.status_code, 403)
+        compte = [c for c in (await self.client.get("/api/auth/comptes", headers=personne())).json()
+                  if c["email"] == "ami@exemple.fr"][0]
+        self.assertEqual(compte["role"], "membre")
+        await self.client.get("/api/auth/me", headers=personne(email="admin2@exemple.fr"))
+        autre = [c for c in (await self.client.get("/api/auth/comptes", headers=personne())).json()
+                 if c["email"] == "admin2@exemple.fr"][0]
+        r = await self.client.post(f"/api/auth/comptes/{autre['id']}/actif", json={"actif": False}, headers=personne())
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual((await self.client.get("/api/dashboard", headers=personne(email="admin2@exemple.fr"))).status_code, 403)
 
-    async def test_password_change_replaces_cookie_and_rejects_old_cookie(self):
-        await AuthRepository().set_password(hash_password("oldpassword"))
-        self.assertEqual((await self.client.post("/api/auth/login", json={"password": "oldpassword"})).status_code, 200)
-        old_token = self.client.cookies[COOKIE_NAME]
-        self.assertEqual((await self.client.post("/api/auth/password", json={
-            "current_password": "oldpassword", "new_password": "newpassword",
-        })).status_code, 200)
-        self.assertNotEqual(self.client.cookies[COOKIE_NAME], old_token)
-        self.assertTrue((await self.client.get("/api/auth/me")).json()["authenticated"])
-        self.client.cookies.clear()
-        response = await self.client.get("/api/auth/me", headers={"Cookie": f"{COOKIE_NAME}={old_token}"})
-        self.assertFalse(response.json()["authenticated"])
+    async def test_old_login_and_cloudflare_routes_are_gone(self):
+        for path in ("/api/auth/login", "/api/auth/cf-config", "/api/auth/password"):
+            self.assertIn((await self.client.post(path, json={}, headers=personne())).status_code, (404, 405))
+        cf = {"Cf-Access-Authenticated-User-Email": "noe@exemple.fr", "Cf-Access-Jwt-Assertion": "x.y.z"}
+        self.assertEqual((await self.client.get("/api/dashboard", headers=cf)).status_code, 401)
 
-    async def test_home_assistant_stays_accessible_in_cloudflare_only_mode(self):
-        await self.settings.set_many({"cf_allow_local": False, "integration_api_key": "machine-key"})
+    async def test_home_assistant_integration_and_notify_stay_open_to_machines(self):
+        await self.settings.set_many({"integration_api_key": "machine-key"})
         response = await self.client.get("/api/integration/ping", headers={"X-API-Key": "machine-key"})
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["ok"])
         self.assertIsNotNone(await self.settings.get("integration_last_seen"))
         self.assertEqual((await self.client.get("/api/integration/ping")).status_code, 401)
+        self.assertEqual((await self.client.get("/api/integration/ping", headers=personne())).status_code, 401)
+        r = await self.client.get("/api/integration/ping", headers={"Authorization": "Bearer " + "h" * 30})
+        self.assertEqual(r.status_code, 200)
         with patch("app.api.routes.ha_hook.send_notification", new=AsyncMock(return_value=SimpleNamespace(id=42))) as send:
             response = await self.client.post("/api/notify", json={"id": "ha_test", "vars": {"device": "test"}})
-        self.assertEqual(response.json(), {"status": "sent", "message_id": "42"})
-        send.assert_awaited_once_with("ha_test", {"device": "test"}, source="api")
+            self.assertEqual(response.json(), {"status": "sent", "message_id": "42"})
+            send.assert_awaited_once_with("ha_test", {"device": "test"}, source="api")
+            with patch.dict(os.environ, {"NOTIFY_JETON_REQUIS": "1"}):
+                self.assertEqual((await self.client.post("/api/notify", json={"id": "x"})).status_code, 401)
+                r = await self.client.post("/api/notify", json={"id": "x"}, headers={"Authorization": "Bearer " + "h" * 30})
+                self.assertEqual(r.status_code, 200)
 
-    async def test_home_screen_icons_stay_public_in_cloudflare_only_mode(self):
-        await self.settings.set_many({"cf_allow_local": False})
+    async def test_home_screen_files_stay_public(self):
         for path in ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):
             response = await self.client.get(path)
             self.assertEqual(response.status_code, 200)
@@ -106,7 +115,70 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         purposes = {icon["purpose"] for icon in manifest["icons"]}
         self.assertEqual(purposes, {"any", "maskable"})
         for icon in manifest["icons"]:
+            self.assertTrue(icon["src"].startswith("/icones/"))
             self.assertEqual((await self.client.get(icon["src"])).status_code, 200)
+        self.assertEqual((await self.client.get("/health")).status_code, 200)
+
+    async def test_mcp_oauth_end_to_end(self):
+        # 1. Sans jeton : 401 + où se connecter.
+        r = await self.client.post("/api/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"})
+        self.assertEqual(r.status_code, 401)
+        self.assertIn(f'resource_metadata="{BASE}/.well-known/oauth-protected-resource/api/mcp"', r.headers["www-authenticate"])
+        # 2. Fiches publiques.
+        fiche = (await self.client.get("/.well-known/oauth-protected-resource/api/mcp")).json()
+        self.assertEqual(fiche["resource"], BASE + "/api/mcp")
+        serveur = (await self.client.get("/.well-known/oauth-authorization-server")).json()
+        self.assertEqual(serveur["code_challenge_methods_supported"], ["S256"])
+        # 3. Inscription (DCR).
+        retour = "https://claude.ai/api/mcp/auth_callback"
+        r = await self.client.post("/api/mcp/oauth/inscription", json={"redirect_uris": [retour], "token_endpoint_auth_method": "none"})
+        self.assertEqual(r.status_code, 201)
+        client_id = r.json()["client_id"]
+        # 4. « Autoriser ? » : sans la clé de la passerelle, refusé.
+        verif = "v" * 50
+        defi = base64.urlsafe_b64encode(hashlib.sha256(verif.encode()).digest()).rstrip(b"=").decode()
+        params = {"client_id": client_id, "redirect_uri": retour, "response_type": "code", "state": "abc",
+                  "code_challenge": defi, "code_challenge_method": "S256"}
+        r = await self.client.get("/api/mcp/oauth/autoriser", params=params, headers=personne(cle=None))
+        self.assertEqual(r.status_code, 401)
+        r = await self.client.get("/api/mcp/oauth/autoriser", params=params, headers=personne(groupes="Membres"))
+        self.assertEqual(r.status_code, 403)
+        r = await self.client.get("/api/mcp/oauth/autoriser", params=params, headers=personne())
+        self.assertEqual(r.status_code, 200)
+        billet = re.search(r'name="billet" value="([^"]+)"', r.text).group(1)
+        r = await self.client.post("/api/mcp/oauth/autoriser", data={"billet": billet, "choix": "autoriser"}, headers=personne())
+        self.assertEqual(r.status_code, 303)
+        code = parse_qs(urlsplit(r.headers["location"]).query)["code"][0]
+        # 5. Code → jeton (PKCE).
+        r = await self.client.post("/api/mcp/oauth/jeton", data={
+            "grant_type": "authorization_code", "code": code, "client_id": client_id,
+            "redirect_uri": retour, "code_verifier": verif})
+        self.assertEqual(r.status_code, 200, r.text)
+        acces = r.json()["access_token"]
+        # 6. Appel MCP avec le jeton.
+        auth = {"Authorization": f"Bearer {acces}", "Accept": "application/json, text/event-stream"}
+        r = await self.client.post("/api/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                                   headers={"Authorization": f"Bearer {acces}"})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(any(t["name"] == "list_notifications" for t in r.json()["result"]["tools"]))
+        # Jeton de machine accepté aussi.
+        r = await self.client.post("/api/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "ping"},
+                                   headers={"Authorization": "Bearer " + "h" * 30})
+        self.assertEqual(r.status_code, 200)
+        # 7. « Déconnecter Claude » (admins) : le jeton ne vaut plus rien.
+        self.assertEqual((await self.client.post("/api/mcp/oauth/deconnecter", headers=personne(cle=None))).status_code, 401)
+        r = await self.client.post("/api/mcp/oauth/deconnecter", headers=personne())
+        self.assertEqual(r.status_code, 200)
+        r = await self.client.post("/api/mcp", json={"jsonrpc": "2.0", "id": 3, "method": "ping"}, headers=auth)
+        self.assertEqual(r.status_code, 401)
+
+    async def test_old_mcp_address_is_off_unless_bridge_enabled(self):
+        await self.settings.set_many({"integration_api_key": "machine-key"})
+        corps = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+        self.assertEqual((await self.client.post("/mcp", json=corps, headers={"X-API-Key": "machine-key"})).status_code, 410)
+        with patch.dict(os.environ, {"MCP_ANCIENNE_ADRESSE": "1"}):
+            self.assertEqual((await self.client.post("/mcp/machine-key", json=corps)).status_code, 200)
+            self.assertEqual((await self.client.post("/mcp", json=corps)).status_code, 401)
 
 
 class DiscordTests(unittest.IsolatedAsyncioTestCase):
@@ -143,7 +215,6 @@ class DiscordTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(main, "settings", SimpleNamespace(is_configured=True)))
         self.enterContext(patch.object(main, "_configure_logging"))
         self.enterContext(patch.object(main, "init_db", new=AsyncMock()))
-        self.enterContext(patch("app.auth.seed_from_env", new=AsyncMock()))
         self.enterContext(patch.object(main, "_run_api", new=run_api))
         self.enterContext(patch.object(main, "start_bot", new=fail_bot))
         self.enterContext(patch.object(main, "stop_bot", new=AsyncMock()))
@@ -158,11 +229,3 @@ class DiscordTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
-
-
-class CloudflareNameTests(unittest.TestCase):
-    def test_accepts_team_names_and_access_urls_only(self):
-        self.assertEqual(normalize_team("https://my-team.cloudflareaccess.com/"), "my-team")
-        for value in ("example.org/path", "x@local", "host:443", "cloudflareaccess.com/x", "../a", "-a"):
-            with self.subTest(value=value):
-                self.assertEqual(normalize_team(value), "")

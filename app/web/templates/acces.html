@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr" data-accent-defaut="lavande" data-style-defaut="encre" data-encre-sprite="/static/encre/icones.svg">
+<head>
+  {% include "_encre_head.html" %}
+  <title>{{ titre }} · BotPanel</title>
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <div class="login-logo">
+      {% include "_logo.html" %}
+      <span class="wm">bot<b>panel</b></span>
+    </div>
+    <div class="access-icon {{ 'warn' if email else 'err' }}"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-{{ 'lock' if not email else 'shield' }}"/></svg></div>
+    <h1 class="h-acces">{{ titre }}</h1>
+    {% if email %}<span class="mail-chip"><!--email_off-->{{ email }}<!--/email_off--></span>{% endif %}
+    <p class="access-text">{{ texte }}</p>
+    {% if email %}
+    <p class="access-note"><a class="forgot-link" href="{{ deconnexion }}">Changer de compte</a></p>
+    {% else %}
+    <p class="access-note">Passe par <b>https://botpanel.super-nono.cc</b> : la passerelle te connecte.</p>
+    {% endif %}
+  </div>
+</body>
+</html>

@@ -1,49 +1,91 @@
 {% extends "base.html" %}
-{% block title %}Parametres — BotPanel{% endblock %}
+{% block title %}Réglages — BotPanel{% endblock %}
 
 {% block content %}
-<div class="page-header">
-  <h2>Paramètres</h2>
-  <button type="button" class="btn btn-secondary btn-small" id="sec-toggle-all">Tout ouvrir</button>
-</div>
-
-<details class="card group-card settings-section" data-sec="apparence">
-  <summary>
-    <span class="group-arrow">&#9656;</span>
-    <span class="sec-ico"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-sparkle"/></svg></span>
-    <span class="group-name">Apparence</span>
-    <span class="sec-sub">couleur · thème</span>
-  </summary>
-  <div class="sec-body">
+<div class="page-h"><h1 class="page-t">Réglages</h1></div>
+<div class="reglages" id="reglages">
+  <div class="reg-liste">
+    <div>
+      <div class="reg-g">Mon compte</div>
+      <div class="liste-r">
+        <a class="li" href="#apparence" data-reg="apparence"><span class="li-ic acc"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-palette"/></svg></span><span class="tx">Apparence<small>Couleur, thème</small></span><svg class="i s18 muted" aria-hidden="true"><use href="/static/encre/icones.svg#i-chev"/></svg></a>
+        <a class="li" href="#compte" data-reg="compte"><span class="li-ic"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-user"/></svg></span><span class="tx">Mon compte<small><span id="me-email-li">…</span></small></span><svg class="i s18 muted" aria-hidden="true"><use href="/static/encre/icones.svg#i-chev"/></svg></a>
+        <a class="li" href="#ecran-accueil" data-reg="ecran-accueil"><span class="li-ic"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-download"/></svg></span><span class="tx">Sur le téléphone<small>Ajouter à l'écran d'accueil</small></span><svg class="i s18 muted" aria-hidden="true"><use href="/static/encre/icones.svg#i-chev"/></svg></a>
+      </div>
+    </div>
+    <div>
+      <div class="reg-g">BotPanel</div>
+      <div class="liste-r">
+        <a class="li" href="#general" data-reg="general"><span class="li-ic acc"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-home"/></svg></span><span class="tx">Général<small>Accueil, mise à jour</small></span><svg class="i s18 muted" aria-hidden="true"><use href="/static/encre/icones.svg#i-chev"/></svg></a>
+        <a class="li" href="#colors" data-reg="colors"><span class="li-ic"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-palette"/></svg></span><span class="tx">Couleurs<small>Couleurs préconfigurées</small></span><svg class="i s18 muted" aria-hidden="true"><use href="/static/encre/icones.svg#i-chev"/></svg></a>
+        <a class="li" href="#discord" data-reg="discord"><span class="li-ic"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-chat"/></svg></span><span class="tx">Channels Discord<small>Favoris, forums, fils</small></span><svg class="i s18 muted" aria-hidden="true"><use href="/static/encre/icones.svg#i-chev"/></svg></a>
+        <a class="li" href="#integrations" data-reg="integrations"><span class="li-ic"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-plug"/></svg></span><span class="tx">Intégrations<small>Clé API, webhooks, Home Assistant</small></span><svg class="i s18 muted" aria-hidden="true"><use href="/static/encre/icones.svg#i-chev"/></svg></a>
+        <a class="li" href="#claude" data-reg="claude"><span class="li-ic"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-sparkle"/></svg></span><span class="tx">Claude<small>Connecteur MCP</small></span><svg class="i s18 muted" aria-hidden="true"><use href="/static/encre/icones.svg#i-chev"/></svg></a>
+        <a class="li" href="#comptes" data-reg="comptes"><span class="li-ic"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-users"/></svg></span><span class="tx">Comptes<small>Qui est entré dans BotPanel</small></span><svg class="i s18 muted" aria-hidden="true"><use href="/static/encre/icones.svg#i-chev"/></svg></a>
+        <a class="li" href="#backup" data-reg="backup"><span class="li-ic"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-upload"/></svg></span><span class="tx">Sauvegarde<small>Export, import</small></span><svg class="i s18 muted" aria-hidden="true"><use href="/static/encre/icones.svg#i-chev"/></svg></a>
+      </div>
+    </div>
+    <div>
+      <div class="liste-r">
+        <a class="li dn" href="/outpost.goauthentik.io/sign_out"><span class="li-ic"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-logout"/></svg></span><span class="tx">Se déconnecter<small>De tous les sites</small></span></a>
+      </div>
+    </div>
+  </div>
+  <div class="reg-det">
+    <a class="btn sm gh reg-retour" href="#"><svg class="i s18" aria-hidden="true"><use href="/static/encre/icones.svg#i-chevl"/></svg>Réglages</a>
+    <section class="carte reg-panneau" data-panneau="apparence">
+      <h2><svg class="i s22 acc" aria-hidden="true"><use href="/static/encre/icones.svg#i-palette"/></svg>Apparence</h2>
+      <p class="intro">S'enregistre tout seul, sur cet appareil.</p>
+      <div class="reg-sec">
+        <div class="lbl-mono">Couleur d'accent</div>
+        <div class="pastilles" data-encre-accent role="radiogroup" aria-label="Couleur d'accent">
+          <button type="button" class="past" data-v="or" role="radio"><i></i>Or</button>
+          <button type="button" class="past" data-v="ambre" role="radio"><i></i>Ambre</button>
+          <button type="button" class="past" data-v="corail" role="radio"><i></i>Corail</button>
+          <button type="button" class="past" data-v="menthe" role="radio"><i></i>Menthe</button>
+          <button type="button" class="past" data-v="lavande" role="radio"><i></i>Lavande</button>
+        </div>
+      </div>
+      <div class="reg-sec">
+        <div class="lbl-mono">Thème</div>
+        <div class="seg" data-encre-theme role="group" aria-label="Thème">
+          <button type="button" data-v="auto">Automatique</button><button type="button" data-v="clair">Clair</button><button type="button" data-v="sombre">Sombre</button>
+        </div>
+      </div>
+    </section>
+    <section class="carte reg-panneau" data-panneau="compte" hidden>
+      <h2><svg class="i s22 acc" aria-hidden="true"><use href="/static/encre/icones.svg#i-user"/></svg>Mon compte</h2>
+      <p class="intro">Le même compte pour tous les sites de super-nono.cc.</p>
+      <div class="reg-l"><div class="tx"><b id="me-nom">…</b><span id="me-email"><!--email_off-->…<!--/email_off--></span></div><span class="role-badge role-super" id="me-role">Admin</span></div>
+      <div class="ligne" style="margin-top: 14px">
+        <a class="btn pri" href="https://auth.super-nono.cc/if/user/"><svg class="i s18" aria-hidden="true"><use href="/static/encre/icones.svg#i-key"/></svg>Mot de passe et Google</a>
+        <a class="btn" href="/outpost.goauthentik.io/sign_out"><svg class="i s18" aria-hidden="true"><use href="/static/encre/icones.svg#i-logout"/></svg>Se déconnecter</a>
+      </div>
+    </section>
+    <section class="carte reg-panneau" data-panneau="ecran-accueil" hidden>
+      <h2><svg class="i s22 acc" aria-hidden="true"><use href="/static/encre/icones.svg#i-download"/></svg>Sur le téléphone</h2>
+      
 <div class="sub-block">
-  <h3>Couleur d'accent</h3>
-  <p class="hint">Reste sur cet appareil.</p>
-  <!-- encre.js allume la bonne pastille et enregistre le choix. -->
-  <div class="pastilles" data-encre-accent role="radiogroup" aria-label="Couleur d'accent">
-    <button type="button" class="past" data-v="or" role="radio"><i></i>Or</button>
-    <button type="button" class="past" data-v="ambre" role="radio"><i></i>Ambre</button>
-    <button type="button" class="past" data-v="corail" role="radio"><i></i>Corail</button>
-    <button type="button" class="past" data-v="menthe" role="radio"><i></i>Menthe</button>
-    <button type="button" class="past" data-v="lavande" role="radio"><i></i>Lavande</button>
+  <h3>Icône et installation<button type="button" class="help-dot" data-help="pwa_install">?</button></h3>
+  <div class="pwa-install">
+    <figure class="pwa-preview">
+      <img src="/apple-touch-icon.png?v=3" width="72" height="72" alt="Icône BotPanel">
+      <figcaption>BotPanel</figcaption>
+    </figure>
+    <div class="pwa-steps">
+      <p class="hint" id="pwa-hint">Chargement…</p>
+      <button type="button" class="btn btn-primary" id="pwa-install-btn" hidden>Installer</button>
+    </div>
   </div>
 </div>
-<div class="sub-block">
-  <h3>Thème</h3>
-  <div class="seg" data-encre-theme role="group" aria-label="Thème">
-    <button type="button" data-v="auto">Automatique</button><button type="button" data-v="clair">Clair</button><button type="button" data-v="sombre">Sombre</button>
-  </div>
-</div>
-  </div>
-</details>
-
-<details class="card group-card settings-section" data-sec="general">
-  <summary>
-    <span class="group-arrow">&#9656;</span>
-    <span class="sec-ico"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-home"/></svg></span>
-    <span class="group-name">Général</span>
-    <span class="sec-sub">accueil · mise à jour</span>
-  </summary>
-  <div class="sec-body">
+      <div class="faq" style="margin-top: 14px">
+        <details><summary><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-help"/></svg>Sur iPhone (Safari)<svg class="i s18 chev" aria-hidden="true"><use href="/static/encre/icones.svg#i-chev"/></svg></summary><div class="rep"><p>Touche le bouton Partager, puis « Sur l'écran d'accueil ».</p></div></details>
+        <details><summary><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-help"/></svg>Sur Android (Chrome)<svg class="i s18 chev" aria-hidden="true"><use href="/static/encre/icones.svg#i-chev"/></svg></summary><div class="rep"><p>Touche les trois points en haut à droite, puis « Installer l'application » ou « Ajouter à l'écran d'accueil ».</p></div></details>
+      </div>
+    </section>
+    <section class="carte reg-panneau" data-panneau="general" hidden>
+      <h2><svg class="i s22 acc" aria-hidden="true"><use href="/static/encre/icones.svg#i-home"/></svg>Général</h2>
+      
 <div class="sub-block">
   <h3>URL d'accueil<button type="button" class="help-dot" data-help="home_url">?</button></h3>
   <p class="hint">Où mène le logo depuis l'accueil.</p>
@@ -67,17 +109,10 @@
     <button type="button" class="btn btn-purple" id="btn-update">Mettre a jour</button>
   </div>
 </div>
-  </div>
-</details>
-
-<details class="card group-card settings-section" data-sec="colors">
-  <summary>
-    <span class="group-arrow">&#9656;</span>
-    <span class="sec-ico"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-palette"/></svg></span>
-    <span class="group-name">Couleurs</span>
-    <span class="sec-sub">presets</span>
-  </summary>
-  <div class="sec-body">
+    </section>
+    <section class="carte reg-panneau" data-panneau="colors" hidden>
+      <h2><svg class="i s22 acc" aria-hidden="true"><use href="/static/encre/icones.svg#i-palette"/></svg>Couleurs</h2>
+      
 <div class="sub-block">
   <h3>Couleurs préconfigurées<button type="button" class="help-dot" data-help="color_presets">?</button></h3>
   <p class="hint">Tes couleurs, proposées en pastilles dans les éditeurs.</p>
@@ -87,17 +122,10 @@
     <button type="button" class="btn btn-primary" id="colors-save">Enregistrer les couleurs</button>
   </div>
 </div>
-  </div>
-</details>
-
-<details class="card group-card settings-section" data-sec="discord">
-  <summary>
-    <span class="group-arrow">&#9656;</span>
-    <span class="sec-ico"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-chat"/></svg></span>
-    <span class="group-name">Channels Discord</span>
-    <span class="sec-sub">favoris · détectés · forums · fils</span>
-  </summary>
-  <div class="sec-body">
+    </section>
+    <section class="carte reg-panneau" data-panneau="discord" hidden>
+      <h2><svg class="i s22 acc" aria-hidden="true"><use href="/static/encre/icones.svg#i-chat"/></svg>Channels Discord</h2>
+      
 <div class="sub-block">
   <h3>Channels favoris<button type="button" class="help-dot" data-help="fav_channels">?</button></h3>
   <p class="hint">Proposés en premier (★) dans les éditeurs.</p>
@@ -122,20 +150,13 @@
   <p class="hint">Créés automatiquement par les notifications.</p>
   <div id="threads-list"><div class="empty-state">Chargement...</div></div>
 </div>
-  </div>
-</details>
-
-<details class="card group-card settings-section" data-sec="integrations">
-  <summary>
-    <span class="group-arrow">&#9656;</span>
-    <span class="sec-ico"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-plug"/></svg></span>
-    <span class="group-name">Intégrations</span>
-    <span class="sec-sub">clé API · webhooks · Home Assistant · Claude</span>
-  </summary>
-  <div class="sec-body">
+    </section>
+    <section class="carte reg-panneau" data-panneau="integrations" hidden>
+      <h2><svg class="i s22 acc" aria-hidden="true"><use href="/static/encre/icones.svg#i-plug"/></svg>Intégrations</h2>
+      
 <div class="sub-block" id="integration-card">
   <h3>Clé API<button type="button" class="help-dot" data-help="integration_key">?</button></h3>
-  <p class="hint">Une seule clé pour Home Assistant, Proxmox et Claude.</p>
+  <p class="hint">Pour le module Home Assistant (en-tête X-API-Key).</p>
   <div class="secret-row">
     <input class="form-input" id="int-key" type="password" readonly autocomplete="off">
     <button type="button" class="btn btn-secondary btn-small" data-reveal="int-key">Afficher</button>
@@ -155,104 +176,27 @@
 </div>
 <div class="sub-block">
   <h3>Home Assistant<button type="button" class="help-dot" data-help="ha_integration">?</button></h3>
-  <div id="int-diag" class="cf-result"><div class="hint">Chargement…</div></div>
+  <div id="int-diag" class="diag-result"><div class="hint">Chargement…</div></div>
 </div>
-<div class="sub-block" id="mcp-card">
-  <h3>Claude (serveur MCP)<button type="button" class="help-dot" data-help="mcp">?</button></h3>
-  <p class="hint">Pilote BotPanel depuis Claude.</p>
-  <div class="form-group">
-    <label class="form-label">URL du serveur</label>
-    <div class="secret-row">
-      <input class="form-input" id="mcp-url" readonly>
-      <button type="button" class="btn btn-secondary btn-small" id="mcp-url-copy">Copier</button>
-    </div>
-  </div>
-  <div class="form-group">
-    <label class="form-label">URL avec la clé incluse</label>
-    <div class="secret-row">
-      <input class="form-input" id="mcp-url-key" type="password" readonly autocomplete="off">
-      <button type="button" class="btn btn-secondary btn-small" data-reveal="mcp-url-key">Afficher</button>
-      <button type="button" class="btn btn-secondary btn-small" id="mcp-urlkey-copy">Copier</button>
-    </div>
-  </div>
-</div>
-  </div>
-</details>
 
-<details class="card group-card settings-section" data-sec="security">
-  <summary>
-    <span class="group-arrow">&#9656;</span>
-    <span class="sec-ico"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-lock"/></svg></span>
-    <span class="group-name">Compte &amp; sécurité</span>
-    <span class="sec-sub">mot de passe · Cloudflare</span>
-  </summary>
-  <div class="sec-body">
-<div class="sub-block" id="auth-card">
-  <h3>Mot de passe<button type="button" class="help-dot" data-help="password">?</button></h3>
-  <p class="hint" id="auth-status">Chargement…</p>
-
-  <!-- Activer (aucun mot de passe encore) -->
-  <div id="auth-enable" style="display:none;">
-    <div class="secret-row">
-      <input class="form-input" id="ae-pass" type="password" autocomplete="new-password" placeholder="Mot de passe (6 min.)">
-      <button type="button" class="btn btn-primary" id="ae-btn">Activer la protection</button>
-    </div>
-  </div>
-
-  <!-- Changer / désactiver (mot de passe déjà défini) -->
-  <div id="auth-manage" style="display:none;">
-    <div class="form-row">
-      <div class="form-group">
-        <label class="form-label">Mot de passe actuel</label>
-        <input class="form-input" id="am-current" type="password" autocomplete="current-password">
+    </section>
+    <section class="carte reg-panneau" data-panneau="claude" hidden>
+      <h2><svg class="i s22 acc" aria-hidden="true"><use href="/static/encre/icones.svg#i-sparkle"/></svg>Claude<button type="button" class="help-dot" data-help="mcp">?</button></h2>
+      <p class="intro">Connecteur MCP, branché par la passerelle (OAuth).</p>
+      <div class="reg-l"><div class="tx"><b>Adresse du connecteur</b><span id="mcp-url">…</span></div><button type="button" class="btn sm" id="mcp-url-copy"><svg class="i s16" aria-hidden="true"><use href="/static/encre/icones.svg#i-copy"/></svg>Copier</button></div>
+      <div class="reg-l"><div class="tx"><b>Client ID et secret</b><span>À laisser vides dans Claude.</span></div><button type="button" class="q" data-t="Brancher Claude" data-d="Claude → Paramètres → Connecteurs → Ajouter un connecteur personnalisé, colle l'adresse, laisse Client ID et secret vides, puis « Se connecter » et « Autoriser ».">?</button></div>
+      <div class="zone-d" style="margin-top: 18px">
+        <div class="reg-l"><div class="tx"><b>Déconnecter Claude</b><span>Tous les connecteurs devront refaire « Se connecter ».</span></div><button type="button" class="btn dn" id="mcp-deconnecter"><svg class="i s18" aria-hidden="true"><use href="/static/encre/icones.svg#i-logout"/></svg>Déconnecter</button></div>
       </div>
-      <div class="form-group">
-        <label class="form-label">Nouveau mot de passe (6 min.)</label>
-        <input class="form-input" id="am-new" type="password" autocomplete="new-password">
-      </div>
-    </div>
-    <div style="display:flex; gap:0.7rem; flex-wrap:wrap;">
-      <button type="button" class="btn btn-primary" id="am-change">Changer le mot de passe</button>
-      <button type="button" class="btn btn-danger" id="am-disable">Désactiver la protection</button>
-    </div>
-  </div>
-</div>
-<div class="sub-block" id="cf-card">
-  <h3>Cloudflare Access<button type="button" class="help-dot" data-help="cf_access">?</button></h3>
-  <p class="hint">Connexion automatique quand tu passes par Cloudflare.</p>
-  <div class="form-row">
-    <div class="form-group">
-      <label class="form-label">Équipe (nom seul)</label>
-      <input class="form-input" id="cf-team" placeholder="super-nono">
-    </div>
-    <div class="form-group">
-      <label class="form-label">AUD</label>
-      <input class="form-input" id="cf-aud" placeholder="a1b2c3…">
-    </div>
-  </div>
-  <label class="form-checkbox" style="margin-bottom:0.6rem;">
-    <input type="checkbox" id="cf-verify" checked> Vérifier le badge Cloudflare (recommandé)
-  </label>
-  <label class="form-checkbox" style="margin-bottom:0.8rem;">
-    <input type="checkbox" id="cf-allow-local" checked> Autoriser aussi l'accès local (mot de passe)
-  </label>
-  <div style="display:flex; gap:0.7rem; flex-wrap:wrap;">
-    <button type="button" class="btn btn-secondary" id="cf-test">Tester</button>
-    <button type="button" class="btn btn-primary" id="cf-save">Enregistrer</button>
-  </div>
-  <div id="cf-result" class="cf-result" style="margin-top:1rem;"></div>
-</div>
-  </div>
-</details>
-
-<details class="card group-card settings-section" data-sec="backup">
-  <summary>
-    <span class="group-arrow">&#9656;</span>
-    <span class="sec-ico"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-download"/></svg></span>
-    <span class="group-name">Sauvegarde</span>
-    <span class="sec-sub">export · import</span>
-  </summary>
-  <div class="sec-body">
+    </section>
+    <section class="carte reg-panneau" data-panneau="comptes" hidden>
+      <h2><svg class="i s22 acc" aria-hidden="true"><use href="/static/encre/icones.svg#i-users"/></svg>Comptes</h2>
+      <p class="intro">Un compte par e-mail, créé à la première visite.</p>
+      <div id="comptes-liste"><div class="vide">Chargement…</div></div>
+    </section>
+    <section class="carte reg-panneau" data-panneau="backup" hidden>
+      <h2><svg class="i s22 acc" aria-hidden="true"><use href="/static/encre/icones.svg#i-upload"/></svg>Sauvegarde</h2>
+      
 <div class="sub-block" id="backup-card">
   <h3>Sauvegarde &amp; migration<button type="button" class="help-dot" data-help="backup">?</button></h3>
   <p class="hint">Toute ta configuration dans un fichier.</p>
@@ -262,32 +206,9 @@
     <input type="file" id="import-file" accept="application/json,.json" style="display:none;">
   </div>
 </div>
-  </div>
-</details>
-
-<details class="card group-card settings-section" data-sec="ecran-accueil">
-  <summary>
-    <span class="group-arrow">&#9656;</span>
-    <span class="sec-ico"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-download"/></svg></span>
-    <span class="group-name">Ajouter l'application à l'écran d'accueil</span>
-    <span class="sec-sub">icône · installation</span>
-  </summary>
-  <div class="sec-body">
-<div class="sub-block">
-  <h3>Icône et installation<button type="button" class="help-dot" data-help="pwa_install">?</button></h3>
-  <div class="pwa-install">
-    <figure class="pwa-preview">
-      <img src="/apple-touch-icon.png?v=3" width="72" height="72" alt="Icône BotPanel">
-      <figcaption>BotPanel</figcaption>
-    </figure>
-    <div class="pwa-steps">
-      <p class="hint" id="pwa-hint">Chargement…</p>
-      <button type="button" class="btn btn-primary" id="pwa-install-btn" hidden>Installer</button>
-    </div>
+    </section>
   </div>
 </div>
-  </div>
-</details>
 {% endblock %}
 
 {% block scripts %}
@@ -644,158 +565,81 @@ function bindBackup() {
 }
 
 // ============================================================
-// Compte & securite
+// Réglages en liste : un panneau à la fois (deux colonnes sur ordinateur)
 // ============================================================
-async function loadAuth() {
-  const status = document.getElementById("auth-status");
-  const enable = document.getElementById("auth-enable");
-  const manage = document.getElementById("auth-manage");
-  let me;
-  try { me = await API.get("/auth/me"); } catch { status.textContent = "Indisponible."; return; }
-  if (me.enabled) {
-    let via;
-    if (me.method === "cloudflare") via = `via <strong style="color:var(--accent);">Cloudflare</strong> — <code>${esc(me.email || "")}</code>`;
-    else if (me.method === "password") via = `via <strong>mot de passe</strong> (<code>${esc(me.username || "admin")}</code>)`;
-    else via = "non connecté";
-    status.innerHTML = `Protection <strong style="color:var(--ok);">activée</strong> — connecté ${via}.`;
-    enable.style.display = "none";
-    manage.style.display = "";
-  } else {
-    status.innerHTML = `Protection <strong style="color:var(--warn);">désactivée</strong> : le panel est ouvert.`;
-    enable.style.display = "";
-    manage.style.display = "none";
-  }
-}
-
-function bindAuth() {
-  document.getElementById("ae-btn").addEventListener("click", async () => {
-    const pass = document.getElementById("ae-pass").value;
-    if (pass.length < 6) { toast("Mot de passe trop court (min. 6).", "error"); return; }
-    try {
-      await API.post("/auth/password", { new_password: pass, current_password: "" });
-      toast("Protection activée !");
-      loadAuth();
-      document.getElementById("ae-pass").value = "";
-    } catch (e) { toast(e.message, "error"); }
-  });
-
-  document.getElementById("am-change").addEventListener("click", async () => {
-    const cur = document.getElementById("am-current").value;
-    const nw = document.getElementById("am-new").value;
-    if (nw.length < 6) { toast("Nouveau mot de passe trop court (min. 6).", "error"); return; }
-    try {
-      await API.post("/auth/password", { new_password: nw, current_password: cur });
-      toast("Mot de passe changé.");
-      document.getElementById("am-current").value = "";
-      document.getElementById("am-new").value = "";
-    } catch (e) { toast(e.message, "error"); }
-  });
-
-  document.getElementById("am-disable").addEventListener("click", async () => {
-    const cur = document.getElementById("am-current").value;
-    if (!cur) { toast("Entre ton mot de passe actuel pour désactiver.", "error"); return; }
-    if (!await confirmBox("Désactiver la protection ? Le panel deviendra accessible sans mot de passe.")) return;
-    try {
-      await API.post("/auth/disable", { current_password: cur });
-      toast("Protection désactivée.");
-      loadAuth();
-    } catch (e) { toast(e.message, "error"); }
-  });
-}
-
-// ============================================================
-// Badge Cloudflare / Acces
-// ============================================================
-function cfBadge(cls, txt) { return `<span class="cf-pill ${cls}">${esc(txt)}</span>`; }
-function cfRow(label, valueHtml) {
-  return `<div class="cf-row"><span class="cf-label">${label}</span>${valueHtml}</div>`;
-}
-function cfRowStacked(label, valueText) {
-  return `<div class="cf-row cf-col"><span class="cf-label">${label}</span><span class="cf-val">${valueText}</span></div>`;
-}
-function cfRender(d) {
-  const st = d.jwt_status || "";
-  const jwtCls = st.indexOf("OK") === 0 ? "cf-gold"
-              : ((st.indexOf("echec") === 0 || st.indexOf("échec") === 0) ? "cf-ko" : "cf-neutral");
-  let h = "";
-  h += cfRow("Jeton Cloudflare reçu", cfBadge(d.has_token ? "cf-ok" : "cf-ko", d.has_token ? "oui" : "non"));
-  h += cfRow("En-tête e-mail", `<span class="cf-val">${esc(d.header_email || "—")}</span>`);
-  h += cfRowStacked("Équipe / AUD", `${esc(d.team || "—")} / ${esc(d.aud || "—")}`);
-  h += cfRow("Vérification JWT", cfBadge(jwtCls, st));
-  if (d.jwt_email) h += cfRow("E-mail du jeton", `<span class="cf-val">${esc(d.jwt_email)}</span>`);
-  if (d.jwt_error) h += cfRowStacked("Détail", esc(d.jwt_error));
-  document.getElementById("cf-result").innerHTML = h;
-}
-
-async function loadCf() {
-  try {
-    const cfg = await API.get("/auth/cf-config");
-    document.getElementById("cf-team").value = cfg.team || "";
-    document.getElementById("cf-aud").value = cfg.aud || "";
-    document.getElementById("cf-verify").checked = cfg.verify !== false;
-    document.getElementById("cf-allow-local").checked = cfg.allow_local !== false;
-  } catch { /* ignore */ }
-}
-
-function bindCf() {
-  document.getElementById("cf-save").addEventListener("click", async () => {
-    try {
-      await API.post("/auth/cf-config", {
-        team: document.getElementById("cf-team").value,
-        aud: document.getElementById("cf-aud").value,
-        verify: document.getElementById("cf-verify").checked,
-        allow_local: document.getElementById("cf-allow-local").checked,
-      });
-      toast("Configuration Cloudflare enregistrée.");
-      loadCf();
-    } catch (e) { toast(e.message, "error"); }
-  });
-
-  document.getElementById("cf-test").addEventListener("click", async () => {
-    const btn = document.getElementById("cf-test");
-    btn.disabled = true; const old = btn.textContent; btn.textContent = "Test…";
-    try {
-      const d = await API.post("/auth/cf-test", {
-        team: document.getElementById("cf-team").value,
-        aud: document.getElementById("cf-aud").value,
-      });
-      cfRender(d);
-    } catch (e) {
-      document.getElementById("cf-result").innerHTML = `<div class="hint">Erreur : ${esc(e.message)}</div>`;
-    } finally { btn.disabled = false; btn.textContent = old; }
-  });
-}
-
-// ============================================================
-// Sections repliables (etat memorise dans le navigateur)
-// ============================================================
-const SEC_KEY = "bp_settings_open";
-function bindSections() {
-  const secs = [...document.querySelectorAll("details.settings-section")];
-  let open = [];
-  try { open = JSON.parse(localStorage.getItem(SEC_KEY) || "[]"); } catch { open = []; }
-  // Lien direct (#colors, #discord…) : ouvre la section visee.
-  const hash = (location.hash || "").slice(1);
-  secs.forEach(d => { d.open = open.includes(d.dataset.sec) || d.dataset.sec === hash; });
-  const save = () => {
-    try { localStorage.setItem(SEC_KEY, JSON.stringify(secs.filter(d => d.open).map(d => d.dataset.sec))); }
-    catch { /* ignore */ }
-    toggleBtn.textContent = secs.every(d => d.open) ? "Tout fermer" : "Tout ouvrir";
+function bindReglages() {
+  const reg = document.getElementById("reglages");
+  const panneaux = [...reg.querySelectorAll(".reg-panneau")].map((x) => x.dataset.panneau);
+  const montrer = () => {
+    const sous = decodeURIComponent(location.hash.slice(1));
+    const choisi = panneaux.includes(sous) ? sous : null;
+    reg.classList.toggle("detail", !!choisi);
+    const montre = choisi || panneaux[0];
+    reg.querySelectorAll(".reg-panneau").forEach((x) => { x.hidden = x.dataset.panneau !== montre; });
+    // Sur téléphone, la liste seule n'allume rien ; sur ordinateur, le panneau ouvert.
+    const large = matchMedia("(min-width: 1000px)").matches;
+    reg.querySelectorAll("[data-reg]").forEach((x) => x.classList.toggle("on", (choisi || large) && x.dataset.reg === montre));
+    if (choisi) scrollTo({ top: 0 });
   };
-  const toggleBtn = document.getElementById("sec-toggle-all");
-  toggleBtn.addEventListener("click", () => {
-    const openAll = !secs.every(d => d.open);
-    secs.forEach(d => { d.open = openAll; });
-    save();
+  addEventListener("hashchange", montrer);
+  montrer();
+  reg.querySelector(".reg-retour").addEventListener("click", (e) => {
+    e.preventDefault(); history.replaceState(null, "", location.pathname); montrer();
   });
-  secs.forEach(d => d.addEventListener("toggle", save));
-  save();
-  const target = secs.find(d => d.dataset.sec === hash);
-  if (target) target.scrollIntoView({ block: "start" });
-  // Lien vers une section depuis cette même page (menu « Plus », recherche).
-  window.addEventListener("hashchange", () => {
-    const d = secs.find(x => x.dataset.sec === location.hash.slice(1));
-    if (d) { d.open = true; save(); d.scrollIntoView({ block: "start" }); }
+}
+
+// ============================================================
+// Mon compte (passerelle Authentik) + comptes BotPanel
+// ============================================================
+let moi = null;
+async function loadMe() {
+  try { moi = await API.get("/auth/me"); } catch { return; }
+  document.getElementById("me-nom").textContent = moi.nom || moi.email;
+  document.getElementById("me-email").textContent = moi.email;
+  document.getElementById("me-email-li").textContent = moi.email;
+  const role = document.getElementById("me-role");
+  role.textContent = moi.admin ? "Admin" : "Membre";
+  role.className = "role-badge " + (moi.admin ? "role-super" : "role-membre");
+}
+async function loadComptes() {
+  const box = document.getElementById("comptes-liste");
+  let liste;
+  try { liste = await API.get("/auth/comptes"); }
+  catch (e) { box.innerHTML = `<div class="vide">${esc(e.message)}</div>`; return; }
+  if (!liste.length) { box.innerHTML = '<div class="vide">Personne pour l\'instant.</div>'; return; }
+  box.innerHTML = liste.map((c) => `
+    <div class="reg-l">
+      <div class="tx"><b>${esc(c.nom || c.email)} <span class="role-badge ${!c.actif ? "role-bloque" : c.role === "admin" ? "role-super" : "role-membre"}">${!c.actif ? "Suspendu" : c.role === "admin" ? "Admin" : "Membre"}</span></b>
+        <span><!--email_off-->${esc(c.email)}<!--/email_off--> · vu ${esc(agoFr(c.vu_le.replace(" ", "T") + "Z"))}</span></div>
+      ${moi && moi.email === c.email ? "" : `<button type="button" class="btn sm${c.actif ? " dn" : ""}" data-compte="${c.id}" data-actif="${c.actif ? 0 : 1}">${c.actif ? "Suspendre" : "Réactiver"}</button>`}
+    </div>`).join("");
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-compte]");
+  if (!b) return;
+  const actif = b.dataset.actif === "1";
+  if (!actif && !await confirmBox("Suspendre ce compte dans BotPanel ? Claude sera aussi coupé pour lui.")) return;
+  try {
+    await API.post(`/auth/comptes/${b.dataset.compte}/actif`, { actif });
+    toast(actif ? "Compte réactivé." : "Compte suspendu.");
+    loadComptes();
+  } catch (err) { toast(err.message, "error"); }
+});
+
+// ============================================================
+// Claude (MCP par OAuth)
+// ============================================================
+function bindClaude() {
+  const url = window.location.origin + "/api/mcp";
+  document.getElementById("mcp-url").textContent = url;
+  document.getElementById("mcp-url-copy").addEventListener("click", (e) => Encre.copier(url, e.currentTarget));
+  document.getElementById("mcp-deconnecter").addEventListener("click", async () => {
+    if (!await confirmBox("Déconnecter Claude partout sur BotPanel ? Il faudra refaire « Se connecter » dans Claude.")) return;
+    try {
+      const r = await fetch("/api/mcp/oauth/deconnecter", { method: "POST" });
+      if (!r.ok) throw new Error("Réservé aux administrateurs.");
+      toast("Claude est déconnecté.");
+    } catch (err) { toast(err.message, "error"); }
   });
 }
 
@@ -849,22 +693,24 @@ function bindPwaInstall() {
   render();
 }
 
+bindReglages();
 bindPwaInstall();
-bindSections();
 loadHomeUrl();
 loadSystemInfo();
 loadAll();
 loadForums();
 loadThreads();
 bindBackup();
-loadAuth();
-bindAuth();
-loadCf();
-bindCf();
+loadMe().then(loadComptes);
+bindClaude();
 
 // ============================================================
 // API / Integration Home Assistant
 // ============================================================
+function dgBadge(cls, txt) { return `<span class="dg-pill ${cls}">${esc(txt)}</span>`; }
+function dgRow(label, valueHtml) {
+  return `<div class="dg-row"><span class="dg-label">${label}</span>${valueHtml}</div>`;
+}
 function agoFr(iso) {
   if (!iso) return "jamais";
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
@@ -876,31 +722,20 @@ function agoFr(iso) {
 function renderIntegDiag(d) {
   const seenRecent = d.last_seen && (Date.now() - new Date(d.last_seen).getTime()) < 5 * 60 * 1000;
   let h = "";
-  h += cfRow("Home Assistant joignable", cfBadge(d.ha_reachable ? "cf-ok" : "cf-ko", d.ha_reachable ? "oui" : "non"));
-  h += cfRow("Module HA connecté à BotPanel",
-    cfBadge(seenRecent ? "cf-ok" : "cf-neutral", d.last_seen ? agoFr(d.last_seen) : "jamais"));
-  h += cfRow("Version", `<span class="cf-val">${esc(d.version || "—")}</span>`);
+  h += dgRow("Home Assistant joignable", dgBadge(d.ha_reachable ? "dg-ok" : "dg-ko", d.ha_reachable ? "oui" : "non"));
+  h += dgRow("Module HA connecté à BotPanel",
+    dgBadge(seenRecent ? "dg-ok" : "dg-neutral", d.last_seen ? agoFr(d.last_seen) : "jamais"));
+  h += dgRow("Version", `<span class="dg-val">${esc(d.version || "—")}</span>`);
   document.getElementById("int-diag").innerHTML = h;
 }
 async function loadIntegration() {
   try {
     const d = await API.get("/settings/integration");
     document.getElementById("int-key").value = d.api_key || "";
-    fillMcpUrls(d.api_key || "");
     renderIntegDiag(d);
   } catch (e) {
     document.getElementById("int-diag").innerHTML = `<div class="hint">Erreur : ${esc(e.message)}</div>`;
   }
-}
-// Remplit les URLs du serveur MCP (basées sur le domaine courant + la clé API).
-function fillMcpUrls(key) {
-  const base = window.location.origin + "/mcp";
-  const u = document.getElementById("mcp-url");
-  const uk = document.getElementById("mcp-url-key");
-  const k = document.getElementById("mcp-key");
-  if (u) u.value = base;
-  if (uk) uk.value = key ? (base + "/" + key) : base + "/<clé>";
-  if (k) k.value = key || "";
 }
 async function copyField(id, label) {
   const el = document.getElementById(id);
@@ -912,14 +747,6 @@ async function copyField(id, label) {
   }
   toast((label || "Valeur") + " copié.");
 }
-function bindMcp() {
-  const a = document.getElementById("mcp-url-copy");
-  const b = document.getElementById("mcp-urlkey-copy");
-  const k = document.getElementById("mcp-key-copy");
-  if (a) a.addEventListener("click", () => copyField("mcp-url", "URL"));
-  if (b) b.addEventListener("click", () => copyField("mcp-url-key", "URL"));
-  if (k) k.addEventListener("click", () => copyField("mcp-key", "Clé"));
-}
 function bindIntegration() {
   document.getElementById("int-copy").addEventListener("click", () => copyField("int-key", "Clé"));
   document.getElementById("int-regen").addEventListener("click", async () => {
@@ -927,8 +754,7 @@ function bindIntegration() {
     try {
       const d = await API.post("/settings/integration/regenerate", {});
       document.getElementById("int-key").value = d.api_key || "";
-      fillMcpUrls(d.api_key || "");
-      toast("Nouvelle clé générée.");
+        toast("Nouvelle clé générée.");
     } catch (e) { toast(e.message, "error"); }
   });
 }
@@ -951,22 +777,20 @@ function bindWebhookSecret() {
 }
 loadIntegration();
 bindIntegration();
-bindMcp();
 loadWebhookSecret();
 bindWebhookSecret();
 </script>
 <style>
-  .cf-result { display:flex; flex-direction:column; gap:10px; }
-  .cf-row { display:flex; align-items:center; gap:12px; padding:12px 14px;
+  .diag-result { display:flex; flex-direction:column; gap:10px; }
+  .dg-row { display:flex; align-items:center; gap:12px; padding:12px 14px;
     background:var(--surface); border:1px solid var(--line); border-radius:12px; flex-wrap:wrap; }
-  .cf-row.cf-col { flex-direction:column; align-items:flex-start; gap:6px; }
-  .cf-label { flex:1; min-width:150px; font-size:14px; color:var(--text); }
-  .cf-val { font-size:12.5px; color:var(--muted); word-break:break-all; }
-  .cf-pill { font:500 10.5px/1 var(--f-mono); text-transform:uppercase; letter-spacing:0.06em; padding:5px 11px;
+  .dg-label { flex:1; min-width:150px; font-size:14px; color:var(--text); }
+  .dg-val { font-size:12.5px; color:var(--muted); word-break:break-all; }
+  .dg-pill { font:500 10.5px/1 var(--f-mono); text-transform:uppercase; letter-spacing:0.06em; padding:5px 11px;
     border-radius:999px; border:1px solid var(--line2); background:var(--surface); white-space:nowrap; }
-  .cf-ok { color:var(--ok); border-color:var(--ok); }
-  .cf-gold { color:var(--accent); border-color:var(--accent); }
-  .cf-ko { color:var(--danger); border-color:var(--danger); }
-  .cf-neutral { color:var(--muted); }
+  .dg-ok { color:var(--ok); border-color:var(--ok); }
+  .dg-ko { color:var(--danger); border-color:var(--danger); }
+  .dg-neutral { color:var(--muted); }
+  #mcp-url { overflow-wrap:anywhere; }
 </style>
 {% endblock %}

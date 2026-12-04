@@ -10,71 +10,47 @@ les erreurs.
 > s'ouvre » → Claude lit l'entité dans Home Assistant **et** crée la notification
 > dans BotPanel, en direct.
 
-## L'URL et la clé
-- **URL du serveur** : `https://TON-DOMAINE/mcp` (ex. `https://botpanel.super-nono.cc/mcp`)
-- **Clé** : la **clé API BotPanel** (Paramètres → carte « API / Intégration »).
-  C'est la même clé que pour Home Assistant / Proxmox.
+## Se connecter (OAuth, par la passerelle Authentik)
 
-Deux façons de présenter la clé :
-1. **En-tête** `Authorization: Bearer <clé>` (recommandé) ou `X-API-Key: <clé>`
-2. **Dans l'URL** : `https://TON-DOMAINE/mcp/<clé>` (pratique si le client ne gère
-   pas les en-têtes personnalisés — attention, la clé apparaît alors dans les logs)
+BotPanel est **son propre guichet OAuth** (modèle `passerelle/docs/mcp-oauth.md`
+du dépôt SuperNon0/site, code du kit `app/passerelle_auth.py`). Plus de clé dans
+l'URL ni dans un en-tête.
 
-## ⚠️ Cloudflare Access — ouvrir le chemin `/mcp`
+### claude.ai / app Claude
+1. Paramètres → **Connecteurs** → **Ajouter un connecteur personnalisé**.
+2. Adresse : **`https://botpanel.super-nono.cc/api/mcp`**, **Client ID et secret vides**.
+3. **Se connecter** → connexion Authentik (rien si tu l'es déjà) → **« Autoriser ? »** → Autoriser.
 
-Le site est protégé par **Cloudflare Access** (login humain). Proxmox et Home
-Assistant contournent ça car ils joignent BotPanel par l'**IP LAN**
-(`http://IP_LXC:8080`). Mais **Claude est sur Internet** : il passe par le domaine
-public → **Cloudflare bloque** la connexion avant même BotPanel.
-
-Il faut donc dire à Cloudflare de **laisser passer `/mcp` sans login** (BotPanel
-le protège déjà avec la clé API). Dans **Cloudflare Zero Trust** :
-
-1. **Access → Applications → Add an application → Self-hosted**
-2. **Application domain** : `botpanel.super-nono.cc`, **Path** : `mcp` (ajoute une
-   2ᵉ entrée `mcp/*` pour couvrir l'URL-avec-clé)
-3. **Policies → Add a policy** : Action = **Bypass**, Include = **Everyone**
-4. **Save**. Place cette application **au-dessus** de celle qui protège tout le
-   domaine (l'ordre compte : la plus précise d'abord).
-
-Résultat : `/mcp` devient joignable par Claude **sans** login Cloudflare ; le reste
-du site reste protégé ; et `/mcp` reste verrouillé par la **clé API** BotPanel.
-
-> Alternative plus stricte : au lieu de **Bypass**, utilise un **Service Token**
-> Cloudflare (politique « Service Auth ») et fais envoyer par le client les en-têtes
-> `CF-Access-Client-Id` / `CF-Access-Client-Secret`. Plus sûr, mais le client MCP
-> doit pouvoir envoyer ces deux en-têtes (OK avec `mcp-remote --header`).
-
-> 🔒 Avec un **Bypass**, préfère l'auth **par en-tête** (pas la clé dans l'URL) :
-> sinon la clé apparaît dans les logs Cloudflare.
-
-## Connexion
-
-### claude.ai / app Claude (connecteur personnalisé)
-Réglages → **Connecteurs** → **Ajouter un connecteur personnalisé** → coller l'URL.
-- Si on te demande une authentification par en-tête : mets `Authorization` =
-  `Bearer <clé>`.
-- Sinon, utilise directement l'URL **avec la clé dedans** :
-  `https://TON-DOMAINE/mcp/<clé>`.
-
-### Claude Desktop (via le pont `mcp-remote`)
-Dans `claude_desktop_config.json` :
-```json
-{
-  "mcpServers": {
-    "botpanel": {
-      "command": "npx",
-      "args": [
-        "mcp-remote",
-        "https://TON-DOMAINE/mcp",
-        "--header",
-        "Authorization: Bearer TA_CLE_API"
-      ]
-    }
-  }
-}
+### Claude Code
+```bash
+claude mcp add --transport http botpanel https://botpanel.super-nono.cc/api/mcp
 ```
-Puis redémarre Claude Desktop.
+puis `/mcp` → « Authenticate ».
+
+### Une machine (script, Home Assistant)
+`Authorization: Bearer <jeton>` d'un jeton `SERVICE_JETONS` du `.env`, sur
+`/api/mcp` (adresse publique ou `http://192.168.0.170:8080/api/mcp`).
+
+### Qui peut brancher Claude
+- `PASSERELLE_MCP_POUR=admins` (défaut) : le groupe « authentik Admins ».
+- Le compte doit aussi être **actif** dans BotPanel (Réglages → Comptes),
+  vérifié **à chaque appel**.
+- Jetons : accès 1 h, renouvellement 60 jours, PKCE S256 obligatoire.
+
+### Déconnecter Claude
+Réglages → **Claude** → **Déconnecter** (`POST /api/mcp/oauth/deconnecter`,
+admins) : tous les jetons déjà donnés cessent de marcher (compteur dans
+`PASSERELLE_MCP_FICHIER`, par défaut `data/mcp-oauth.json`).
+
+### L'ancienne adresse `/mcp`
+L'ancienne adresse (`/mcp` ou `/mcp/<clé>` avec la clé API) répond **410** avec la
+nouvelle adresse. Pour la garder **le temps de reconnecter Claude**, mets
+`MCP_ANCIENNE_ADRESSE=1` dans le `.env`, puis retire-la.
+
+### Chemins à ouvrir dans le hub
+`/api/mcp$`, `/api/mcp/oauth/inscription`, `/api/mcp/oauth/jeton`,
+`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`.
+**Jamais** `/api/mcp/oauth/autoriser` ni `/api/mcp/oauth/deconnecter`.
 
 ## Outils exposés
 | Outil | Rôle |
@@ -151,16 +127,18 @@ Dans la pratique : Claude **demande toujours** ton accord, puis, sur ton feu ver
 > Les erreurs serveur lues par `list_errors` sont gardées **en mémoire** (200
 > dernières, niveau WARNING et plus) : elles repartent de zéro à chaque redémarrage.
 
-> Volontairement **non exposés** au MCP : mot de passe, réglages Cloudflare,
-> régénération de la clé API (Claude se couperait l'accès) et import de sauvegarde.
+> Volontairement **non exposés** au MCP : comptes, régénération de la clé API et
+> du secret webhook, et import de sauvegarde.
 
 ## Sécurité
-- Le serveur MCP est une **route machine** (`/mcp`) : **jamais** derrière le login
-  humain Cloudflare, protégée **uniquement** par la clé API (comparaison constante).
-- Si tu régénères la clé dans les Paramètres, remets-la à jour dans le connecteur.
+- `/api/mcp` est un chemin **public** dans le hub, mais BotPanel exige un jeton OAuth
+  signé (`ra_…`, lié au site) ou un jeton `SERVICE_JETONS` ; sinon **401** avec
+  `WWW-Authenticate: Bearer resource_metadata=…` (ce qui fait apparaître
+  « Se connecter » dans Claude).
+- La page « Autoriser ? » reste **derrière Authentik**.
 - Transport : MCP « Streamable HTTP » (JSON-RPC), sans dépendance externe ajoutée.
 
 ## Détails techniques
-- Endpoint : `POST /mcp` (JSON-RPC 2.0). `GET /mcp` → 405 (pas de flux SSE serveur).
+- Endpoint : `POST /api/mcp` (JSON-RPC 2.0). `GET /api/mcp` → 405 (pas de flux SSE serveur).
 - Implémentation : `app/api/routes/mcp_server.py` (aucune lib MCP tierce, pour ne
   pas diverger de la stack figée de BotPanel).

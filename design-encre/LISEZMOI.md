@@ -1,7 +1,8 @@
 # Design « encre » — le dossier
 
 Le style de cinéthèque (version 29), rangé dans un dossier pour le réutiliser
-sur n'importe quel site. Version du dossier : **1.0** (3 novembre 2026).
+sur n'importe quel site. Version du dossier : **1.2** (3 décembre 2026) : la 1.1
+sans le style « Verre », retiré à la demande de Noë (voir la section 6 bis).
 
 **En deux phrases.** « encre » n'est pas un thème tout fait trouvé sur
 internet : c'est le style fait sur mesure pour cinéthèque pendant la refonte, à
@@ -18,6 +19,7 @@ avec la barre de navigation flottante en verre flouté.
 4. [Les polices et les tailles](#4-les-polices-et-les-tailles)
 5. [Formes, espaces, ombres, mouvements](#5-formes-espaces-ombres-mouvements)
 6. [La barre de navigation flottante](#6-la-barre-de-navigation-flottante)
+   - [6 bis. Le style « Verre » : retiré en 1.2](#6-bis-le-style--verre--retiré-en-12)
 7. [Les briques](#7-les-briques)
 8. [Le comportement (encre.js)](#8-le-comportement-encrejs)
 9. [Tous les écrans](#9-tous-les-écrans)
@@ -36,11 +38,11 @@ avec la barre de navigation flottante en verre flouté.
 | `demo.html` | La démonstration : ouvre-la dans un navigateur (double-clic). Toutes les briques, en vrai, avec leur HTML. |
 | `modele.html` | Le squelette minimal d'un site : 3 pages, barre flottante, menu de gauche, choix de la couleur. Le point de départ à copier. |
 | `encre.css` | Tout le style : les jetons (couleurs, polices, formes), puis les briques. Un seul fichier, sans compilation. |
-| `encre.js` | Les comportements : thème et couleur, feuilles, menus, « Annuler », bouton retour du téléphone… Sans dépendance. |
+| `encre.js` | Les comportements : style, thème et couleur, feuilles, menus, « Annuler », bouton retour du téléphone… Sans dépendance. |
 | `polices.css` + `polices/` | Les 3 polices (10 fichiers woff2), servies par le site lui-même. |
 | `icones.svg` | Les 77 icônes au trait (24 × 24). |
 | `tailwind/encre-tailwind.css` | Les jetons en classes Tailwind v4, pour un site Next.js (comme RecipeLog). |
-| `captures/` | À quoi ça ressemble : téléphone, ordinateur, clair, sombre, les 5 couleurs. |
+| `captures/` | À quoi ça ressemble (version 1.0, style Encre) : dans le dépôt SuperNon0/Biblioth-que-de-filme, branche claude/project-thread-vegilo. Pas recopiées ici. |
 
 Rien à installer : copier les fichiers suffit. `encre.css` marche seul ;
 `encre.js` ajoute les comportements.
@@ -322,6 +324,24 @@ Ce qui va avec :
 
 ---
 
+## 6 bis. Le style « Verre » : retiré en 1.2
+
+Noë ne veut plus du style « Verre » (verre dépoli, reflets, pastilles rondes),
+ni comme choix ni par défaut : il n'y a plus qu'un style, Encre. La barre de
+navigation flottante en verre flouté (section 6) fait partie d'Encre : elle reste.
+
+Pour un site qui avait le style Verre (kit 1.1), retire :
+
+- le fichier `verre.css` et sa ligne `<link>` dans le `<head>` ;
+- la ligne `if (p.style === "verre") h.dataset.style = "verre";` du petit script du `<head>` ;
+- `data-style-defaut` sur `<html>` ;
+- le bloc « Style » de Réglages → Apparence (`.style-choix[data-encre-style]`) ;
+- toutes les règles `:root[data-style="verre"] …` de la feuille du site.
+
+`encre.js` 1.2 efface tout seul un ancien choix « verre » gardé sur l'appareil.
+
+---
+
 ## 7. Les briques
 
 Chaque brique garde le même nom de classe sur tous les sites. `demo.html` les
@@ -501,6 +521,7 @@ l'encoche (`env(safe-area-inset-…)`) et les hauteurs plein écran utilisent
    <script defer src="/static/encre/encre.js"></script>
    ```
 
+   Et sur `<html>` : `data-accent-defaut="lavande"`.
    (Si le serveur pose lui-même `data-accent` / `data-theme` d'après le
    compte, le petit script est inutile : mets `data-encre-prefs` sur `<html>`.)
 3. **Les icônes** : colle le contenu de `icones.svg` juste après `<body>`, ou
@@ -514,8 +535,8 @@ l'encoche (`env(safe-area-inset-…)`) et les hauteurs plein écran utilisent
 6. **Retirer les anciennes couleurs et polices** : tout passe par les jetons.
 7. **Remplacer** chaque `alert`, `confirm`, `prompt` par `Encre.toast`,
    `Encre.confirmer`, `Encre.demander`.
-8. **Ajouter Réglages → Apparence** : pastilles de couleur + thème, copiés de
-   `modele.html` (ils marchent tout seuls).
+8. **Ajouter Réglages → Apparence** : pastilles de
+   couleur et thème, copiés de `modele.html` (ils marchent tout seuls).
 9. **Vérifier** avec la liste de la section 11.
 
 Site à plusieurs pages côté serveur (chaque page est une adresse) : mets
@@ -599,6 +620,7 @@ Copie `modele.html` et les fichiers à côté, puis remplace les pages.
 - [ ] Aucune couleur écrite en dur en dehors des jetons de `encre.css`.
 - [ ] Le zoom marche, et toucher un champ ne zoome pas tout seul.
 - [ ] Les textes restent lisibles en clair comme en sombre.
+- [ ] Plus de style Verre : ni `verre.css`, ni `data-style`, ni choix « Style » dans Réglages.
 - [ ] Aucune erreur dans la console du navigateur.
 
 ---
@@ -613,8 +635,8 @@ projet du site (par exemple dans un dossier `design-encre/` du dépôt) avec :
 > `modele.html`. Garde toutes les fonctions du site telles quelles, ne change
 > que l'apparence et la navigation. Je veux la barre de navigation flottante en
 > verre flouté en bas sur téléphone, le menu à gauche sur ordinateur, le choix
-> de la couleur (lavande par défaut) et le thème automatique dans Réglages →
-> Apparence. Respecte les règles de la section 2, coche la liste de la
+> de la couleur (lavande par défaut) et le thème
+> automatique dans Réglages → Apparence. Respecte les règles de la section 2, coche la liste de la
 > section 11, et montre-moi des captures téléphone et ordinateur avant de
 > fusionner.
 

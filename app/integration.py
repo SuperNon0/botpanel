@@ -61,7 +61,7 @@ def _request_key(request) -> str:
     """Extrait la cle presentee dans l'en-tete X-API-Key.
 
     Volontairement PAS de repli sur ?api_key= : une cle en query string finirait
-    dans les logs de reverse-proxy / Cloudflare (fuite du secret).
+    dans les logs de reverse-proxy / de la passerelle (fuite du secret).
     """
     return (request.headers.get(_HEADER) or "").strip()
 
