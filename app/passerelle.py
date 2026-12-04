@@ -121,6 +121,23 @@ def _compte_actif(email: str) -> bool:
 pa.regle_mcp = _compte_actif
 
 
+# Claude se présente par l'adresse de sa fiche (CIMD) :
+# client_id=https://claude.ai/oauth/mcp-oauth-client-metadata. Le kit lit cette
+# fiche avec urllib, dont le nom par défaut (« Python-urllib/3.x ») est refusé
+# par claude.ai (403) : la fiche est alors introuvable et l'autorisation répond
+# « Application inconnue ». On donne un nom au lecteur, sans toucher au kit ni à
+# ses protections (https:443, pas d'IP privée, pas de redirection, 5 s, 20 Ko).
+class _LecteurFicheNomme(pa._SansRedirection):
+    NOM = "BotPanel-MCP/1.0 (+https://botpanel.super-nono.cc)"
+
+    def https_request(self, req):
+        req.add_header("User-Agent", self.NOM)
+        return req
+
+
+pa._SansRedirection = _LecteurFicheNomme
+
+
 # ----------------------------------------------------------------- MCP : guichet OAuth
 def _reponse(r: pa.Reponse) -> Response:
     return Response(content=r.corps, status_code=r.statut, headers=r.entetes)

@@ -116,7 +116,7 @@ Chaque réglage n'affiche qu'**une phrase courte** ; les explications détaillé
   - **Couleurs** : presets de couleurs nommés, affichés en **pastilles** dans tous les éditeurs ; on peut aussi en créer un directement depuis un éditeur (pastille **＋**).
   - **Channels Discord** : **channels favoris**, channels texte et forum détectés par le bot, **threads / posts actifs** (bouton « Réinitialiser »).
   - **Intégrations** : **clé API** du module Home Assistant (`X-API-Key`, **masquée par défaut**, Afficher / Copier / Régénérer), **secret des boutons webhook** (masqué), diagnostic du module Home Assistant.
-  - **Claude** (`#claude`) : adresse du connecteur (`https://botpanel.super-nono.cc/api/mcp`, Client ID et secret vides) et bouton **« Déconnecter Claude »** (zone sensible : tous les connecteurs devront refaire « Se connecter »).
+  - **Claude** (`#claude`) : adresse du connecteur (`https://botpanel.super-nono.cc/api/mcp`, Client ID et secret vides ; BotPanel lit la fiche de Claude sur claude.ai, voir [docs/MCP.md](docs/MCP.md)) et bouton **« Déconnecter Claude »** (zone sensible : tous les connecteurs devront refaire « Se connecter »).
   - **Comptes** (`#comptes`) : les comptes créés à la première visite (e-mail, rôle, dernière visite), bouton **Suspendre / Réactiver** (pas son propre compte). Un compte suspendu ne peut plus entrer ni utiliser Claude.
   - **Sauvegarde** : export/import JSON de toute la configuration.
 - **Se déconnecter** : `/outpost.goauthentik.io/sign_out` (déconnecte de tous les sites).
