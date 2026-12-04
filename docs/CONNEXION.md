@@ -30,7 +30,7 @@ passe ni de Cloudflare Access**.
   « Réservé à certains groupes »).
 - **Se déconnecter** : `/outpost.goauthentik.io/sign_out` (tous les sites).
   **Mon compte** (mot de passe, Google) : `https://auth.super-nono.cc/if/user/`.
-- L'ancienne table `admin_auth` (mot de passe hashé) reste dans la base, sans être lue.
+- L'ancienne table `admin_auth` (mot de passe hashé, sans e-mail) est supprimée au démarrage.
 
 ## 2. Les machines
 

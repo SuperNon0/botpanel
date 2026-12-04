@@ -28,7 +28,7 @@ pour toute contribution.
 - Identité lue **uniquement** par `app/passerelle_auth.py` (via `app/passerelle.py`),
   avec contrôle de `X-Passerelle-Cle`. Ne jamais lire `X-Authentik-*` ailleurs.
 - BotPanel est réservé au rôle `admin` (groupe « authentik Admins »), comptes par
-  e-mail dans la table `comptes`. L'ancienne table `admin_auth` est gardée, non lue.
+  e-mail dans la table `comptes`. L'ancienne table `admin_auth` est supprimée (choix de Noë, 2026-12-04).
 - Les **routes machine** restent ouvertes sans personne connectée et se
   protègent elles-mêmes : `/api/notify` (jeton `SERVICE_JETONS` accepté,
   obligatoire avec `NOTIFY_JETON_REQUIS=1`), `/api/integration/*` (clé `X-API-Key`
