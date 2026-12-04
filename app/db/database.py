@@ -158,26 +158,14 @@ CREATE TABLE IF NOT EXISTS settings (
     updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- ==========================================================
--- COMPTE ADMIN (authentification du panel)
--- Table a une seule ligne (id = 1). password_hash NULL => protection
--- desactivee (panel ouvert). session_secret sert a signer les cookies.
--- ==========================================================
-CREATE TABLE IF NOT EXISTS admin_auth (
-    id              INTEGER PRIMARY KEY CHECK (id = 1),
-    username        TEXT NOT NULL DEFAULT 'admin',
-    password_hash   TEXT,
-    session_secret  TEXT,
-    updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
-);
+-- Ancien compte admin a mot de passe : supprime (passerelle Authentik, 2026-12-04).
+DROP TABLE IF EXISTS admin_auth;
 
 -- ==========================================================
 -- COMPTES (passerelle Authentik)
 -- Un compte par e-mail (en minuscules), cree a la premiere visite.
 -- role : 'admin' (groupe « authentik Admins ») ou 'membre', relu a chaque
 -- visite. actif = 0 suspend la personne dans BotPanel seulement.
--- L'ancienne table admin_auth (mot de passe) est gardee telle quelle,
--- mais n'est plus lue.
 -- ==========================================================
 CREATE TABLE IF NOT EXISTS comptes (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
