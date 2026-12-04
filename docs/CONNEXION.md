@@ -52,8 +52,9 @@ la signature sur `https://super-nono.cc/api/botpanel/decision`.
 ## 3. Ce qu'il faut régler
 
 **`.env`** (voir `.env.example`) : `PASSERELLE_CLE`, `PASSERELLE_URL_SITE`,
-`SERVICE_JETONS`, `PASSERELLE_MCP_SECRET`, `PASSERELLE_MCP_POUR`,
-`PASSERELLE_MCP_FICHIER`.
+`SERVICE_JETONS` (si des machines appellent BotPanel), `PASSERELLE_MCP_POUR`,
+`PASSERELLE_MCP_FICHIER`. `PASSERELLE_MCP_SECRET` reste vide : la clé OAuth du
+MCP est alors tirée de `PASSERELLE_CLE` et de l'adresse du site (propre à BotPanel).
 
 **Hub** → Sites → botpanel → **Chemins ouverts sans connexion** :
 

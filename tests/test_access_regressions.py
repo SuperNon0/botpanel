@@ -21,7 +21,7 @@ from app.config import settings
 from app.db.database import init_db
 from app.db.repositories import SettingsRepository
 
-CLE = "cle-de-la-passerelle-0123456789"
+CLE = "cle-de-la-passerelle-" + "0123456789" * 3  # 51 caractères, comme la vraie (48)
 JETON_HA = "homeassistant:" + "h" * 30
 BASE = "https://botpanel.super-nono.cc"
 
@@ -39,7 +39,8 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(settings, "database_path", Path(directory) / "test.db"))
         self.enterContext(patch.dict(os.environ, {
             "PASSERELLE_CLE": CLE, "SERVICE_JETONS": JETON_HA, "PASSERELLE_URL_SITE": BASE,
-            "PASSERELLE_MCP_SECRET": "s" * 40, "PASSERELLE_MCP_FICHIER": str(Path(directory) / "mcp.json"),
+            "PASSERELLE_MCP_SECRET": "",  # facultatif : vide = clé tirée de PASSERELLE_CLE
+             "PASSERELLE_MCP_FICHIER": str(Path(directory) / "mcp.json"),
             "PASSERELLE_DEV_EMAIL": "",
         }))
         self.enterContext(patch.object(type(settings), "is_configured", new_callable=PropertyMock, return_value=True))

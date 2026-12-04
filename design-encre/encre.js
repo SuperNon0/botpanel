@@ -2,7 +2,7 @@
    encre.js — les comportements du design « encre » (sans dépendance).
 
    Reprise de cinéthèque (v29), rendue indépendante du site :
-   - Apparence : style encre / verre, couleur d'accent + thème auto / clair / sombre, enregistrés
+   - Apparence : couleur d'accent + thème auto / clair / sombre, enregistrés
      sur l'appareil (et sur le compte si le site fournit Encre.apparence.sauver).
    - Navigation : onglet actif de la barre flottante et du menu de gauche,
      feuille « Plus », ombre de la barre du haut quand on défile.
@@ -47,12 +47,11 @@
   /* ================================================================ apparence */
   const ACCENTS = ["or", "ambre", "corail", "menthe", "lavande"];
   const THEMES = ["auto", "clair", "sombre"];
-  const STYLES = ["encre", "verre"];                     // verre = verre.css (data-style="verre")
+  const STYLES = ["encre"];   // le style « Verre » a été retiré en 1.2 : il n'en reste qu'un
   const CLE = "encre-apparence";
   /* = --bg de chaque thème, pour la barre du téléphone (meta theme-color). */
   const FONDS = {
     encre: { sombre: "#0b0f17", clair: "#f5f3ee" },
-    verre: { sombre: "#08102a", clair: "#e7eefc" },
   };
 
   function lireLocal() {
@@ -89,9 +88,9 @@
 
     appliquer(p = this.prefs) {
       h.dataset.accent = p.accent;
-      /* Style : rien (encre) ou data-style="verre" (habillage de verre.css). */
-      if (p.style === "verre") h.dataset.style = "verre";
-      else h.removeAttribute("data-style");
+      /* Un seul style depuis la 1.2 : on efface un ancien « verre » gardé sur l'appareil. */
+      p.style = "encre";
+      h.removeAttribute("data-style");
       /* Automatique : data-theme suit quand même l'appareil (avec data-encre-auto),
          pour que des jetons sans requête média (tokens.css compilé) suivent aussi. */
       if (p.theme === "auto") {
@@ -118,8 +117,8 @@
       this.marquer();
     },
 
-    /* Change l'accent, le thème et/ou le style :
-       Encre.apparence.choisir({ accent: "or" }), choisir({ style: "verre" }). */
+    /* Change l'accent et/ou le thème :
+       Encre.apparence.choisir({ accent: "or" }), choisir({ theme: "sombre" }). */
     async choisir(changement, { message = "Enregistré" } = {}) {
       const avant = { ...this.prefs };
       this.prefs = { ...this.prefs, ...changement };

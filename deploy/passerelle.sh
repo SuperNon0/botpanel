@@ -4,7 +4,7 @@
 # Usage : sudo bash passerelle.sh [branche]      (branche par défaut : main)
 #
 # 1. Demande la clé de la passerelle (hub → « Brancher un projet »).
-# 2. Génère le secret MCP et, si tu veux, les jetons des machines.
+# 2. Si tu veux, génère les jetons des machines (le secret MCP reste vide).
 # 3. Met le .env à jour (copie de sauvegarde avant) et retire les variables
 #    Cloudflare / mot de passe devenues inutiles.
 # 4. Récupère le code, installe les dépendances, redémarre le service.
@@ -64,14 +64,10 @@ while :; do
 done
 poser PASSERELLE_CLE "${CLE}"
 
-# --- 2. Adresse, MCP ---------------------------------------------------------
+# --- 2. Adresse, MCP (PASSERELLE_MCP_SECRET reste vide) ----------------------
 poser PASSERELLE_URL_SITE "${SITE}"
-if [ -z "$(lire PASSERELLE_MCP_SECRET)" ]; then
-  poser PASSERELLE_MCP_SECRET "$(jeton 32)"
-  echo "Secret MCP : généré."
-else
-  echo "Secret MCP : déjà présent, gardé."
-fi
+# PASSERELLE_MCP_SECRET : facultatif, laissé vide (clé OAuth tirée de PASSERELLE_CLE).
+grep -qE "^PASSERELLE_MCP_SECRET=" "${ENV_FILE}" || poser PASSERELLE_MCP_SECRET ""
 [ -n "$(lire PASSERELLE_MCP_POUR)" ] || poser PASSERELLE_MCP_POUR admins
 [ -n "$(lire PASSERELLE_MCP_FICHIER)" ] || poser PASSERELLE_MCP_FICHIER ./data/mcp-oauth.json
 [ -n "$(lire NOTIFY_JETON_REQUIS)" ] || poser NOTIFY_JETON_REQUIS 0

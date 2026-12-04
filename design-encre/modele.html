@@ -1,8 +1,8 @@
 <!doctype html>
 <!-- modele.html — le squelette minimal d'un site au design « encre ».
      Copie-le comme point de départ : remplace les pages, garde la structure.
-     Fichiers à côté : encre.css, verre.css, encre.js, polices.css, polices/. -->
-<html lang="fr" data-accent-defaut="lavande" data-style-defaut="encre">
+     Fichiers à côté : encre.css, encre.js, polices.css, polices/. -->
+<html lang="fr" data-accent-defaut="lavande">
 <head>
   <meta charset="utf-8">
   <!-- Zoom autorisé (pas de maximum-scale) ; viewport-fit=cover pour l'encoche. -->
@@ -12,10 +12,9 @@
   <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)">
   <script>
-    /* Avant l'affichage : style, accent et thème gardés sur cet appareil (rien ne clignote). */
+    /* Avant l'affichage : accent et thème gardés sur cet appareil (rien ne clignote). */
     try {
       var p = JSON.parse(localStorage.getItem("encre-apparence") || "{}"), h = document.documentElement;
-      if (p.style === "verre") h.dataset.style = "verre";
       if (p.accent) h.dataset.accent = p.accent;
       if (p.theme === "sombre") h.dataset.theme = "dark";
       else if (p.theme === "clair") h.dataset.theme = "light";
@@ -24,7 +23,6 @@
   </script>
   <link rel="stylesheet" href="polices.css">
   <link rel="stylesheet" href="encre.css">
-  <link rel="stylesheet" href="verre.css">
   <script defer src="encre.js"></script>
 </head>
 <body>
@@ -156,14 +154,6 @@
         <div class="page-h"><h1 class="page-t">Réglages</h1></div>
         <section class="carte" style="padding: 18px">
           <div class="reg-sec" style="margin-top: 0">
-            <div class="lbl-mono">Style</div>
-            <!-- encre.js allume la bonne carte et enregistre le choix (verre.css habille « Verre »). -->
-            <div class="style-choix" data-encre-style role="radiogroup" aria-label="Style">
-              <button type="button" class="style-carte st-encre" data-v="encre" role="radio"><span class="style-ap" aria-hidden="true"><i></i><b></b><b></b><b></b></span><span class="style-nom">Encre</span><span class="style-sous">Net et sobre, couleur d'encre</span></button>
-              <button type="button" class="style-carte st-verre" data-v="verre" role="radio"><span class="style-ap" aria-hidden="true"><i></i><b></b><b></b><b></b></span><span class="style-nom">Verre</span><span class="style-sous">Verre dépoli, reflets et lumière</span></button>
-            </div>
-          </div>
-          <div class="reg-sec">
             <div class="lbl-mono">Couleur d'accent</div>
             <!-- encre.js allume la bonne pastille et enregistre le choix. -->
             <div class="pastilles" data-encre-accent role="radiogroup" aria-label="Couleur d'accent">

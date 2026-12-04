@@ -32,7 +32,7 @@ Variables d'environnement lues :
   PASSERELLE_DEV_ADMIN      « 1 » pour que la personne de dev soit admin
   PASSERELLE_URL_SITE       adresse publique du site, ex. https://recettes.super-nono.cc
                             (à mettre : l'adresse vue en interne n'est pas la bonne)
-  PASSERELLE_MCP_SECRET     secret du guichet OAuth du MCP (32 caractères ou plus, propre au site)
+  PASSERELLE_MCP_SECRET     facultatif : secret du guichet OAuth du MCP (vide = tiré de PASSERELLE_CLE)
   PASSERELLE_MCP_POUR       qui peut brancher Claude : admins (défaut), tous, ou un groupe
   PASSERELLE_MCP_FICHIER    compteur « tout déconnecter » (défaut mcp-oauth.json)
 """
@@ -252,7 +252,7 @@ def _deb64(s: str) -> bytes:
 def _cle_oauth(base: str) -> bytes:
     secret = os.environ.get("PASSERELLE_MCP_SECRET", "").strip() or os.environ.get("PASSERELLE_CLE", "").strip()
     if len(secret) < 32:
-        raise RuntimeError("PASSERELLE_MCP_SECRET (32 caractères ou plus) manque dans le .env du site.")
+        raise RuntimeError("PASSERELLE_CLE (ou PASSERELLE_MCP_SECRET, 32 caractères ou plus) manque dans le .env du site.")
     # L'adresse du site entre dans la clé : un jeton d'un site ne vaut rien sur un autre.
     return hmac.new(secret.encode(), f"mcp-oauth-v1|{base}".encode(), hashlib.sha256).digest()
 

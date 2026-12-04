@@ -48,12 +48,11 @@ pour toute contribution.
 - Dépendances : Python 3.11 ; installer `requirements.txt` **sans** `audioop-lts`
   (incompatible < 3.13).
 
-## Design (Encre, kit 1.1)
+## Design (Encre, kit 1.2)
 1. `design-encre/` = copie **sans modification** de `passerelle/hub/hub/static/encre/`
    (dépôt SuperNon0/site). Les fichiers servis sont dans `app/web/static/encre/`.
    Ce qui est propre à BotPanel va dans `app/web/static/css/botpanel.css`.
-2. **Pas de style « Verre » sur BotPanel** (choix de Noë, 2026-12-03) : `verre.css`
-   n'est pas chargé, Réglages → Apparence ne propose que la couleur d'accent et le
+2. **Pas de style « Verre »** (choix de Noë, 2026-12-03, retiré du kit en 1.2) : Réglages → Apparence ne propose que la couleur d'accent et le
    thème. Le script du `<head>` (`_encre_head.html`, clé localStorage
    « encre-apparence ») pose accent et thème avant l'affichage et pose **toujours**
    `data-theme`, même en automatique. `<html data-accent-defaut="lavande" data-style-defaut="encre">`.
@@ -103,7 +102,7 @@ Ce site est publié derrière la passerelle de Noë (Authentik). Règles à resp
     `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`.
     `/api/mcp/oauth/autoriser` et `/deconnecter` restent derrière Authentik.
   - `.env` : `PASSERELLE_URL_SITE=https://<site>.super-nono.cc`,
-    `PASSERELLE_MCP_SECRET` (32+ caractères, propre au site), `PASSERELLE_MCP_POUR`
+    `PASSERELLE_MCP_SECRET` (facultatif : vide = clé tirée de `PASSERELLE_CLE` et de l'adresse du site ; ne pas le demander à Noë), `PASSERELLE_MCP_POUR`
     (`admins` par défaut, `tous` ou un groupe), `PASSERELLE_MCP_FICHIER` (dossier sauvegardé).
   - Bouton « Déconnecter Claude » dans l'admin : `POST /api/mcp/oauth/deconnecter`.
   - Dans Claude : adresse `https://<site>.super-nono.cc/api/mcp`, Client ID et secret vides.

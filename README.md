@@ -31,7 +31,7 @@ Hébergé dans un conteneur LXC Proxmox.
 - **Aperçu live avec vraies valeurs HA** : l'éditeur de notification résout `{state:...}`/`{attr:...}`/Jinja avec les valeurs réelles récupérées en direct
 - **Connexion par la passerelle Authentik** de super-nono.cc : pas de page de connexion ni de mot de passe dans BotPanel, un compte par e-mail créé à la première visite, réservé au groupe « authentik Admins », suspension possible dans Réglages → Comptes
 - **PWA installable** + interface animée (respecte « réduire les animations »), squelettes de chargement, états vides illustrés
-- **Design « encre » 1.1** (style Encre seul, sans le style Verre ; thème clair / sombre automatique, 5 couleurs d'accent au choix, DM Serif Display + Archivo + DM Mono servies par le site) : barre d'onglets collée en bas sur mobile, menu à gauche sur ordinateur, recherche rapide Ctrl K, listes en tuiles avec recherche, éditeurs avec aperçu Discord collant et barre Enregistrer toujours visible
+- **Design « encre » 1.2** (sans le style Verre, retiré du kit ; thème clair / sombre automatique, 5 couleurs d'accent au choix, DM Serif Display + Archivo + DM Mono servies par le site) : barre d'onglets collée en bas sur mobile, menu à gauche sur ordinateur, recherche rapide Ctrl K, listes en tuiles avec recherche, éditeurs avec aperçu Discord collant et barre Enregistrer toujours visible
 
 ## Le site web
 
@@ -49,7 +49,7 @@ Le site est l'interface d'administration du bot, accessible sur `http://IP_LXC:8
 >
 > **Ajouter à l'écran d'accueil** : **Réglages → Sur le téléphone** montre l'icône qui sera affichée et la marche à suivre (iPhone : Safari → Partager → « Sur l'écran d'accueil » ; Android : menu ⋮ → « Installer l'application » ; bouton **Installer** quand le navigateur le propose). Adresses **fixes, ouvertes sans connexion par la passerelle** (le téléphone les lit sans cookie, ne pas les déplacer) : `/manifest.webmanifest`, `/icones/icone-192.png`, `/icones/icone-512.png`, `/icones/icone-maskable-192.png`, `/icones/icone-maskable-512.png` et `/apple-touch-icon.png` (180 px **opaque**). Fichiers sources dans `static/icons/`, régénérables avec `python tools/gen_icons.py`. Une ancienne icône (capture, lettre) : supprimer le raccourci, recharger, l'ajouter à nouveau.
 
-> **Design « encre » 1.1** : le panel suit le design « encre » (le même que cinéthèque et le hub). Le kit 1.1 complet est dans [`design-encre/`](design-encre/LISEZMOI.md), copié **sans modification** depuis `passerelle/hub/hub/static/encre/` du dépôt SuperNon0/site ; ses fichiers sont servis depuis `static/encre/` (`encre.css`, `encre.js`, `polices.css` + `polices/`, `icones.svg`) et `static/css/botpanel.css` habille les briques propres au panel avec les mêmes jetons. **Le style « Verre » du kit 1.1 n'est volontairement pas utilisé sur BotPanel** (choix de Noë) : `verre.css` n'est pas chargé et Réglages → Apparence ne propose pas de style. Ce qu'il apporte :
+> **Design « encre » 1.2** : le panel suit le design « encre » (le même que cinéthèque et le hub). Le kit 1.2 complet est dans [`design-encre/`](design-encre/LISEZMOI.md), copié **sans modification** depuis `passerelle/hub/hub/static/encre/` du dépôt SuperNon0/site ; ses fichiers sont servis depuis `static/encre/` (`encre.css`, `encre.js`, `polices.css` + `polices/`, `icones.svg`) et `static/css/botpanel.css` habille les briques propres au panel avec les mêmes jetons. **Pas de style « Verre »** (choix de Noë, retiré du kit en 1.2) : Réglages → Apparence ne propose que l’accent et le thème. Ce qu'il apporte :
 > - **Thème clair / sombre** automatique (suit l'appareil, le script du `<head>` pose toujours `data-theme`) ou forcé, et **couleur d'accent au choix** (or, ambre, corail, menthe ou lavande, par défaut lavande) dans **Réglages → Apparence**. Le choix reste **sur l'appareil** (clé `encre-apparence` du navigateur).
 > - **Téléphone et tablette** : barre du haut + **barre d'onglets collée au bas de l'écran** (fond plein jusqu'au bord, zone du geste iPhone comprise, le contenu ne défile plus dessous) (Accueil, Notifs, Commandes, Suivi, **Plus** → Historique, Réglages, Aide, Apparence, Mon compte, déconnexion). Elle se cache quand une feuille est ouverte.
 > - **Ordinateur** (1000 px et plus) : **menu à gauche** avec le compte et la déconnexion en bas ; le contenu prend **toute la largeur** de l'écran (plus de colonnes de tuiles sur grand écran, aperçu des éditeurs élargi).
@@ -414,7 +414,7 @@ Remplir :
 - `HA_BASE_URL` — `http://IP_HA:8123`
 - `HA_TOKEN` — token longue durée HA
 
-Connexion (passerelle Authentik, **obligatoire** pour entrer) : `PASSERELLE_CLE`, `PASSERELLE_URL_SITE=https://botpanel.super-nono.cc`, `SERVICE_JETONS`, et pour Claude `PASSERELLE_MCP_SECRET`, `PASSERELLE_MCP_POUR`, `PASSERELLE_MCP_FICHIER`. Facultatives : `NOTIFY_JETON_REQUIS`, `MCP_ANCIENNE_ADRESSE`, `INTEGRATION_API_KEY` — voir [`.env.example`](.env.example) et [docs/CONNEXION.md](docs/CONNEXION.md).
+Connexion (passerelle Authentik, **obligatoire** pour entrer) : `PASSERELLE_CLE`, `PASSERELLE_URL_SITE=https://botpanel.super-nono.cc`, `SERVICE_JETONS`, et pour Claude `PASSERELLE_MCP_POUR`, `PASSERELLE_MCP_FICHIER`. `PASSERELLE_MCP_SECRET` est facultatif : vide, la clé OAuth du MCP est tirée de `PASSERELLE_CLE` et de l'adresse du site. Facultatives : `NOTIFY_JETON_REQUIS`, `MCP_ANCIENNE_ADRESSE`, `INTEGRATION_API_KEY` — voir [`.env.example`](.env.example) et [docs/CONNEXION.md](docs/CONNEXION.md).
 
 ### 4. Démarrer
 
@@ -433,8 +433,8 @@ Access propres au site : voir [docs/CONNEXION.md](docs/CONNEXION.md).
 
 Pour passer une installation existante à la passerelle, en une commande sur le
 LXC : `sudo bash /opt/botpanel/deploy/passerelle.sh` (ou la branche à installer
-en argument). Le script demande la clé de la passerelle, génère le secret MCP et,
-si tu veux, les jetons des machines, met le `.env` à jour (copie de sauvegarde
+en argument). Le script demande la clé de la passerelle et, si tu veux, génère les jetons
+des machines (le secret MCP reste vide, il est facultatif), met le `.env` à jour (copie de sauvegarde
 avant, variables Cloudflare et mot de passe retirées), puis récupère le code et
 redémarre le service. Il peut être relancé sans risque.
 

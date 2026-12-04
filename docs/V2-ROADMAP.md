@@ -39,7 +39,7 @@
 - **Source dans l'historique** (Home Assistant / Proxmox / API / Manuel / Test).
 - Intégration **Proxmox / PBS** (webhook natif → notif, variables, couleur auto).
 - **Aide contextuelle** (« ? » → feuille) partout, en remplacement de la page Aide.
-- **Design « encre » 1.1** (clair / sombre, choix de l'accent, Réglages en liste ; style Verre écarté).
+- **Design « encre » 1.2** (clair / sombre, choix de l'accent, Réglages en liste ; style Verre écarté).
 - **Connexion par la passerelle Authentik** (SSO de toute la flotte, remplace
   Cloudflare Access et le mot de passe LAN), comptes par e-mail, **MCP en OAuth**
   sur `/api/mcp` ; **PWA** ; animations.
