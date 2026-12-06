@@ -260,3 +260,11 @@ class CimdTests(unittest.TestCase):
         with patch.object(pa, "lire_fiche_cimd", return_value=fiche):
             client = pa.trouver_client(BASE, cid)
         self.assertEqual(client["nom"], "Claude")
+
+    def test_fiche_de_claude_connue_si_illisible(self):
+        from app import passerelle as P
+        from app import passerelle_auth as pa
+        with patch.object(P, "_lire_fiche_kit", return_value=None):
+            client = pa.trouver_client(BASE, P.FICHE_CLAUDE)
+            self.assertEqual(client["retours"], ["https://claude.ai/api/mcp/auth_callback"])
+            self.assertIsNone(pa.trouver_client(BASE, "https://exemple.fr/fiche"))

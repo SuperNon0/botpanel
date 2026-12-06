@@ -143,6 +143,31 @@ class _LecteurFicheNomme(pa._SansRedirection):
 pa._SansRedirection = _LecteurFicheNomme
 
 
+# Filet de sécurité : si la fiche de Claude ne peut pas être lue depuis le
+# serveur (claude.ai filtre certains clients, DNS local, pas de sortie Internet…),
+# on prend sa copie connue. Elle ne sert QUE pour cette adresse exacte, et son
+# seul retour possible est https://claude.ai/api/mcp/auth_callback : un code
+# d'autorisation ne peut donc partir que vers claude.ai, comme avec la fiche lue.
+FICHE_CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata"
+_FICHE_CLAUDE_CONNUE = {
+    "client_id": FICHE_CLAUDE,
+    "client_name": "Claude",
+    "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
+    "token_endpoint_auth_method": "none",
+}
+_lire_fiche_kit = pa.lire_fiche_cimd
+
+
+def _lire_fiche(adresse: str) -> dict | None:
+    fiche = _lire_fiche_kit(adresse)
+    if fiche is None and adresse == FICHE_CLAUDE:
+        return dict(_FICHE_CLAUDE_CONNUE)
+    return fiche
+
+
+pa.lire_fiche_cimd = _lire_fiche
+
+
 # ----------------------------------------------------------------- MCP : guichet OAuth
 def _reponse(r: pa.Reponse) -> Response:
     return Response(content=r.corps, status_code=r.statut, headers=r.entetes)
@@ -242,7 +267,6 @@ async def mcp_deconnecter(request: Request) -> Response:
 
 
 # ----------------------------------------------------------------- MCP : diagnostic
-FICHE_CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata"
 
 
 def _diagnostic_fiche(adresse: str) -> dict:
