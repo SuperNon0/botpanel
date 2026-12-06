@@ -15,7 +15,12 @@ SuperNon0/site, passerelle/hub/hub/static/kit/ : ne pas le modifier).
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import time
+import urllib.error
+import urllib.request
+from urllib.parse import urlsplit
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -234,3 +239,51 @@ async def mcp_deconnecter(request: Request) -> Response:
     if u is None or not u.admin:
         return JSONResponse({"erreur": "Réservé aux administrateurs."}, status_code=403)
     return JSONResponse({"ok": True, "generation": await asyncio.to_thread(pa.tout_deconnecter)})
+
+
+# ----------------------------------------------------------------- MCP : diagnostic
+FICHE_CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata"
+
+
+def _diagnostic_fiche(adresse: str) -> dict:
+    """Lit la fiche CIMD comme le kit, mais dit POURQUOI ça échoue (Réglages → Claude)."""
+    etapes: list[str] = []
+    u = urlsplit(adresse)
+    hote = u.hostname or ""
+    try:
+        ips = sorted({i[4][0] for i in pa.socket.getaddrinfo(hote, 443, proto=pa.socket.IPPROTO_TCP)})
+        etapes.append(f"DNS {hote} → {', '.join(ips)}")
+    except OSError as e:
+        return {"ok": False, "etapes": etapes, "erreur": f"DNS : {hote} introuvable depuis le serveur ({e})."}
+    if pa._adresse_privee(hote):
+        return {"ok": False, "etapes": etapes,
+                "erreur": f"{hote} pointe vers une adresse privée : le kit refuse de la lire (DNS local qui réécrit ?)."}
+    debut = time.monotonic()
+    try:
+        ouvreur = urllib.request.build_opener(pa._SansRedirection, urllib.request.ProxyHandler({}))
+        req = urllib.request.Request(adresse, headers={"Accept": "application/json"})
+        with ouvreur.open(req, timeout=5) as r:
+            statut, brut = r.status, r.read(20 * 1024 + 1)
+    except urllib.error.HTTPError as e:
+        return {"ok": False, "etapes": etapes, "erreur": f"claude.ai répond HTTP {e.code} (refus ou redirection)."}
+    except (OSError, urllib.error.URLError) as e:
+        return {"ok": False, "etapes": etapes,
+                "erreur": f"Connexion HTTPS impossible vers {hote} ({getattr(e, 'reason', e)}). Le serveur peut-il sortir sur Internet ?"}
+    etapes.append(f"HTTPS {statut} en {int((time.monotonic() - debut) * 1000)} ms, {len(brut)} octets")
+    try:
+        fiche = json.loads(brut)
+    except ValueError:
+        return {"ok": False, "etapes": etapes, "erreur": "La réponse n'est pas du JSON."}
+    pa._fiches_cimd.pop(adresse, None)  # oublie un ancien échec gardé en cache
+    ok = isinstance(fiche, dict) and fiche.get("client_id") == adresse
+    return {"ok": ok, "etapes": etapes, "client": fiche.get("client_name") if isinstance(fiche, dict) else None,
+            "erreur": None if ok else "Fiche lue mais invalide (client_id différent)."}
+
+
+@router.get("/api/mcp/oauth/diagnostic", include_in_schema=False)
+async def mcp_diagnostic(request: Request) -> Response:
+    """Réglages → Claude → « Tester » : BotPanel arrive-t-il à lire la fiche de Claude ?"""
+    u = utilisateur(request)
+    if u is None or not u.admin:
+        return JSONResponse({"erreur": "Réservé aux administrateurs."}, status_code=403)
+    return JSONResponse(await asyncio.to_thread(_diagnostic_fiche, FICHE_CLAUDE))

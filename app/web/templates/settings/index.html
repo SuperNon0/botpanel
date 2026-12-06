@@ -185,6 +185,7 @@
       <p class="intro">Connecteur MCP, branché par la passerelle (OAuth).</p>
       <div class="reg-l"><div class="tx"><b>Adresse du connecteur</b><span id="mcp-url">…</span></div><button type="button" class="btn sm" id="mcp-url-copy"><svg class="i s16" aria-hidden="true"><use href="/static/encre/icones.svg#i-copy"/></svg>Copier</button></div>
       <div class="reg-l"><div class="tx"><b>Client ID et secret</b><span>À laisser vides dans Claude.</span></div><button type="button" class="q" data-t="Brancher Claude" data-d="Claude → Paramètres → Connecteurs → Ajouter un connecteur personnalisé, colle l'adresse, laisse Client ID et secret vides, puis « Se connecter » et « Autoriser ».">?</button></div>
+      <div class="reg-l"><div class="tx"><b>Tester la connexion</b><span id="mcp-diag">BotPanel lit-il la fiche de Claude ?</span></div><button type="button" class="btn sm" id="mcp-diag-btn"><svg class="i s16" aria-hidden="true"><use href="/static/encre/icones.svg#i-check"/></svg>Tester</button></div>
       <div class="zone-d" style="margin-top: 18px">
         <div class="reg-l"><div class="tx"><b>Déconnecter Claude</b><span>Tous les connecteurs devront refaire « Se connecter ».</span></div><button type="button" class="btn dn" id="mcp-deconnecter"><svg class="i s18" aria-hidden="true"><use href="/static/encre/icones.svg#i-logout"/></svg>Déconnecter</button></div>
       </div>
@@ -633,6 +634,20 @@ function bindClaude() {
   const url = window.location.origin + "/api/mcp";
   document.getElementById("mcp-url").textContent = url;
   document.getElementById("mcp-url-copy").addEventListener("click", (e) => Encre.copier(url, e.currentTarget));
+  const diag = document.getElementById("mcp-diag");
+  document.getElementById("mcp-diag-btn").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true; diag.textContent = "Test en cours…";
+    try {
+      const r = await fetch("/api/mcp/oauth/diagnostic");
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.erreur || "Erreur " + r.status);
+      const detail = (d.etapes || []).join(" · ");
+      diag.textContent = d.ok ? "OK : fiche de " + (d.client || "Claude") + " lue. " + detail : d.erreur + (detail ? " (" + detail + ")" : "");
+      toast(d.ok ? "Claude peut se connecter." : "Échec : " + d.erreur, d.ok ? "success" : "error");
+    } catch (err) { diag.textContent = err.message; toast(err.message, "error"); }
+    btn.disabled = false;
+  });
   document.getElementById("mcp-deconnecter").addEventListener("click", async () => {
     if (!await confirmBox("Déconnecter Claude partout sur BotPanel ? Il faudra refaire « Se connecter » dans Claude.")) return;
     try {
