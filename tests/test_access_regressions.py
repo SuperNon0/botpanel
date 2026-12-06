@@ -229,3 +229,25 @@ class DiscordTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
+
+
+class CimdTests(unittest.TestCase):
+    """Claude se présente par l'adresse de sa fiche (CIMD) : elle doit être lue et acceptée."""
+
+    def test_lecteur_de_fiche_se_nomme(self):
+        import urllib.request
+        from app import passerelle as P
+        from app import passerelle_auth as pa
+        self.assertIs(pa._SansRedirection, P._LecteurFicheNomme)
+        req = urllib.request.Request("https://claude.ai/oauth/mcp-oauth-client-metadata")
+        P._LecteurFicheNomme().https_request(req)
+        self.assertNotIn("Python-urllib", req.get_header("User-agent"))
+
+    def test_fiche_de_claude_acceptee(self):
+        from app import passerelle_auth as pa
+        cid = "https://claude.ai/oauth/mcp-oauth-client-metadata"
+        fiche = {"client_id": cid, "client_name": "Claude", "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
+                 "token_endpoint_auth_method": "none"}
+        with patch.object(pa, "lire_fiche_cimd", return_value=fiche):
+            client = pa.trouver_client(BASE, cid)
+        self.assertEqual(client["nom"], "Claude")
