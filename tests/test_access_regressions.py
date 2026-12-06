@@ -81,6 +81,15 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual((await self.client.get("/api/dashboard", headers=personne(email="admin2@exemple.fr"))).status_code, 403)
 
+    async def test_mcp_diagnostic_is_admin_only_and_reports(self):
+        r = await self.client.get("/api/mcp/oauth/diagnostic", headers=personne(groupes="Membres"))
+        self.assertEqual(r.status_code, 403)
+        from app import passerelle as P
+        with patch.object(P, "_diagnostic_fiche", return_value={"ok": False, "etapes": [], "erreur": "claude.ai répond HTTP 403"}):
+            r = await self.client.get("/api/mcp/oauth/diagnostic", headers=personne())
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json()["ok"])
+
     async def test_old_login_and_cloudflare_routes_are_gone(self):
         for path in ("/api/auth/login", "/api/auth/cf-config", "/api/auth/password"):
             self.assertIn((await self.client.post(path, json={}, headers=personne())).status_code, (404, 405))
@@ -251,3 +260,11 @@ class CimdTests(unittest.TestCase):
         with patch.object(pa, "lire_fiche_cimd", return_value=fiche):
             client = pa.trouver_client(BASE, cid)
         self.assertEqual(client["nom"], "Claude")
+
+    def test_fiche_de_claude_connue_si_illisible(self):
+        from app import passerelle as P
+        from app import passerelle_auth as pa
+        with patch.object(P, "_lire_fiche_kit", return_value=None):
+            client = pa.trouver_client(BASE, P.FICHE_CLAUDE)
+            self.assertEqual(client["retours"], ["https://claude.ai/api/mcp/auth_callback"])
+            self.assertIsNone(pa.trouver_client(BASE, "https://exemple.fr/fiche"))

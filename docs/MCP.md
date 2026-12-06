@@ -23,6 +23,10 @@ l'URL ni dans un en-tête.
 
 Claude se présente par l'adresse de sa fiche publique (`client_id=https://claude.ai/oauth/mcp-oauth-client-metadata`). BotPanel la lit lui-même : le LXC doit pouvoir **sortir en HTTPS vers claude.ai** (le pare-feu ne bloque que l'entrant). Le lecteur se présente sous le nom `BotPanel-MCP/1.0`, car claude.ai refuse le nom par défaut de Python (sinon « Application inconnue »).
 
+Si la fiche ne peut pas être lue depuis le serveur, BotPanel prend la copie connue de la fiche de Claude (seul retour possible : `https://claude.ai/api/mcp/auth_callback`), uniquement pour cette adresse exacte.
+
+**« Application inconnue » ?** Réglages → Claude → **Tester la connexion** : BotPanel lit la fiche de Claude et dit ce qui bloque (DNS, adresse privée, pas d'accès Internet, refus HTTP). Un succès efface aussi un ancien échec gardé 10 min en cache.
+
 ### Claude Code
 ```bash
 claude mcp add --transport http botpanel https://botpanel.super-nono.cc/api/mcp
