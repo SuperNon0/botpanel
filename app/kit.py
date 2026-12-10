@@ -23,6 +23,7 @@ import os
 from pathlib import Path
 
 from a2wsgi import WSGIMiddleware
+from starlette.staticfiles import StaticFiles
 from flask import Flask
 
 from app import passerelle as P  # met app/passerelle_kit dans le chemin, règle passerelle_auth
@@ -237,8 +238,19 @@ class _KitASGI:
 
     def __init__(self, wsgi) -> None:
         self.app = WSGIMiddleware(wsgi)
+        self.secours = StaticFiles(directory=str(SECOURS))
 
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("path", "").startswith("/commun/v1/") and not commun_copie():
+            # Pas encore de copie de l'agent : style de secours embarqué (tools/commun_secours.py).
+            chemin = scope["path"][len("/commun/v1/"):]
+            if scope.get("method") in ("GET", "HEAD") and (SECOURS / chemin).is_file():
+                async def sans_cache(message):
+                    if message["type"] == "http.response.start":
+                        message["headers"] = [(k, v) for k, v in message.get("headers", [])
+                                              if k.lower() != b"cache-control"] + [(b"cache-control", b"no-cache")]
+                    await send(message)
+                return await self.secours({**scope, "path": "/" + chemin, "root_path": ""}, receive, sans_cache)
         if scope["type"] == "http" and scope.get("method") == "POST" and scope.get("path") == "/api/commun/donnees/import":
             from app.sauvegarde import ancien_vers_commun
 
@@ -263,6 +275,15 @@ class _KitASGI:
 
             return await self.app(scope, rejouer, send)
         return await self.app(scope, receive, send)
+
+
+# Copie de secours de l'interface commune, servie tant que l'agent n'a pas copié la sienne.
+SECOURS = PROJECT_ROOT / "app" / "web" / "commun-secours" / "v1"
+
+
+def commun_copie() -> bool:
+    """L'agent a-t-il déjà copié l'interface commune (même test que /statut du kit) ?"""
+    return (kit._dossier_commun() / "v1" / "manifeste.json").exists()
 
 
 def monter(app) -> None:

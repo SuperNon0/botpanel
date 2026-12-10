@@ -1,11 +1,24 @@
 [
-  {"version": "2.0.0", "date": "2026-12-10", "titre": "BotPanel rejoint le panel de la Passerelle",
-   "points": [
-     "Chaque appareil a sa propre clé (Passerelle, Home Assistant, Proxmox), révocable à tout moment dans Paramètres → Intégrations.",
-     "Une clé est obligatoire pour /api/notify et /api/integration, avec une limite de 120 appels par minute.",
-     "Les sites de la Passerelle peuvent créer leurs notifications tout seuls, rangées dans le groupe « Passerelle ».",
-     "Nouvelle action « Webhook » pour les commandes Discord : elle appelle un site et affiche sa réponse.",
-     "Mise à jour, Mes données, Claude, Apparence et Mon compte sont maintenant les sections communes de la Passerelle.",
-     "Le module Home Assistant 1.3.0 demande juste une nouvelle clé si l'ancienne est refusée."
-   ]}
+  {
+    "version": "2.0.1",
+    "date": "2026-12-10",
+    "titre": "Le style ne dépend plus de l'agent",
+    "points": [
+      "BotPanel garde son style même avant que l'agent de la Passerelle soit branché.",
+      "Dès que l'agent a copié l'interface commune, c'est sa version qui sert."
+    ]
+  },
+  {
+    "version": "2.0.0",
+    "date": "2026-12-10",
+    "titre": "BotPanel rejoint le panel de la Passerelle",
+    "points": [
+      "Chaque appareil a sa propre clé (Passerelle, Home Assistant, Proxmox), révocable à tout moment dans Paramètres → Intégrations.",
+      "Une clé est obligatoire pour /api/notify et /api/integration, avec une limite de 120 appels par minute.",
+      "Les sites de la Passerelle peuvent créer leurs notifications tout seuls, rangées dans le groupe « Passerelle ».",
+      "Nouvelle action « Webhook » pour les commandes Discord : elle appelle un site et affiche sa réponse.",
+      "Mise à jour, Mes données, Claude, Apparence et Mon compte sont maintenant les sections communes de la Passerelle.",
+      "Le module Home Assistant 1.3.0 demande juste une nouvelle clé si l'ancienne est refusée."
+    ]
+  }
 ]

@@ -83,7 +83,8 @@ pour toute contribution.
 ## Design (interface commune de la Passerelle)
 1. Chaque page met dans son `<head>` (`_tete.html`) `/commun/v1/commun.css?v=…` et
    `/commun/v1/commun.js?v=…` (thème Encre servi par le kit), puis `botpanel.css`.
-   Plus de copie d'Encre dans le dépôt. Ce qui est propre à BotPanel va dans
+   Sans copie de l'agent, `app/kit.py` sert la copie de secours `app/web/commun-secours/v1/`
+   (refaite par `tools/commun_secours.py`, ne pas la retoucher à la main). Ce qui est propre à BotPanel va dans
    `app/web/static/css/botpanel.css`.
 2. **Pas de style « Verre »**, pas de vert ajouté : le thème Encre tel quel.
 3. Toutes les pages étendent `base.html` : menu de gauche sur ordinateur, barre
