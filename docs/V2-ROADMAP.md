@@ -25,8 +25,20 @@
 - **Boutons choisis à l'envoi** (2026-11-26) : laisser un site (ex. RecipeLog)
   envoyer lui-même la liste des boutons dans l'appel `/api/notify`, sans les
   préconfigurer dans le panel. Reporté : les boutons lien/webhook avec
-  `{var:...}` couvrent déjà le besoin ; à faire avec un jeton `SERVICE_JETONS`
-  obligatoire sur `/api/notify` (déjà possible avec `NOTIFY_JETON_REQUIS=1`).
+  `{var:...}` couvrent déjà le besoin ; la clé par appareil est désormais
+  obligatoire sur `/api/notify` (2.0.0), ce qui rend la chose possible.
+- **Options des commandes slash** (2026-12-10) : les commandes personnalisées
+  n'ont pas d'options Discord (`/courses article:lait`). Une commande « webhook »
+  n'envoie donc que `{var:user}`, `{var:user_id}`, `{var:channel_id}`,
+  `{var:commande}`. À ajouter : des options déclarées dans l'éditeur, passées en
+  `{var:<option>}` au site appelé.
+- **Vérification des pages FastAPI par l'outil `site`** (2026-12-10) : l'action
+  `verifier` du kit ouvre les pages avec le client de test de SA Flask, qui ne voit
+  que les adresses du kit. À voir avec le kit de la Passerelle (kit non modifiable
+  dans BotPanel).
+- **Écran des comptes** (2026-12-10) : la section Comptes est retirée (personnes
+  gérées dans Authentik) ; l'API `/api/auth/comptes` (suspendre / réactiver) reste,
+  sans écran. À retirer ou à rebrancher sur la section commune « Comptes » du kit.
 - **Autres types d'action de bouton** : « envoyer une autre notification »,
   « lancer une commande »… Le champ `action` des boutons est prévu pour ça.
 
@@ -39,7 +51,8 @@
 - **Source dans l'historique** (Home Assistant / Proxmox / API / Manuel / Test).
 - Intégration **Proxmox / PBS** (webhook natif → notif, variables, couleur auto).
 - **Aide contextuelle** (« ? » → feuille) partout, en remplacement de la page Aide.
-- **Design « encre » 1.2** (clair / sombre, choix de l'accent, Réglages en liste ; style Verre écarté).
+- **Design « encre »** puis **interface commune de la Passerelle** (2.0.0 : `/commun/v1/…`, style Verre écarté).
+- **Panel de la Passerelle** (2.0.0) : Mise à jour, Mes données, Claude, Apparence par le kit ; **clés par appareil** ; création de notifications par la Passerelle ; commandes slash « webhook ».
 - **Connexion par la passerelle Authentik** (SSO de toute la flotte, remplace
   Cloudflare Access et le mot de passe LAN), comptes par e-mail, **MCP en OAuth**
   sur `/api/mcp` ; **PWA** ; animations.

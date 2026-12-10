@@ -42,6 +42,7 @@
         <option value="script">Lancer un script</option>
         <option value="scene">Activer une scène</option>
         <option value="notification">Envoyer une notification BotPanel</option>
+        <option value="webhook">Webhook (appeler un site)</option>
       </select>
     </div>
 
@@ -55,13 +56,24 @@
           <label class="form-label" id="entity-label">Entité</label>
           <div style="display:flex; gap:0.3rem;">
             <input class="form-input" name="ha_entity_id" id="f-entity" placeholder="light.salon" style="flex:1;">
-            <button type="button" class="md-btn" id="entity-pick" title="Choisir une entité" aria-label="Choisir une entité"><svg class="i s16" aria-hidden="true"><use href="/static/encre/icones.svg#i-search"/></svg></button>
+            <button type="button" class="md-btn" id="entity-pick" title="Choisir une entité" aria-label="Choisir une entité"><svg class="i s16" aria-hidden="true"><use href="/commun/v1/icones.svg#i-search"/></svg></button>
           </div>
         </div>
       </div>
       <div class="form-group" id="wrap-data">
         <label class="form-label">Data additionnelle (JSON, optionnel)</label>
         <input class="form-input" name="ha_data_json" placeholder='{"brightness": 255}'>
+      </div>
+    </div>
+
+    <div id="block-webhook" style="display:none;">
+      <div class="form-group">
+        <label class="form-label">Adresse<button type="button" class="q" data-t="Webhook" data-d="Pour une action d'un site de la Passerelle : copie l'adresse et les données depuis Paramètres → BotPanel du site. BotPanel fait un POST signé (X-BotPanel-Signature) ; le message rendu par le site s'affiche à la personne. Variables : {var:user}, {var:user_id}, {var:channel_id}, {var:commande}.">?</button></label>
+        <input class="form-input" name="url" id="f-wh-url" placeholder="https://super-nono.cc/api/botpanel/action/site/action">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Données (JSON, facultatif)</label>
+        <input class="form-input" id="f-wh-data" placeholder='{"qui": "{var:user}"}'>
       </div>
     </div>
 
@@ -127,7 +139,7 @@
       <div style="display:flex; align-items:center; gap:0.6rem;">
         <span id="resolve-status" class="hint" style="margin:0;"></span>
         <button type="button" class="btn btn-secondary btn-small" id="btn-refresh-preview"
-                title="Récupérer les vraies valeurs Home Assistant"><svg class="i s16" aria-hidden="true"><use href="/static/encre/icones.svg#i-refresh"/></svg>Valeurs HA</button>
+                title="Récupérer les vraies valeurs Home Assistant"><svg class="i s16" aria-hidden="true"><use href="/commun/v1/icones.svg#i-refresh"/></svg>Valeurs HA</button>
       </div>
     </div>
     <div class="hint" id="p-visibility" style="margin-bottom:0.4rem;"></div>
@@ -171,6 +183,7 @@ function refreshBlocks() {
   const haAction = ["service", "script", "scene"].includes(v);
   document.getElementById("block-service").style.display = haAction ? "" : "none";
   document.getElementById("block-notif").style.display = v === "notification" ? "" : "none";
+  document.getElementById("block-webhook").style.display = v === "webhook" ? "" : "none";
   document.getElementById("wrap-service").style.display = v === "service" ? "" : "none";
   document.getElementById("wrap-data").style.display = v === "scene" ? "none" : "";
   document.getElementById("entity-label").textContent =
@@ -261,8 +274,9 @@ function buildPayload() {
     action_type: fd.get("action_type"),
     ha_service: fd.get("ha_service") || null,
     ha_entity_id: fd.get("ha_entity_id") || null,
-    ha_data_json: fd.get("ha_data_json") || null,
+    ha_data_json: (fd.get("action_type") === "webhook" ? document.getElementById("f-wh-data").value.trim() : fd.get("ha_data_json")) || null,
     notification_slug: fd.get("notification_slug") || null,
+    url: fd.get("action_type") === "webhook" ? ((fd.get("url") || "").trim() || null) : null,
     response_message: fd.get("response_message") || "",
     response_ephemeral: document.getElementById("f-visibility").value === "private",
     response_embed: embedChk.checked,
@@ -356,6 +370,7 @@ async function loadExisting() {
       else el.value = val ?? "";
     }
     document.getElementById("f-visibility").value = c.response_ephemeral ? "private" : "public";
+    if (c.action_type === "webhook") document.getElementById("f-wh-data").value = c.ha_data_json || "";
     buttons = (c.buttons || []).map(b => ({ ...b }));
   } catch (e) { toast(e.message, "error"); }
 }

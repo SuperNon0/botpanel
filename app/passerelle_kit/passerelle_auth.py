@@ -24,7 +24,10 @@ Il y a trois façons d'arriver jusqu'à ton application :
    → brancher_mcp(app) et @mcp_requis (Flask), ou les fonctions de la partie 4 ailleurs
 
 Variables d'environnement lues :
-  PASSERELLE_CLE            le secret de la passerelle (hub → « Brancher un projet »)
+  PASSERELLE_CLE            le secret commun de la passerelle (hub → « Brancher un projet »). Avec l'agent du
+                            panel, la clé PROPRE au site est lue dans site.json (voir cles_acceptees) ;
+                            PASSERELLE_CLE reste dans le .env (elle sert aussi au guichet MCP).
+  PASSERELLE_SITE_JSON      chemin de site.json écrit par l'agent (défaut /var/lib/passerelle-agent/site.json)
   PASSERELLE_GROUPE_ADMINS  groupe des administrateurs (défaut « authentik Admins »)
   SERVICE_JETONS            jetons acceptés pour les machines : « nom:jeton,nom2:jeton2 »
   PASSERELLE_DEV_EMAIL      développement seulement : fait comme si cette personne
@@ -113,17 +116,89 @@ def _jetons() -> dict[str, str]:
     return out
 
 
+def _cle_passerelle() -> str:
+    """PASSERELLE_CLE du .env, nettoyée : guillemets, espaces et un « PASSERELLE_CLE= » collé
+    deux fois (la ligne copiée depuis le hub, collée après « PASSERELLE_CLE= ») sont retirés."""
+    cle = os.environ.get("PASSERELLE_CLE", "").strip().strip("\"'").strip()
+    while cle.startswith("PASSERELLE_CLE="):
+        cle = cle[len("PASSERELLE_CLE="):].strip().strip("\"'").strip()
+    return cle
+
+
+# ------------------------------------------------------------------ site.json (agent du panel)
+_SITE = {"chemin": "", "mtime": None, "lu": 0.0, "donnees": None, "erreur": False}
+_SITE_VERROU = threading.Lock()
+
+
+def site_json() -> dict | None:
+    """Le site.json écrit par l'agent du panel (relu quand il change, au plus une fois par seconde).
+
+    None : pas de fichier (site pas encore branché au panel → mode « ancien », PASSERELLE_CLE).
+    {}   : fichier présent mais illisible → on refuse tout (mieux vaut fermé qu'ouvert à tort)."""
+    chemin = os.environ.get("PASSERELLE_SITE_JSON", "/var/lib/passerelle-agent/site.json")
+    maintenant = time.monotonic()
+    with _SITE_VERROU:
+        if _SITE["chemin"] == chemin and maintenant - _SITE["lu"] < 1:
+            return _SITE["donnees"]
+        _SITE["chemin"], _SITE["lu"] = chemin, maintenant
+        try:
+            mtime = os.stat(chemin).st_mtime_ns
+        except FileNotFoundError:
+            _SITE["mtime"], _SITE["donnees"] = None, None
+            return None
+        except OSError:
+            _SITE["mtime"], _SITE["donnees"] = None, {}
+            return {}
+        if mtime != _SITE["mtime"]:
+            try:
+                with open(chemin, encoding="utf-8") as f:
+                    d = json.load(f)
+                _SITE["donnees"] = d if isinstance(d, dict) and d.get("format") == 1 else {}
+            except (OSError, ValueError):
+                _SITE["donnees"] = {}
+            _SITE["mtime"] = mtime
+        return _SITE["donnees"]
+
+
+def cles_acceptees() -> list[str]:
+    """Les clés X-Passerelle-Cle valables en ce moment.
+
+    Avec site.json : la clé du site, plus une ancienne clé ou la clé commune tant que leur « jusqua »
+    n'est pas passé (après « Régénérer », les connexions déjà ouvertes gardent l'ancien en-tête).
+    Une liste vide (agent révoqué) = personne n'entre. Sans site.json : PASSERELLE_CLE (mode ancien)."""
+    d = site_json()
+    if d is None:
+        cle = _cle_passerelle()
+        return [cle] if cle else []
+    from datetime import datetime, timezone
+    maintenant = datetime.now(timezone.utc)
+    sortie = []
+    for c in d.get("cles") or []:
+        if not isinstance(c, dict) or not isinstance(c.get("valeur"), str) or len(c["valeur"]) < 16:
+            continue
+        jusqua = c.get("jusqua")
+        if jusqua:
+            try:
+                if datetime.fromisoformat(str(jusqua).replace("Z", "+00:00")) <= maintenant:
+                    continue
+            except ValueError:
+                continue
+        sortie.append(c["valeur"])
+    return sortie
+
+
 # ------------------------------------------------------------------ 1. personnes
 def lire_utilisateur(entetes: Mapping) -> Utilisateur | None:
     """La personne connectée par Authentik, ou None (requête anonyme, directe ou forgée)."""
-    cle = os.environ.get("PASSERELLE_CLE", "").strip()
-    if not cle:
+    cles = cles_acceptees()
+    if not cles:
         dev = os.environ.get("PASSERELLE_DEV_EMAIL", "").strip()
-        if dev:
+        if dev and site_json() is None:   # jamais quand l'agent a écrit site.json (révoqué = fermé)
             groupes = ["authentik Admins"] if os.environ.get("PASSERELLE_DEV_ADMIN") == "1" else ["Membres"]
             return Utilisateur(email=dev, nom="Dev", username=dev, groupes=groupes)
         return None
-    if not _egal(_get(entetes, "X-Passerelle-Cle"), cle):
+    recue = _get(entetes, "X-Passerelle-Cle")
+    if not any([_egal(recue, c) for c in cles]):     # toutes comparées : même durée quelle que soit la clé
         return None
     email = _get(entetes, "X-Authentik-Email").lower()
     username = _get(entetes, "X-Authentik-Username")
@@ -194,8 +269,8 @@ def signature_valide(corps: bytes, horodatage: str, signature: str, secret: str,
 #   /api/mcp/oauth/autoriser                        page « Autoriser Claude ? »            DERRIÈRE AUTHENTIK
 #   /api/mcp/oauth/jeton                            code ou renouvellement → jeton         public
 #
-# Variables : PASSERELLE_URL_SITE (obligatoire en vrai), PASSERELLE_MCP_SECRET (32 caractères ou plus,
-# propre au site ; à défaut, clé tirée de PASSERELLE_CLE et de l'adresse du site),
+# Variables : PASSERELLE_URL_SITE (obligatoire en vrai), PASSERELLE_MCP_SECRET (FACULTATIF, à laisser vide :
+# la clé est alors tirée de PASSERELLE_CLE et de l'adresse du site ; sinon 32 caractères ou plus),
 # PASSERELLE_MCP_POUR (« admins » par défaut, « tous », ou le nom d'un groupe Authentik),
 # PASSERELLE_MCP_FICHIER (compteur, défaut « mcp-oauth.json » dans le dossier courant).
 CHEMIN_MCP = "/api/mcp"
@@ -250,7 +325,7 @@ def _deb64(s: str) -> bytes:
 
 
 def _cle_oauth(base: str) -> bytes:
-    secret = os.environ.get("PASSERELLE_MCP_SECRET", "").strip() or os.environ.get("PASSERELLE_CLE", "").strip()
+    secret = os.environ.get("PASSERELLE_MCP_SECRET", "").strip() or _cle_passerelle()
     if len(secret) < 32:
         raise RuntimeError("PASSERELLE_CLE (ou PASSERELLE_MCP_SECRET, 32 caractères ou plus) manque dans le .env du site.")
     # L'adresse du site entre dans la clé : un jeton d'un site ne vaut rien sur un autre.
@@ -396,13 +471,16 @@ def lire_fiche_cimd(adresse: str) -> dict | None:
         u = urlsplit(adresse)
         if u.scheme == "https" and u.hostname and (u.port in (None, 443)) and not _adresse_privee(u.hostname):
             ouvreur = urllib.request.build_opener(_SansRedirection, urllib.request.ProxyHandler({}))
-            with ouvreur.open(urllib.request.Request(adresse, headers={"Accept": "application/json"}), timeout=5) as r:
+            with ouvreur.open(urllib.request.Request(adresse, headers={"Accept": "application/json", "User-Agent": "Passerelle-MCP/1.0"}), timeout=5) as r:
                 brut = r.read(20 * 1024 + 1)
             if len(brut) <= 20 * 1024:
                 fiche = json.loads(brut)
     except (OSError, ValueError, urllib.error.URLError):
         fiche = None
-    _fiches_cimd[adresse] = (time.time() + 600, fiche if isinstance(fiche, dict) else None)
+    # User-Agent explicite : claude.ai (Cloudflare) refuse celui de Python par défaut (403).
+    # Un échec n'est gardé que 30 s, pour qu'un nouvel essai marche vite.
+    fiche = fiche if isinstance(fiche, dict) else None
+    _fiches_cimd[adresse] = (time.time() + (600 if fiche else 30), fiche)
     return _fiches_cimd[adresse][1]
 
 

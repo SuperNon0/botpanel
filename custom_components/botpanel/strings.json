@@ -3,19 +3,46 @@
     "step": {
       "user": {
         "title": "BotPanel",
-        "description": "Connecte Home Assistant à ton BotPanel. La clé API se trouve dans BotPanel → Paramètres → API / Intégration.",
+        "description": "Connecte Home Assistant à ton BotPanel.",
         "data": {
           "base_url": "URL de BotPanel (ex. http://192.168.1.50:8080)",
-          "api_key": "Clé API"
+          "api_key": "Clé de l'appareil"
+        },
+        "data_description": {
+          "api_key": "BotPanel → Paramètres → Intégrations → Appareils connectés → Ajouter un appareil « Home Assistant », droits notifications et integration."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Nouvelle clé BotPanel",
+        "description": "BotPanel a refusé la clé (fausse ou révoquée). Colle une nouvelle clé.",
+        "data": {
+          "api_key": "Clé de l'appareil"
+        },
+        "data_description": {
+          "api_key": "BotPanel → Paramètres → Intégrations → Appareils connectés → Ajouter un appareil « Home Assistant », droits notifications et integration."
+        }
+      },
+      "reconfigure": {
+        "title": "Modifier BotPanel",
+        "description": "Change l'adresse ou la clé de BotPanel.",
+        "data": {
+          "base_url": "URL de BotPanel",
+          "api_key": "Clé de l'appareil"
+        },
+        "data_description": {
+          "api_key": "BotPanel → Paramètres → Intégrations → Appareils connectés → Ajouter un appareil « Home Assistant », droits notifications et integration."
         }
       }
     },
     "error": {
       "cannot_connect": "Connexion impossible : vérifie l'URL de BotPanel.",
-      "invalid_auth": "Clé API invalide."
+      "invalid_auth": "Clé refusée : fausse ou révoquée.",
+      "forbidden": "Cette clé n'a pas les droits nécessaires (BotPanel → Appareils connectés)."
     },
     "abort": {
-      "already_configured": "BotPanel est déjà configuré."
+      "already_configured": "BotPanel est déjà configuré.",
+      "reauth_successful": "Nouvelle clé enregistrée.",
+      "reconfigure_successful": "BotPanel mis à jour."
     }
   }
 }

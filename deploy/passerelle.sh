@@ -4,7 +4,7 @@
 # Usage : sudo bash passerelle.sh [branche]      (branche par défaut : main)
 #
 # 1. Demande la clé de la passerelle (hub → « Brancher un projet »).
-# 2. Si tu veux, génère les jetons des machines (le secret MCP reste vide).
+# 2. Règle l'adresse et le MCP (le secret MCP reste vide).
 # 3. Met le .env à jour (copie de sauvegarde avant) et retire les variables
 #    Cloudflare / mot de passe devenues inutiles.
 # 4. Récupère le code, installe les dépendances, redémarre le service.
@@ -42,7 +42,6 @@ retirer() {
   cat "${tmp}" > "${ENV_FILE}"
   rm -f "${tmp}"
 }
-jeton() { openssl rand -hex "$1" 2>/dev/null || head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
 echo "== BotPanel : passerelle Authentik =="
 SAUVEGARDE="${ENV_FILE}.avant-passerelle.$(date +%Y%m%d-%H%M%S)"
@@ -70,30 +69,14 @@ poser PASSERELLE_URL_SITE "${SITE}"
 grep -qE "^PASSERELLE_MCP_SECRET=" "${ENV_FILE}" || poser PASSERELLE_MCP_SECRET ""
 [ -n "$(lire PASSERELLE_MCP_POUR)" ] || poser PASSERELLE_MCP_POUR admins
 [ -n "$(lire PASSERELLE_MCP_FICHIER)" ] || poser PASSERELLE_MCP_FICHIER ./data/mcp-oauth.json
-[ -n "$(lire NOTIFY_JETON_REQUIS)" ] || poser NOTIFY_JETON_REQUIS 0
-[ -n "$(lire MCP_ANCIENNE_ADRESSE)" ] || poser MCP_ANCIENNE_ADRESSE 0
 
-# --- 3. Jetons des machines --------------------------------------------------
-JETONS="$(lire SERVICE_JETONS)"
-NOUVEAUX=""
-if [ -n "${JETONS}" ]; then
-  echo "Jetons des machines : déjà présents, gardés."
-else
-  read -r -p "Créer des jetons pour les machines (Home Assistant, hub) ? [o/N] " REP </dev/tty
-  if [[ "${REP}" =~ ^[oOyY] ]]; then
-    read -r -p "Noms des machines, séparés par des espaces [homeassistant hub] : " NOMS </dev/tty
-    NOMS="${NOMS:-homeassistant hub}"
-    for n in ${NOMS}; do
-      j="$(jeton 24)"
-      JETONS="${JETONS:+${JETONS},}${n}:${j}"
-      NOUVEAUX="${NOUVEAUX}  ${n} : ${j}\n"
-    done
-  fi
-  poser SERVICE_JETONS "${JETONS}"
-fi
+# --- 3. Clés des machines -----------------------------------------------------
+# Plus de jetons dans le .env : chaque machine a sa clé, créée dans
+# BotPanel → Paramètres → Intégrations → Appareils connectés. Les anciens
+# SERVICE_JETONS / INTEGRATION_API_KEY sont repris une fois au démarrage.
 
 # --- 4. Ménage : Cloudflare et mot de passe ----------------------------------
-for v in CF_ACCESS_TEAM_DOMAIN CF_ACCESS_AUD CF_VERIFY_JWT CF_TEAM_DOMAIN CF_AUD ALLOW_LOCAL_LOGIN ADMIN_PASSWORD; do retirer "$v"; done
+for v in NOTIFY_JETON_REQUIS MCP_ANCIENNE_ADRESSE CF_ACCESS_TEAM_DOMAIN CF_ACCESS_AUD CF_VERIFY_JWT CF_TEAM_DOMAIN CF_AUD ALLOW_LOCAL_LOGIN ADMIN_PASSWORD; do retirer "$v"; done
 chown "${APP_USER}:${APP_USER}" "${ENV_FILE}"
 chmod 600 "${ENV_FILE}"
 echo ".env à jour."
@@ -120,8 +103,4 @@ fi
 echo
 echo "C'est fait. Ouvre ${SITE} (tu passes par Authentik)."
 echo "Claude : nouveau connecteur ${SITE}/api/mcp, Client ID et secret vides."
-if [ -n "${NOUVEAUX}" ]; then
-  echo
-  echo "Jetons créés (à coller dans chaque machine, en-tête « Authorization: Bearer <jeton> ») :"
-  printf "%b" "${NOUVEAUX}"
-fi
+echo "Machines (Passerelle, Home Assistant, Proxmox) : une clé chacune dans Paramètres → Intégrations → Appareils connectés."

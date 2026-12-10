@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "nom": "BotPanel",
+  "langage": "python",
+  "utilisateur": "botpanel",
+  "service": {"type": "systemd", "nom": "botpanel"},
+  "installer": [".venv/bin/pip install --quiet -r requirements.txt"],
+  "sante": "http://127.0.0.1:8080/sante",
+  "sauvegarde": {"chemins": ["data/"], "exclure": []},
+  "modules": ["parametres", "apparence", "identite", "compte", "ecran_accueil", "donnees", "maj", "version", "journal", "statut", "aide", "maintenance", "mcp"],
+  "nouveautes": "nouveautes.json",
+  "idees": "docs/V2-ROADMAP.md"
+}

@@ -216,6 +216,35 @@ CREATE INDEX IF NOT EXISTS idx_logs_notif
     ON notification_logs(notification_id);
 CREATE INDEX IF NOT EXISTS idx_logs_kind_created
     ON notification_logs(kind, created_at);
+
+-- ==========================================================
+-- CLES API PAR APPAREIL (Passerelle, Home Assistant, Proxmox...)
+-- Seule l'empreinte SHA-256 de la cle est gardee : la cle n'est montree
+-- qu'une fois, a la creation ou a la regeneration.
+-- droits : liste JSON parmi notifications / monitoring / integration.
+-- ==========================================================
+CREATE TABLE IF NOT EXISTS cles_api (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    nom             TEXT NOT NULL,
+    empreinte       TEXT NOT NULL UNIQUE,
+    debut           TEXT NOT NULL DEFAULT '',         -- 6 premiers caracteres (pour la reconnaitre)
+    droits          TEXT NOT NULL DEFAULT '[]',
+    cree_le         TEXT NOT NULL DEFAULT (datetime('now')),
+    dernier_appel   TEXT,
+    revoquee        INTEGER NOT NULL DEFAULT 0
+);
+
+-- Les derniers appels de chaque cle (200 au plus par cle).
+CREATE TABLE IF NOT EXISTS cles_api_appels (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    cle_id          INTEGER NOT NULL,
+    quand           TEXT NOT NULL DEFAULT (datetime('now')),
+    methode         TEXT NOT NULL DEFAULT '',
+    chemin          TEXT NOT NULL DEFAULT '',
+    statut          INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (cle_id) REFERENCES cles_api(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_cles_appels ON cles_api_appels(cle_id, id);
 """
 
 
@@ -243,6 +272,7 @@ _MIGRATIONS_ALTER: list[str] = [
     "ALTER TABLE monitoring_blocks ADD COLUMN list_group TEXT",
     "ALTER TABLE notification_buttons ADD COLUMN action TEXT NOT NULL DEFAULT 'ha'",
     "ALTER TABLE notification_buttons ADD COLUMN url TEXT",
+    "ALTER TABLE slash_commands ADD COLUMN url TEXT",
 ]
 
 
@@ -317,6 +347,11 @@ async def init_db() -> None:
         await db.commit()
 
     logger.info("Base SQLite initialisee : %s", db_path)
+
+    # Anciennes cles (INTEGRATION_API_KEY, SERVICE_JETONS) -> cles par appareil, une fois.
+    from app import cles_api
+
+    await cles_api.reprendre_anciennes_cles()
 
 
 @asynccontextmanager

@@ -50,8 +50,8 @@ class SlashCommandRepository:
                     ha_data_json, notification_slug, response_message,
                     response_ephemeral, response_embed, response_title,
                     response_color, response_image_url, buttons_json,
-                    list_group, enabled
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    list_group, url, enabled
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (*self._values(payload), int(payload.enabled)),
             )
@@ -70,7 +70,7 @@ class SlashCommandRepository:
                     ha_entity_id = ?, ha_data_json = ?, notification_slug = ?,
                     response_message = ?, response_ephemeral = ?, response_embed = ?,
                     response_title = ?, response_color = ?, response_image_url = ?,
-                    buttons_json = ?, list_group = ?, enabled = ?,
+                    buttons_json = ?, list_group = ?, url = ?, enabled = ?,
                     updated_at = datetime('now')
                 WHERE id = ?
                 """,
@@ -109,6 +109,7 @@ class SlashCommandRepository:
             payload.response_image_url,
             json.dumps([b.model_dump() for b in payload.buttons], ensure_ascii=False),
             payload.list_group,
+            payload.url,
         )
 
     @staticmethod
@@ -148,5 +149,6 @@ class SlashCommandRepository:
             response_image_url=col("response_image_url"),
             buttons=self._buttons(col("buttons_json")),
             list_group=col("list_group"),
+            url=col("url"),
             enabled=bool(row["enabled"]),
         )

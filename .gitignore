@@ -1,4 +1,6 @@
 .env
+# Données (base, secret MCP, fichiers du kit de la Passerelle)
+data/
 data/*.db
 data/*.db-journal
 data/*.db-wal

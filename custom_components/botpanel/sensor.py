@@ -9,6 +9,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -34,6 +35,7 @@ async def async_setup_entry(
         for key, name, icon, state_class in _STATS
     ]
     entities.append(BotpanelLastAlertSensor(coordinator, entry.entry_id))
+    entities.append(BotpanelCleSensor(coordinator, entry.entry_id))
     async_add_entities(entities)
 
 
@@ -81,3 +83,24 @@ class BotpanelLastAlertSensor(BotpanelEntity, SensorEntity):
     def extra_state_attributes(self):
         last = (self.coordinator.data or {}).get("state", {}).get("last_alert") or {}
         return {"slug": last.get("slug"), "source": last.get("source")}
+
+
+class BotpanelCleSensor(BotpanelEntity, SensorEntity):
+    """Nom de la clé utilisée par Home Assistant, avec ses droits (diagnostic)."""
+
+    _attr_name = "Clé BotPanel"
+    _attr_icon = "mdi:key-chain-variant"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator, entry_id: str) -> None:
+        super().__init__(coordinator, entry_id)
+        self._attr_unique_id = f"{entry_id}_cle"
+
+    @property
+    def native_value(self):
+        return ((self.coordinator.data or {}).get("cle") or {}).get("nom")
+
+    @property
+    def extra_state_attributes(self):
+        cle = (self.coordinator.data or {}).get("cle") or {}
+        return {"droits": cle.get("droits") or []}

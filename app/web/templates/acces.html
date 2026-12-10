@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html lang="fr" data-accent-defaut="lavande" data-style-defaut="encre" data-encre-sprite="/static/encre/icones.svg">
+<html lang="fr" data-accent-defaut="lavande">
 <head>
-  {% include "_encre_head.html" %}
+  {% include "_tete.html" %}
   <title>{{ titre }} · BotPanel</title>
 </head>
 <body class="login-page">
@@ -10,7 +10,7 @@
       {% include "_logo.html" %}
       <span class="wm">bot<b>panel</b></span>
     </div>
-    <div class="access-icon {{ 'warn' if email else 'err' }}"><svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-{{ 'lock' if not email else 'shield' }}"/></svg></div>
+    <div class="access-icon {{ 'warn' if email else 'err' }}"><svg class="i" aria-hidden="true"><use href="/commun/v1/icones.svg#i-{{ 'lock' if not email else 'shield' }}"/></svg></div>
     <h1 class="h-acces">{{ titre }}</h1>
     {% if email %}<span class="mail-chip"><!--email_off-->{{ email }}<!--/email_off--></span>{% endif %}
     <p class="access-text">{{ texte }}</p>

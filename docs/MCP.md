@@ -12,20 +12,22 @@ les erreurs.
 
 ## Se connecter (OAuth, par la passerelle Authentik)
 
-BotPanel est **son propre guichet OAuth** (modèle `passerelle/docs/mcp-oauth.md`
-du dépôt SuperNon0/site, code du kit `app/passerelle_auth.py`). Plus de clé dans
-l'URL ni dans un en-tête.
+Depuis la 2.0.0, le serveur MCP est le **module « Claude » du kit de la Passerelle**
+(`app/passerelle_kit/`, branché par `app/kit.py`) : le kit est le guichet OAuth du
+site (modèle `passerelle/docs/mcp-oauth.md` du dépôt SuperNon0/site). L'adresse ne
+change pas, et les connexions déjà faites restent valables (clé OAuth tirée de
+`PASSERELLE_CLE`, comme avant). Plus de clé dans l'URL ni dans un en-tête.
 
 ### claude.ai / app Claude
 1. Paramètres → **Connecteurs** → **Ajouter un connecteur personnalisé**.
 2. Adresse : **`https://botpanel.super-nono.cc/api/mcp`**, **Client ID et secret vides**.
 3. **Se connecter** → connexion Authentik (rien si tu l'es déjà) → **« Autoriser ? »** → Autoriser.
 
-Claude se présente par l'adresse de sa fiche publique (`client_id=https://claude.ai/oauth/mcp-oauth-client-metadata`). BotPanel la lit lui-même : le LXC doit pouvoir **sortir en HTTPS vers claude.ai** (le pare-feu ne bloque que l'entrant). Le lecteur se présente sous le nom `BotPanel-MCP/1.0`, car claude.ai refuse le nom par défaut de Python (sinon « Application inconnue »).
+Claude se présente par l'adresse de sa fiche publique (`client_id=https://claude.ai/oauth/mcp-oauth-client-metadata`). BotPanel la lit lui-même : le LXC doit pouvoir **sortir en HTTPS vers claude.ai** (le pare-feu ne bloque que l'entrant). Le lecteur du kit se présente sous le nom `Passerelle-MCP/1.0`, car claude.ai refuse le nom par défaut de Python (sinon « Application inconnue »).
 
 Si la fiche ne peut pas être lue depuis le serveur, BotPanel prend la copie connue de la fiche de Claude (seul retour possible : `https://claude.ai/api/mcp/auth_callback`), uniquement pour cette adresse exacte.
 
-**« Application inconnue » ?** Réglages → Claude → **Tester la connexion** : BotPanel lit la fiche de Claude et dit ce qui bloque (DNS, adresse privée, pas d'accès Internet, refus HTTP). Un succès efface aussi un ancien échec gardé 10 min en cache.
+**« Application inconnue » ?** Vérifie que le LXC sort bien vers claude.ai ; la copie connue de la fiche sert de filet (l'ancien bouton « Tester la connexion » est remplacé par la section commune **Paramètres → Claude** du kit).
 
 ### Claude Code
 ```bash
@@ -34,24 +36,22 @@ claude mcp add --transport http botpanel https://botpanel.super-nono.cc/api/mcp
 puis `/mcp` → « Authenticate ».
 
 ### Une machine (script, Home Assistant)
-`Authorization: Bearer <jeton>` d'un jeton `SERVICE_JETONS` du `.env`, sur
-`/api/mcp` (adresse publique ou `http://192.168.0.170:8080/api/mcp`).
+Le MCP est réservé à Claude (OAuth). Une machine passe par l'API, avec sa clé
+d'appareil (voir [API.md](API.md)).
 
 ### Qui peut brancher Claude
 - `PASSERELLE_MCP_POUR=admins` (défaut) : le groupe « authentik Admins ».
-- Le compte doit aussi être **actif** dans BotPanel (Réglages → Comptes),
+- Le compte ne doit pas être suspendu dans la base de BotPanel (table `comptes`),
   vérifié **à chaque appel**.
 - Jetons : accès 1 h, renouvellement 60 jours, PKCE S256 obligatoire.
 
 ### Déconnecter Claude
-Réglages → **Claude** → **Déconnecter** (`POST /api/mcp/oauth/deconnecter`,
-admins) : tous les jetons déjà donnés cessent de marcher (compteur dans
+Paramètres → **Claude** → bouton rouge **Déconnecter Claude** (`POST /api/mcp/oauth/deconnecter`,
+admins ou hub) : tous les jetons déjà donnés cessent de marcher (compteur dans
 `PASSERELLE_MCP_FICHIER`, par défaut `data/mcp-oauth.json`).
 
 ### L'ancienne adresse `/mcp`
-L'ancienne adresse (`/mcp` ou `/mcp/<clé>` avec la clé API) répond **410** avec la
-nouvelle adresse. Pour la garder **le temps de reconnecter Claude**, mets
-`MCP_ANCIENNE_ADRESSE=1` dans le `.env`, puis retire-la.
+Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 
 ### Chemins à ouvrir dans le hub
 `/api/mcp$`, `/api/mcp/oauth/inscription`, `/api/mcp/oauth/jeton`,
@@ -96,12 +96,9 @@ nouvelle adresse. Pour la garder **le temps de reconnecter Claude**, mets
 | `list_threads` / `delete_thread` | Liste les fils Discord des groupes / en oublie un (le prochain envoi recrée un fil) |
 | `get_stats` | Statistiques du tableau de bord (jour, semaine, 7 derniers jours) |
 | `purge_history` | Supprime l'historique de plus de N jours — **n'agit QUE si `confirm="OUI"`** |
-| `get_system_info` | Version (commit), branche et dossier du site |
-| `restart_site` | Redémarre le service — **n'agit QUE si `confirm="OUI"`** |
+| `get_system_info` | Version (celle de `nouveautes.json`), commit, branche et dossier du site |
 | `get_home_url` / `set_home_url` | Lit / change l'URL d'accueil des Paramètres |
-| `check_update` | Vérifie si une mise à jour du code est disponible (git) — lecture seule |
-| `update_site` | **Sauvegarde le code** puis met à jour + redémarre — **n'agit QUE si `confirm="OUI"`** |
-| `rollback_site` | Revient à la dernière sauvegarde + redémarre — **n'agit QUE si `confirm="OUI"`** |
+| `site` (outil commun du kit) | `etat`, `journal`, `verifier`, `comptes`, `mettre_a_jour`, `revenir` — la mise à jour passe par l'agent de la Passerelle, après ton accord |
 
 ### Destination (salon, fil, forum)
 
@@ -119,12 +116,16 @@ Exemple : « envoie un message rapide dans le forum Sauvegardes, post *Proxmox* 
 
 Un message rapide n'est pas enregistré : il n'accepte que des boutons **lien**. Pour des boutons HA ou webhook, crée une notification puis envoie-la.
 
-### Mise à jour pilotée par Claude (sécurisée)
-Claude peut mettre à jour l'instance, mais avec une **double sécurité** :
-1. L'outil `update_site` **refuse d'agir** sans `confirm="OUI"` (sinon il renvoie juste un aperçu des changements, sans rien modifier).
-2. Avant d'appliquer, il crée un **tag de sauvegarde** `botpanel-pre-update` sur l'état actuel → rollback possible à tout moment avec `rollback_site`.
+### Mise à jour pilotée par Claude
+Les anciens outils `check_update`, `update_site`, `rollback_site` et `restart_site`
+sont retirés : la mise à jour passe par l'outil commun `site` du kit
+(`mettre_a_jour`, `revenir`), fait par l'agent de la Passerelle avec une sauvegarde
+avant et un retour tout seul si le site ne redémarre pas. Claude demande toujours
+ton accord.
 
-Dans la pratique : Claude **demande toujours** ton accord, puis, sur ton feu vert, fait la sauvegarde + `git fetch` + `git reset --hard origin/<branche>` + (pip si venv) + redémarrage. Prérequis identiques au bouton « Mettre à jour » (le dossier appartient à l'utilisateur du service, et une règle sudoers pour le restart si besoin).
+Dans Paramètres → Claude, les outils sont rangés en **Lire / Modifier / Supprimer**.
+Les outils de BotPanel gardent leurs noms et leurs paramètres ; une suppression
+demande toujours `confirm="OUI"`.
 
 > Après une mise à jour qui ajoute des outils : **reconnecte le connecteur** puis
 > ouvre une **nouvelle conversation** (une conversation déjà ouverte garde l'ancienne
@@ -133,12 +134,12 @@ Dans la pratique : Claude **demande toujours** ton accord, puis, sur ton feu ver
 > Les erreurs serveur lues par `list_errors` sont gardées **en mémoire** (200
 > dernières, niveau WARNING et plus) : elles repartent de zéro à chaque redémarrage.
 
-> Volontairement **non exposés** au MCP : comptes, régénération de la clé API et
-> du secret webhook, et import de sauvegarde.
+> Volontairement **non exposés** au MCP : clés des appareils, régénération du
+> secret webhook, et import de sauvegarde.
 
 ## Sécurité
 - `/api/mcp` est un chemin **public** dans le hub, mais BotPanel exige un jeton OAuth
-  signé (`ra_…`, lié au site) ou un jeton `SERVICE_JETONS` ; sinon **401** avec
+  signé (`ra_…`, lié au site) ; sinon **401** avec
   `WWW-Authenticate: Bearer resource_metadata=…` (ce qui fait apparaître
   « Se connecter » dans Claude).
 - La page « Autoriser ? » reste **derrière Authentik**.
@@ -146,5 +147,6 @@ Dans la pratique : Claude **demande toujours** ton accord, puis, sur ton feu ver
 
 ## Détails techniques
 - Endpoint : `POST /api/mcp` (JSON-RPC 2.0). `GET /api/mcp` → 405 (pas de flux SSE serveur).
-- Implémentation : `app/api/routes/mcp_server.py` (aucune lib MCP tierce, pour ne
-  pas diverger de la stack figée de BotPanel).
+- Implémentation : les outils sont dans `app/mcp_outils.py` (schémas `TOOLS` et
+  `HANDLERS`), déclarés au kit par `app/kit.py` (`kit.outil`, genre et titre en
+  français) ; le protocole et OAuth sont ceux du kit. Aucune lib MCP tierce.

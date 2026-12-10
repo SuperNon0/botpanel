@@ -8,53 +8,76 @@ passe ni de Cloudflare Access**.
 | Qui | Par où | Qui vérifie |
 |---|---|---|
 | Une personne, dans un navigateur | `https://botpanel.super-nono.cc` | Authentik, puis BotPanel (`X-Passerelle-Cle`) |
-| Un site, le hub, Home Assistant, Proxmox | `http://192.168.0.170:8080/api/…` en direct | le pare-feu Proxmox, puis BotPanel (jeton ou clé) |
-| Claude (MCP) | `https://botpanel.super-nono.cc/api/mcp` | le guichet OAuth de BotPanel |
+| Un site, le hub, Home Assistant, Proxmox | `http://192.168.0.170:8080/api/…` en direct | le pare-feu Proxmox, puis BotPanel (clé de l'appareil) |
+| Claude (MCP) | `https://botpanel.super-nono.cc/api/mcp` | le guichet OAuth du kit de la Passerelle |
 
 ---
 
 ## 1. Les personnes
 
 - La passerelle ajoute `X-Authentik-Email`, `-Name`, `-Groups`… et le secret
-  `X-Passerelle-Cle`. BotPanel ne croit ces en-têtes **que si** la clé vaut
-  `PASSERELLE_CLE` (kit `app/passerelle_auth.py`, copié tel quel). Sans la clé, ou
+  `X-Passerelle-Cle`. BotPanel ne croit ces en-têtes **que si** la clé est une clé
+  acceptée (`cles_acceptees()` du kit `app/passerelle_kit/passerelle_auth.py`, copié
+  tel quel : la clé de `site.json` écrit par l'agent du panel, sinon `PASSERELLE_CLE`). Sans la clé, ou
   avec une fausse : **401 « Connexion requise »**.
 - **Comptes** : un compte par e-mail (en minuscules) dans la table `comptes`, créé à
   la première visite, nom et rôle mis à jour à chaque visite.
 - **Rôle** : tiré des groupes Authentik. « authentik Admins » → `admin`, sinon
   `membre`. **BotPanel est réservé aux admins** : un membre voit « Réservé aux
   administrateurs » (403).
-- **Suspendre quelqu'un dans BotPanel seulement** : Réglages → Comptes → Suspendre.
-  Il ne peut plus entrer, et Claude est coupé pour lui.
+- **Les personnes se gèrent dans Authentik** (plus de section Comptes dans BotPanel).
+  Un compte suspendu en base (`actif = 0`) ne peut plus entrer ni utiliser Claude.
 - **Qui peut entrer sur le site** : se règle dans le hub (Sites → botpanel →
   « Réservé à certains groupes »).
 - **Se déconnecter** : `/outpost.goauthentik.io/sign_out` (tous les sites).
   **Mon compte** (mot de passe, Google) : `https://auth.super-nono.cc/if/user/`.
 - L'ancienne table `admin_auth` (mot de passe hashé, sans e-mail) est supprimée au démarrage.
 
-## 2. Les machines
+## 2. Les machines : une clé par appareil
 
-| Chemin | Protection |
+Chaque machine a **sa propre clé** `bp_…` (Paramètres → Intégrations → **Appareils
+connectés** → Ajouter un appareil), envoyée en `Authorization: Bearer bp_…` ou
+`X-API-Key: bp_…`. La Passerelle a la sienne (tous les sites passent par elle), Home
+Assistant et Proxmox ont chacun la leur.
+
+| Chemin | Droit demandé |
 |---|---|
-| `POST /api/notify` | ouvert (déclenche seulement une notification existante) ; jeton `SERVICE_JETONS` accepté et noté ; **obligatoire** avec `NOTIFY_JETON_REQUIS=1` |
-| `/api/integration/*` (module Home Assistant, webhooks Proxmox) | clé `X-API-Key` de BotPanel (Réglages → Intégrations) **ou** jeton `SERVICE_JETONS` |
-| `/api/mcp` | jeton OAuth du guichet (Claude) ou jeton `SERVICE_JETONS` |
-| `/manifest.webmanifest`, `/icones/…`, `/apple-touch-icon.png`, `/sw.js`, `/static/…`, `/health` | ouverts (inoffensifs) |
+| `POST /api/notify` | notifications |
+| `GET`/`POST /api/integration/notifications` | notifications |
+| `/api/integration/monitoring…` | monitoring |
+| `/api/integration/state`, `/trigger`, `/proxmox/…` | integration |
+| `/api/integration/ping` | toute clé valable (rend son nom et ses droits) |
 
-`SERVICE_JETONS=nom:jeton,nom2:jeton2` (jetons d'au moins 24 caractères ; le hub
-en génère un : « Brancher un projet »). Une machine l'envoie en
-`Authorization: Bearer <jeton>`.
+- Pas de clé, fausse ou révoquée → **401** ; sans le droit → **403** ; plus de 120
+  appels par minute → **429**. Plus de `NOTIFY_JETON_REQUIS` : la clé est toujours
+  obligatoire.
+- Seule l'empreinte SHA-256 est gardée ; la clé n'est montrée qu'à la création (ou
+  après « Régénérer »). Chaque appel est noté (200 derniers par clé).
+- Les anciens `INTEGRATION_API_KEY` / `SERVICE_JETONS` sont repris une fois au
+  démarrage (« Ancienne clé (Home Assistant) », « Ancien jeton 1 (nom) »), avec tous
+  les droits. À remplacer par des clés neuves, puis à révoquer.
+
+| Autres chemins | Protection |
+|---|---|
+| `/api/mcp` | jeton OAuth du guichet (Claude), servi par le kit |
+| `/sante`, `/statut`, `/manifest.webmanifest`, icônes, `/sw.js`, `/static/…`, `/health` | ouverts (inoffensifs) |
+| `/commun/…`, `/api/commun/…` | le kit se protège lui-même (personne connectée ou jeton du hub) |
 
 Les **boutons webhook** de BotPanel signent leurs appels (`X-BotPanel-Timestamp`,
-`X-BotPanel-Signature`) avec le secret de Réglages → Intégrations ; le hub vérifie
+`X-BotPanel-Signature`) avec le secret de Paramètres → Intégrations ; le hub vérifie
 la signature sur `https://super-nono.cc/api/botpanel/decision`.
 
 ## 3. Ce qu'il faut régler
 
 **`.env`** (voir `.env.example`) : `PASSERELLE_CLE`, `PASSERELLE_URL_SITE`,
-`SERVICE_JETONS` (si des machines appellent BotPanel), `PASSERELLE_MCP_POUR`,
-`PASSERELLE_MCP_FICHIER`. `PASSERELLE_MCP_SECRET` reste vide : la clé OAuth du
-MCP est alors tirée de `PASSERELLE_CLE` et de l'adresse du site (propre à BotPanel).
+`PASSERELLE_MCP_POUR`, `PASSERELLE_MCP_FICHIER`. `PASSERELLE_MCP_SECRET` reste vide :
+BotPanel prend alors `PASSERELLE_CLE` (avec l'adresse du site), comme avant, donc
+les connexions de Claude restent valables. Quand l'agent du panel écrit `site.json`
+(`PASSERELLE_SITE_JSON`), la clé du site vient de là.
+
+**Hub** : il appelle `/api/notify` et `/api/integration/notifications` en direct
+(`http://192.168.0.170:8080`) avec **la clé de l'appareil « Passerelle »** à créer
+dans Appareils connectés.
 
 **Hub** → Sites → botpanel → **Chemins ouverts sans connexion** :
 
@@ -69,8 +92,8 @@ MCP est alors tirée de `PASSERELLE_CLE` et de l'adresse du site (propre à BotP
 ```
 
 (`/api/integration` seulement si Home Assistant ou Proxmox passent par l'adresse
-publique ; en direct sur `192.168.0.170:8080`, inutile. Le manifeste et les icônes
-sont déjà ouverts par le hub sur tous les sites.) **Jamais** `/api/mcp/oauth`
+publique ; en direct sur `192.168.0.170:8080`, inutile. Le manifeste, les icônes,
+`/sante` et `/statut` sont déjà ouverts par le hub sur tous les sites.) **Jamais** `/api/mcp/oauth`
 entier : `/api/mcp/oauth/autoriser` reste derrière Authentik.
 
 **Pare-feu Proxmox** du LXC de BotPanel : entrée DROP par défaut, puis ACCEPT sur

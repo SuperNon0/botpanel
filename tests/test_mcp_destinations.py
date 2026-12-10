@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-from app.api.routes import mcp_server
+from app import mcp_outils as mcp_server
 from app.config import settings
 from app.db.database import init_db
 from app.db.repositories import NotificationRepository

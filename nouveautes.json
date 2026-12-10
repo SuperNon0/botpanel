@@ -1,0 +1,11 @@
+[
+  {"version": "2.0.0", "date": "2026-12-10", "titre": "BotPanel rejoint le panel de la Passerelle",
+   "points": [
+     "Chaque appareil a sa propre clé (Passerelle, Home Assistant, Proxmox), révocable à tout moment dans Paramètres → Intégrations.",
+     "Une clé est obligatoire pour /api/notify et /api/integration, avec une limite de 120 appels par minute.",
+     "Les sites de la Passerelle peuvent créer leurs notifications tout seuls, rangées dans le groupe « Passerelle ».",
+     "Nouvelle action « Webhook » pour les commandes Discord : elle appelle un site et affiche sa réponse.",
+     "Mise à jour, Mes données, Claude, Apparence et Mon compte sont maintenant les sections communes de la Passerelle.",
+     "Le module Home Assistant 1.3.0 demande juste une nouvelle clé si l'ancienne est refusée."
+   ]}
+]

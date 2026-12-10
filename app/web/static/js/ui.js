@@ -13,7 +13,7 @@ function esc(s) {
 }
 
 // Icônes (SVG inline) pour les états vides
-const _ic = (nom) => `<svg class="i" aria-hidden="true"><use href="/static/encre/icones.svg#i-${nom}"/></svg>`;
+const _ic = (nom) => `<svg class="i" aria-hidden="true"><use href="/commun/v1/icones.svg#i-${nom}"/></svg>`;
 const ICONS = {
   bell: _ic("bell"),
   slash: _ic("hash"),
