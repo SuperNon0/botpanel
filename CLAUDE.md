@@ -83,7 +83,10 @@ pour toute contribution.
 ## Design (interface commune de la Passerelle)
 1. Chaque page met dans son `<head>` (`_tete.html`) `/commun/v1/commun.css?v=…` et
    `/commun/v1/commun.js?v=…` (thème Encre servi par le kit), puis `botpanel.css`.
-   Plus de copie d'Encre dans le dépôt. Ce qui est propre à BotPanel va dans
+   Sans copie de l'agent, le kit prend l'interface sur le hub (`PASSERELLE_HUB_URL`,
+   sinon déduite de `PASSERELLE_URL_SITE`) et la garde dans `data/commun-secours/`.
+   **Aucune copie maison** du style dans le dépôt (ni `encre.css` ni `design-encre/`).
+   Ce qui est propre à BotPanel va dans
    `app/web/static/css/botpanel.css`.
 2. **Pas de style « Verre »**, pas de vert ajouté : le thème Encre tel quel.
 3. Toutes les pages étendent `base.html` : menu de gauche sur ordinateur, barre

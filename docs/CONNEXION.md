@@ -75,6 +75,12 @@ BotPanel prend alors `PASSERELLE_CLE` (avec l'adresse du site), comme avant, don
 les connexions de Claude restent valables. Quand l'agent du panel écrit `site.json`
 (`PASSERELLE_SITE_JSON`), la clé du site vient de là.
 
+**Style sans agent** : tant que l'agent n'a pas copié l'interface commune, le kit
+la prend sur le hub (`https://super-nono.cc/commun/v1/`, ouvert sans connexion),
+vérifie chaque fichier (SHA-256) et la garde dans `data/commun-secours/`. Adresse
+du hub : `PASSERELLE_HUB_URL`, sinon déduite de `PASSERELLE_URL_SITE`. Le service
+doit pouvoir écrire dans `data/` (c'est le cas avec `install_lxc.sh`).
+
 **Hub** : il appelle `/api/notify` et `/api/integration/notifications` en direct
 (`http://192.168.0.170:8080`) avec **la clé de l'appareil « Passerelle »** à créer
 dans Appareils connectés.

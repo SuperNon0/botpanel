@@ -36,6 +36,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import threading
 import time
@@ -468,6 +469,8 @@ class Kit:
         self._schema_pret = False
         self._verrou = threading.Lock()
         self._erreurs = collections.deque(maxlen=200)
+        self._verrou_secours = threading.Lock()
+        self._secours_essai: dict[str, float] = {}
         self._charger_erreurs()
         self._abonnes: dict[str, list[Callable]] = {}
         self._evenements = collections.deque(maxlen=200)
@@ -1132,8 +1135,8 @@ class Kit:
             problemes = []
             if (kit.site_json() == {}):
                 problemes.append("site.json illisible : le site refuse tout le monde")
-            if not (kit._dossier_commun() / "v1" / "manifeste.json").exists():
-                problemes.append("Interface commune pas encore copiée par l'agent")
+            if kit.dossier_interface("v1") is None:
+                problemes.append("Interface commune introuvable (pas d'agent, hub injoignable)")
             return jsonify({"ok": not problemes, "version": kit.version(), "maintenance": kit.maintenance()["actif"],
                             "problemes": problemes, "erreurs_1h": sum(1 for e in kit._erreurs if e.get("t", 0) > limite)})
         regle("/statut", "statut", statut)
@@ -1315,9 +1318,11 @@ class Kit:
         def commun(version, chemin):
             if version not in VERSIONS_COMMUNES or not re.fullmatch(r"[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*", chemin):
                 abort(404)
-            dossier = kit._dossier_commun() / version
-            if not (dossier / "manifeste.json").exists():
-                return Response("Interface commune pas encore copiée par l'agent.", status=503, mimetype="text/plain")
+            # La copie de l'agent d'abord ; sans agent, la copie de secours prise sur le hub par le kit.
+            dossier = kit.dossier_interface(version)
+            if dossier is None:
+                return Response("Interface commune introuvable : ni l'agent, ni le hub ne l'ont donnée.", status=503,
+                                mimetype="text/plain")
             r = send_from_directory(dossier, chemin, max_age=0)
             r.headers["Cache-Control"] = "no-cache"
             return r
@@ -1587,3 +1592,99 @@ class Kit:
 
     def _dossier_commun(self) -> Path:
         return Path(os.environ.get("PASSERELLE_SITE_JSON", "/var/lib/passerelle-agent/site.json")).parent / "commun"
+
+    # ---------------------------------------------------------------- interface commune : copie de secours
+    # Sans agent (site pas encore branché au panel), le site s'affiche quand même : le kit prend lui-même
+    # l'interface commune sur le hub (/commun/<version>/, ouverte sans connexion), vérifie chaque fichier avec
+    # le manifeste (SHA-256) et la garde dans PASSERELLE_DONNEES/commun-secours/. Dès que l'agent a copié la
+    # sienne, c'est elle qui est servie. Adresse du hub : PASSERELLE_HUB_URL, sinon déduite de
+    # PASSERELLE_URL_SITE (https://botpanel.super-nono.cc → https://super-nono.cc). Jamais de l'en-tête Host.
+
+    SECOURS_FRAIS = 6 * 3600       # revérifie le hub au plus toutes les 6 h
+    SECOURS_REESSAI = 60           # hub injoignable et aucune copie : nouvel essai après 1 min
+
+    def dossier_interface(self, version: str) -> Path | None:
+        """Le dossier d'où servir /commun/<version>/ : la copie de l'agent, sinon celle de secours."""
+        agent = self._dossier_commun() / version
+        if (agent / "manifeste.json").exists():
+            return agent
+        return self._commun_secours(version)
+
+    def hub_public(self) -> str:
+        u = os.environ.get("PASSERELLE_HUB_URL", "").strip().rstrip("/")
+        if re.fullmatch(r"https?://[A-Za-z0-9.-]+(:[0-9]+)?", u):
+            return u
+        m = re.fullmatch(r"(https?)://[A-Za-z0-9-]+\.([A-Za-z0-9.-]+\.[A-Za-z]{2,})/?",
+                         os.environ.get("PASSERELLE_URL_SITE", "").strip())
+        return f"{m.group(1)}://{m.group(2)}" if m else ""
+
+    def _commun_secours(self, version: str) -> Path | None:
+        dossier = self.dossier / "commun-secours" / version
+        present = (dossier / "manifeste.json").exists()
+        attente = self.SECOURS_FRAIS if present else self.SECOURS_REESSAI
+        if time.time() - self._secours_essai.get(version, 0) < attente:
+            return dossier if present else None
+        with self._verrou_secours:
+            present = (dossier / "manifeste.json").exists()
+            if time.time() - self._secours_essai.get(version, 0) >= attente:
+                self._secours_essai[version] = time.time()
+                try:
+                    self._telecharger_interface(version, dossier)
+                except Exception as e:  # noqa: BLE001 : le site reste debout, on garde l'ancienne copie
+                    self.noter_erreur(f"Interface commune de secours : {e}", chemin="/commun/" + version)
+            return dossier if (dossier / "manifeste.json").exists() else None
+
+    def _telecharger_interface(self, version: str, dossier: Path) -> None:
+        hub = self.hub_public()
+        if not hub:
+            raise ValueError("adresse du hub inconnue (PASSERELLE_HUB_URL ou PASSERELLE_URL_SITE)")
+
+        def lire(chemin: str, maxi: int) -> bytes:
+            req = urllib.request.Request(f"{hub}/commun/{version}/{chemin}", headers={"User-Agent": "passerelle-kit"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                b = r.read(maxi + 1)
+            if len(b) > maxi:
+                raise ValueError(f"{chemin} trop lourd")
+            return b
+
+        brut = lire("manifeste.json", 1 << 20)
+        m = json.loads(brut)
+        fichiers = m.get("fichiers") if isinstance(m, dict) else None
+        if (m.get("format") != 1 or m.get("version") != version or not isinstance(fichiers, dict)
+                or not 0 < len(fichiers) <= 500 or not re.fullmatch(r"[0-9a-f]{16}", str(m.get("empreinte", "")))):
+            raise ValueError("manifeste invalide")
+        total = 0
+        for c, f in fichiers.items():
+            if (not re.fullmatch(r"[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*", c) or ".." in c
+                    or c == "manifeste.json" or not isinstance(f, dict)
+                    or not re.fullmatch(r"[0-9a-f]{64}", str(f.get("sha256", "")))
+                    or not isinstance(f.get("taille"), int) or not 0 <= f["taille"] <= 8 << 20):
+                raise ValueError(f"manifeste : fichier refusé « {c} »")
+            total += f["taille"]
+        if total > 40 << 20:
+            raise ValueError("interface trop lourde")
+        ancien = dossier / "manifeste.json"
+        if ancien.exists():
+            try:
+                if json.loads(ancien.read_text(encoding="utf-8")).get("empreinte") == m["empreinte"]:
+                    return                                     # déjà à jour
+            except (OSError, ValueError):
+                pass
+        neuf = dossier.parent / f".{version}-neuf"
+        if neuf.exists():
+            shutil.rmtree(neuf)
+        for c, f in fichiers.items():
+            b = lire(c, f["taille"])
+            if len(b) != f["taille"] or hashlib.sha256(b).hexdigest() != f["sha256"]:
+                raise ValueError(f"« {c} » ne correspond pas au manifeste")
+            cible = neuf / c
+            cible.parent.mkdir(parents=True, exist_ok=True)
+            cible.write_bytes(b)
+        (neuf / "manifeste.json").write_bytes(brut)
+        vieux = dossier.parent / f".{version}-vieux"
+        if vieux.exists():
+            shutil.rmtree(vieux)
+        if dossier.exists():
+            dossier.rename(vieux)
+        neuf.rename(dossier)
+        shutil.rmtree(vieux, ignore_errors=True)
