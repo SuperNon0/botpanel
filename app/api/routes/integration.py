@@ -29,7 +29,7 @@ from app.db.repositories import LogRepository, MonitoringRepository, Notificatio
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-VERSION = "2.0.0"
+VERSION = "2.0.1"
 GROUPE_PASSERELLE = "Passerelle"
 SALON_PASSERELLE = "passerelle_salon_defaut"
 

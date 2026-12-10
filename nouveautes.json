@@ -1,4 +1,8 @@
 [
+  {"version": "2.0.1", "date": "2026-12-10", "titre": "Le style, même sans agent",
+   "points": [
+     "BotPanel s'affiche avec son style même avant l'installation de l'agent du panel."
+   ]},
   {"version": "2.0.0", "date": "2026-12-10", "titre": "BotPanel rejoint le panel de la Passerelle",
    "points": [
      "Chaque appareil a sa propre clé (Passerelle, Home Assistant, Proxmox), révocable à tout moment dans Paramètres → Intégrations.",
