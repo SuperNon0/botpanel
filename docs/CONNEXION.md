@@ -92,8 +92,10 @@ dans Appareils connectés.
 ```
 
 (`/api/integration` seulement si Home Assistant ou Proxmox passent par l'adresse
-publique ; en direct sur `192.168.0.170:8080`, inutile. Le manifeste, les icônes,
-`/sante` et `/statut` sont déjà ouverts par le hub sur tous les sites.) **Jamais** `/api/mcp/oauth`
+publique ; en direct sur `192.168.0.170:8080`, inutile. Le manifeste et les icônes
+sont déjà ouverts par le hub sur tous les sites ; `/sante` est lu en local par
+l'agent, pas besoin de l'ouvrir. Retirer `/mcp` de la liste par défaut du hub :
+l'ancienne adresse n'existe plus.) **Jamais** `/api/mcp/oauth`
 entier : `/api/mcp/oauth/autoriser` reste derrière Authentik.
 
 **Pare-feu Proxmox** du LXC de BotPanel : entrée DROP par défaut, puis ACCEPT sur
