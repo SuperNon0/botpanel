@@ -16,22 +16,23 @@ Hébergé dans un conteneur LXC Proxmox.
 - **Notifications Discord** configurables depuis le site — HA n'a qu'un seul appel à faire (`rest_command.bot_discord` avec `id: <slug>`)
 - **Trois modes d'envoi** par notification : *Direct* (channel texte), *Thread* (fil dans un channel texte, regroupé par groupe), *Forum* (post dans un channel forum Discord)
 - **Boutons interactifs** (persistants, survivent au timeout 15 min et aux redémarrages) : Supprimer, Snooze, et boutons d'action au choix : **service Home Assistant**, **lien** (ouvre une page, ex. `{var:lien}`) ou **webhook** (BotPanel appelle ton site, signé HMAC) — voir [Boutons lien et webhook](#boutons-lien-et-webhook)
-- **Commandes slash Discord** : deux commandes fixes (`/ha`, `/clear`) + commandes personnalisées entièrement gérées depuis le site (répondre seulement / service / script / scène / notification), avec réponse contenant les **vraies valeurs HA**, en carte (titre, couleur, image), privée ou publique, et **boutons d'action HA**
+- **Commandes slash Discord** : deux commandes fixes (`/ha`, `/clear`) + commandes personnalisées entièrement gérées depuis le site (répondre seulement / service / script / scène / notification / **webhook** vers un site), avec réponse contenant les **vraies valeurs HA**, en carte (titre, couleur, image), privée ou publique, et **boutons d'action HA**
 - **Monitoring temps réel** : messages épinglés édités à intervalle configurable (min. 30 s), recréés automatiquement si supprimés côté Discord, avec **aperçu des vraies valeurs**, unité HA automatique, arrondi, texte libre, images et **boutons d'action HA / « Actualiser »**
 - **Templates dans les champs** : syntaxe BotPanel (`{state:sensor.x}`, `{attr:sensor.x:attr}`, `{unit:sensor.x}`) et Jinja HA natif (`{{ states('...') }}`, `{{ state_attr(...) }}`)
 - **Texte dynamique via l'API** : variables `{var:nom}` (avec valeur par défaut `{var:nom|défaut}`) remplies par n'importe quel projet — voir [docs/API.md](docs/API.md)
 - **Images** : miniature (petite) et **grande image** (affiche), toutes deux compatibles avec les variables — idéal pour une affiche de film/série envoyée dynamiquement (Sonarr, Radarr…)
 - **Autocomplétion live** des entités HA, services HA et channels Discord dans tous les formulaires
-- **Page Paramètres** rangée en **blocs repliables** (Général, Couleurs, Channels Discord, Intégrations, Sécurité, Sauvegarde) : presets de couleurs (créables aussi depuis les éditeurs) et channels favoris, liste des forums détectés, gestion des threads/posts actifs, mise à jour et redémarrage depuis l'UI
+- **Panel de la Passerelle** (version 2.0.0) : BotPanel embarque le kit commun des sites de Noë. La page **Paramètres** (`/parametres`) montre les sections communes (Mise à jour, Mes données, Claude, Apparence, Mon compte, Sur le téléphone…) et celles de BotPanel (Général, Couleurs, Channels Discord, Intégrations) — voir [Panel de la Passerelle](#panel-de-la-passerelle)
+- **Clés par appareil** : chaque machine (Passerelle, Home Assistant, Proxmox…) a sa propre clé `bp_…`, avec ses droits, son journal d'appels et une limite de 120 appels par minute ; révocable à tout moment dans **Paramètres → Intégrations → Appareils connectés** — voir [Clés par appareil](#clés-par-appareil)
 - **Page Historique** : logs de tous les envois et clics de boutons, avec **origine de l'envoi** (Home Assistant / Proxmox / API / Manuel / Test), filtre et purge
-- **Intégration Home Assistant native** : composant HA officiel (boutons par notification, action `botpanel.envoyer`, capteurs d'état), sécurisé par une clé API
+- **Intégration Home Assistant native** : composant HA (1.3.0 : boutons par notification, action `botpanel.envoyer`, capteurs d'état, capteur « Clé BotPanel »), avec sa propre clé d'appareil ; une clé refusée déclenche « Reconfigurer » dans HA
 - **Intégration Proxmox VE / PBS** : les backups/sync envoient leurs notifs directement à BotPanel (webhook natif), avec variables `{var:...}` et couleur auto selon le statut
-- **Serveur MCP intégré** sur `/api/mcp`, branché à Claude **par OAuth** (bouton « Se connecter », connexion Authentik, « Autoriser ») : **Claude peut piloter BotPanel** — lister/déclencher/créer/**modifier**/**supprimer** des notifications (boutons d'action HA, images), **créer/modifier/supprimer/exécuter des commandes slash**, **créer/modifier/supprimer/envoyer des blocs de monitoring**, gérer les **couleurs préconfigurées** et les **salons favoris**, choisir la **destination** de chaque envoi (salon, fil, post forum nouveau ou existant, mention), dupliquer / prévisualiser, lister les salons, forums et fils Discord, statistiques, purge de l'historique, redémarrage, mise à jour pilotée du site, envoyer un message ponctuel, lire l'état, l'**historique** et les **erreurs**. Voir [`docs/MCP.md`](docs/MCP.md)
+- **Serveur MCP intégré** sur `/api/mcp` (module « Claude » du kit de la Passerelle), branché à Claude **par OAuth** (bouton « Se connecter », connexion Authentik, « Autoriser ») : **Claude peut piloter BotPanel** — lister/déclencher/créer/**modifier**/**supprimer** des notifications (boutons d'action HA, images), **créer/modifier/supprimer/exécuter des commandes slash**, **créer/modifier/supprimer/envoyer des blocs de monitoring**, gérer les **couleurs préconfigurées** et les **salons favoris**, choisir la **destination** de chaque envoi (salon, fil, post forum nouveau ou existant, mention), dupliquer / prévisualiser, lister les salons, forums et fils Discord, statistiques, purge de l'historique, voir les **appareils connectés** (sans leur clé), régler le **salon de la Passerelle**, créer des **commandes webhook**, envoyer un message ponctuel, lire l'état, l'**historique** et les **erreurs**. Voir [`docs/MCP.md`](docs/MCP.md)
 - **Aide contextuelle** : des petits « ? » partout ouvrent une feuille d'explication (fini la page Aide séparée)
 - **Aperçu live avec vraies valeurs HA** : l'éditeur de notification résout `{state:...}`/`{attr:...}`/Jinja avec les valeurs réelles récupérées en direct
-- **Connexion par la passerelle Authentik** de super-nono.cc : pas de page de connexion ni de mot de passe dans BotPanel, un compte par e-mail créé à la première visite, réservé au groupe « authentik Admins », suspension possible dans Réglages → Comptes
-- **PWA installable** + interface animée (respecte « réduire les animations »), squelettes de chargement, états vides illustrés
-- **Design « encre » 1.2** (sans le style Verre, retiré du kit ; thème clair / sombre automatique, 5 couleurs d'accent au choix, DM Serif Display + Archivo + DM Mono servies par le site) : barre d'onglets collée en bas sur mobile, menu à gauche sur ordinateur, recherche rapide Ctrl K, listes en tuiles avec recherche, éditeurs avec aperçu Discord collant et barre Enregistrer toujours visible
+- **Connexion par la passerelle Authentik** de super-nono.cc : pas de page de connexion ni de mot de passe dans BotPanel, un compte par e-mail créé à la première visite, réservé au groupe « authentik Admins »
+- **Appli sur l'écran d'accueil** (manifeste et icônes servis par le kit) + interface animée (respecte « réduire les animations »), squelettes de chargement, états vides illustrés
+- **Interface commune de la Passerelle** (thème Encre servi par `/commun/v1/commun.css` et `commun.js`, sans Verre) : barre d'onglets collée en bas sur mobile, menu à gauche sur ordinateur, recherche rapide Ctrl K, listes en tuiles avec recherche, éditeurs avec aperçu Discord collant et barre Enregistrer toujours visible
 
 ## Le site web
 
@@ -45,13 +46,11 @@ Le site est l'interface d'administration du bot, accessible sur `http://IP_LXC:8
 >
 > **États vides illustrés** : quand une liste est vide, un écran avec icône + message + bouton d'action s'affiche (au lieu d'un simple texte).
 >
-> **PWA installable** : BotPanel peut être **ajouté à l'écran d'accueil** (mobile/desktop) et s'ouvre en plein écran comme une app. Fourni par `manifest.webmanifest` + `sw.js` (service worker, servis à la racine) et les icônes `static/icons/`. Le service worker fait du **network-first** avec repli hors-ligne et **ne met jamais en cache les appels `/api/`** (données live / webhooks machines).
->
-> **Ajouter à l'écran d'accueil** : **Réglages → Sur le téléphone** montre l'icône qui sera affichée et la marche à suivre (iPhone : Safari → Partager → « Sur l'écran d'accueil » ; Android : menu ⋮ → « Installer l'application » ; bouton **Installer** quand le navigateur le propose). Adresses **fixes, ouvertes sans connexion par la passerelle** (le téléphone les lit sans cookie, ne pas les déplacer) : `/manifest.webmanifest`, `/icones/icone-192.png`, `/icones/icone-512.png`, `/icones/icone-maskable-192.png`, `/icones/icone-maskable-512.png` et `/apple-touch-icon.png` (180 px **opaque**). Fichiers sources dans `static/icons/`, régénérables avec `python tools/gen_icons.py`. Une ancienne icône (capture, lettre) : supprimer le raccourci, recharger, l'ajouter à nouveau.
+> **Écran d'accueil** : le kit sert `/manifest.webmanifest`, `/sw.js`, `/apple-touch-icon.png`, `/icone-192.png`, `/icone-512.png`, `/icone-maskable.png` et `/favicon.ico` (fichiers dans `app/web/static/icones/`), ouverts sans connexion par la passerelle. La marche à suivre est dans **Paramètres → Sur le téléphone** (section commune).
 
-> **Design « encre » 1.2** : le panel suit le design « encre » (le même que cinéthèque et le hub). Le kit 1.2 complet est dans [`design-encre/`](design-encre/LISEZMOI.md), copié **sans modification** depuis `passerelle/hub/hub/static/encre/` du dépôt SuperNon0/site ; ses fichiers sont servis depuis `static/encre/` (`encre.css`, `encre.js`, `polices.css` + `polices/`, `icones.svg`) et `static/css/botpanel.css` habille les briques propres au panel avec les mêmes jetons. **Pas de style « Verre »** (choix de Noë, retiré du kit en 1.2) : Réglages → Apparence ne propose que l’accent et le thème. Ce qu'il apporte :
-> - **Thème clair / sombre** automatique (suit l'appareil, le script du `<head>` pose toujours `data-theme`) ou forcé, et **couleur d'accent au choix** (or, ambre, corail, menthe ou lavande, par défaut lavande) dans **Réglages → Apparence**. Le choix reste **sur l'appareil** (clé `encre-apparence` du navigateur).
-> - **Téléphone et tablette** : barre du haut + **barre d'onglets collée au bas de l'écran** (fond plein jusqu'au bord, zone du geste iPhone comprise, le contenu ne défile plus dessous) (Accueil, Notifs, Commandes, Suivi, **Plus** → Historique, Réglages, Aide, Apparence, Mon compte, déconnexion). Elle se cache quand une feuille est ouverte.
+> **Interface commune** : chaque page charge `/commun/v1/commun.css` et `/commun/v1/commun.js` (le thème Encre, servis par le kit à partir de la copie de l'agent de la Passerelle ; plus de copie d'Encre dans le dépôt). `static/css/botpanel.css` habille les briques propres au panel avec les mêmes jetons. **Pas de style « Verre »**. Ce qu'elle apporte :
+> - **Thème clair / sombre** automatique (suit l'appareil, le script du `<head>` pose toujours `data-theme`) ou forcé, et **couleur d'accent au choix** dans **Paramètres → Apparence** (section commune du kit).
+> - **Téléphone et tablette** : barre du haut + **barre d'onglets collée au bas de l'écran** (fond plein jusqu'au bord, zone du geste iPhone comprise, le contenu ne défile plus dessous) (Accueil, Notifs, Commandes, Suivi, **Plus** → Historique, Paramètres, Aide, Apparence, déconnexion). Elle se cache quand une feuille est ouverte.
 > - **Ordinateur** (1000 px et plus) : **menu à gauche** avec le compte et la déconnexion en bas ; le contenu prend **toute la largeur** de l'écran (plus de colonnes de tuiles sur grand écran, aperçu des éditeurs élargi).
 > - **Recherche rapide** : `Ctrl K` (⌘ K), la loupe de la barre du haut ou « Rechercher » du menu, pour aller à une page ou créer une notification / commande / bloc. Sur une liste, `/` place le curseur dans la recherche de la liste.
 > - **Feuilles** à la place des fenêtres : l'aide « ? », les confirmations et les questions (nom d'un preset de couleur…) montent du bas sur téléphone et s'ouvrent au centre sur ordinateur ; le **bouton retour du téléphone** les referme. Plus aucune boîte grise du navigateur (`alert`, `confirm`, `prompt`).
@@ -103,23 +102,17 @@ L'**aperçu** de l'éditeur affiche les **vraies valeurs** actuelles de Home Ass
 
 Le bot crée le message épinglé au premier cycle et ne fait que l'éditer ensuite. Si le message est supprimé manuellement sur Discord, il est recréé au cycle suivant.
 
-### Réglages (`/settings`)
+### Paramètres (`/parametres`)
 
-Chaque réglage n'affiche qu'**une phrase courte** ; les explications détaillées sont derrière le bouton **« ? »**. La page suit la brique **« reglages »** du kit : une **liste** comme sur un téléphone (puis le réglage en plein écran, bouton « Réglages » pour revenir), et **deux colonnes** sur ordinateur (la liste à gauche, le réglage ouvert à droite). Lien direct possible : `/settings#colors`, `#claude`… 
+`/parametres` est la **page commune du kit** de la Passerelle (`/settings` et `/reglages` y redirigent). Chaque réglage n'affiche qu'**une phrase courte** ; les explications sont derrière le bouton **« ? »**, les actions secondaires dans le menu **« ⋯ »**.
 
-- **Mon compte**
-  - **Apparence** (`#apparence`) : couleur d'accent et thème.
-  - **Mon compte** (`#compte`) : e-mail et rôle lus depuis la passerelle, liens « Mot de passe et Google » (Authentik) et « Se déconnecter » (de tous les sites).
-  - **Sur le téléphone** (`#ecran-accueil`) : aperçu de l'icône, marche à suivre iPhone et Android, bouton **Installer** quand le navigateur le permet.
-- **BotPanel**
-  - **Général** : URL d'accueil ; **Mise à jour** (branche/commit git, bouton `git pull` + réinstallation + redémarrage automatique).
-  - **Couleurs** : presets de couleurs nommés, affichés en **pastilles** dans tous les éditeurs ; on peut aussi en créer un directement depuis un éditeur (pastille **＋**).
-  - **Channels Discord** : **channels favoris**, channels texte et forum détectés par le bot, **threads / posts actifs** (bouton « Réinitialiser »).
-  - **Intégrations** : **clé API** du module Home Assistant (`X-API-Key`, **masquée par défaut**, Afficher / Copier / Régénérer), **secret des boutons webhook** (masqué), diagnostic du module Home Assistant.
-  - **Claude** (`#claude`) : adresse du connecteur (`https://botpanel.super-nono.cc/api/mcp`, Client ID et secret vides ; BotPanel lit la fiche de Claude sur claude.ai, voir [docs/MCP.md](docs/MCP.md)) bouton **« Tester la connexion »** (BotPanel lit-il la fiche de Claude ? dit ce qui bloque) et bouton **« Déconnecter Claude »** (zone sensible : tous les connecteurs devront refaire « Se connecter »).
-  - **Comptes** (`#comptes`) : les comptes créés à la première visite (e-mail, rôle, dernière visite), bouton **Suspendre / Réactiver** (pas son propre compte). Un compte suspendu ne peut plus entrer ni utiliser Claude.
-  - **Sauvegarde** : export/import JSON de toute la configuration.
-- **Se déconnecter** : `/outpost.goauthentik.io/sign_out` (déconnecte de tous les sites).
+- **Sections communes (kit)** : Mise à jour (par l'agent de la Passerelle, sauvegarde avant et retour tout seul si ça ne redémarre pas), Mes données (export / import au format `botpanel-export/1`, les anciens fichiers d'export sont encore lus), Claude (MCP), Apparence, Mon compte, Sur le téléphone, Journal et erreurs.
+- **Général** : adresse ouverte par le logo depuis l'accueil (réglage `page_accueil`).
+- **Couleurs** : presets de couleurs nommés, affichés en **pastilles** dans tous les éditeurs ; on peut aussi en créer un depuis un éditeur (pastille **＋**).
+- **Channels Discord** : **channels favoris**, channels texte et forum détectés par le bot, **threads / posts actifs** (« ⋯ » → Réinitialiser).
+- **Intégrations** : **Appareils connectés** (une clé par appareil, voir [Clés par appareil](#clés-par-appareil)), **salon par défaut de la Passerelle** (pour les notifications créées par les sites), **secret des boutons webhook** (« ⋯ » → Copier / Régénérer), Home Assistant joignable.
+
+Les personnes se gèrent dans Authentik (groupe « authentik Admins ») : plus de section Comptes.
 
 ### Historique (`/historique`)
 
@@ -149,7 +142,7 @@ Nécessite la permission `Manage Messages` côté utilisateur **et** côté bot.
 
 ### Commandes personnalisées
 
-Créées et gérées depuis `/commands` sur le site. Elles sont synchronisées sur la guild instantanément à chaque modification. Cinq types d'action disponibles :
+Créées et gérées depuis `/commands` sur le site. Elles sont synchronisées sur la guild instantanément à chaque modification. Six types d'action disponibles :
 
 | Type | Comportement |
 |------|-------------|
@@ -158,6 +151,7 @@ Créées et gérées depuis `/commands` sur le site. Elles sont synchronisées s
 | `script` | Exécute un script HA (`script.<nom>`) |
 | `scene` | Active une scène HA (`scene.turn_on`) |
 | `notification` | Envoie une notification BotPanel — choisie dans une **liste déroulante** de toutes les notifications (regroupées par groupe), plus besoin de taper le slug |
+| `webhook` | `POST` signé vers l'adresse d'un site (comme les boutons webhook, événement `slash_command`) ; le `message` rendu par le site s'affiche en message éphémère, une erreur est dite en clair (« le site a répondu 404 »). Variables : `{var:user}`, `{var:user_id}`, `{var:channel_id}`, `{var:commande}`. Pour une action d'un site de la Passerelle : copier l'adresse et les données depuis Paramètres → BotPanel du site |
 
 > Les noms `ha` et `clear` sont réservés et ne peuvent pas être utilisés pour des commandes personnalisées.
 
@@ -201,15 +195,15 @@ et ton projet envoie ce slug :
 
 ```bash
 curl -X POST http://IP_BOTPANEL:8080/api/notify \
+  -H "Authorization: Bearer bp_…" \
   -H "Content-Type: application/json" \
   -d '{"id": "mon_slug"}'
 ```
 
-Cette route reste **ouverte aux machines, sans connexion** (le hub, les autres sites
-en direct sur `http://192.168.0.170:8080`, Home Assistant, Proxmox) : elle ne fait que
-déclencher une notification existante. Un jeton `Authorization: Bearer <jeton>` de
-`SERVICE_JETONS` est accepté (et noté dans les logs) ; avec `NOTIFY_JETON_REQUIS=1`
-dans le `.env`, il devient obligatoire.
+Cette route est appelée par des **machines** (le hub en direct sur
+`http://192.168.0.170:8080`, Home Assistant, Proxmox, tes projets). Depuis la 2.0.0,
+**une clé d'appareil est obligatoire** (droit « notifications ») : voir
+[Clés par appareil](#clés-par-appareil).
 
 👉 **Guide complet avec exemples (Python, Node.js, PHP, Bash, Home Assistant) :
 [docs/API.md](docs/API.md)**
@@ -229,7 +223,7 @@ Chaque bouton d'action (notifications, commandes, monitoring) a un **type** :
 liste » → `https://recettes.lan/api/botpanel`. Le site déclenche :
 
 ```bash
-curl -X POST http://IP_BOTPANEL:8080/api/notify -H "Content-Type: application/json" \
+curl -X POST http://IP_BOTPANEL:8080/api/notify -H "Authorization: Bearer bp_…" -H "Content-Type: application/json" \
   -d '{"id": "nouvelle_recette", "vars": {"lien": "https://recettes.lan/r/42", "id": "42"}}'
 ```
 
@@ -254,13 +248,85 @@ par défaut).
   affiche une erreur et est tracé dans l'Historique.
 - **Signature** : en-têtes `X-BotPanel-Timestamp` et
   `X-BotPanel-Signature: sha256=<hex>` = HMAC-SHA256 de `"<timestamp>.<corps brut>"`
-  avec le **secret webhook** (Réglages → Intégrations). Vérification en Python :
+  avec le **secret webhook** (Paramètres → Intégrations). Vérification en Python :
 
 ```python
 import hashlib, hmac
 expected = "sha256=" + hmac.new(SECRET.encode(), ts.encode() + b"." + body, hashlib.sha256).hexdigest()
 ok = hmac.compare_digest(expected, request.headers["X-BotPanel-Signature"])
 ```
+
+## Clés par appareil
+
+Chaque machine qui appelle BotPanel a **sa propre clé** : la Passerelle (tous les sites
+passent par elle), Home Assistant, Proxmox… Elles se gèrent dans **Paramètres →
+Intégrations → Appareils connectés** :
+
+- **Ajouter un appareil** : un nom et des droits ; la clé `bp_…` (`bp_` +
+  `secrets.token_urlsafe(32)`) est montrée **une seule fois**, avec un bouton Copier.
+- Chaque ligne dit « Utilisée il y a 3 min », « Jamais utilisée » ou « Révoquée » ; le « ? »
+  montre les droits et les 10 derniers appels ; le menu « ⋯ » propose Régénérer, Révoquer
+  et Supprimer (avec confirmation).
+- **Droits** : `notifications` (`/api/notify`, liste et création de notifications par
+  `/api/integration/notifications`), `monitoring` (`/api/integration/monitoring`),
+  `integration` (`/api/integration/state`, `/trigger`, `/proxmox/…`).
+  `/api/integration/ping` accepte toute clé valable et rend son nom et ses droits.
+- **Envoi** : `Authorization: Bearer bp_…` (à préférer) ou `X-API-Key: bp_…`. Jamais dans
+  l'adresse.
+- **Réponses** : pas de clé, clé fausse ou révoquée → **401** ; clé sans le droit → **403**
+  (le message dit lequel) ; plus de **120 appels par minute** pour une clé → **429**
+  (`Retry-After: 60`).
+- Seule l'**empreinte SHA-256** est gardée en base (comparée à temps constant) ; les logs
+  ne montrent que les 6 premiers caractères. Chaque appel est noté (date, chemin, statut),
+  200 derniers par clé.
+- **Reprise** : au premier démarrage de la 2.0.0, l'ancienne clé de Home Assistant
+  (`INTEGRATION_API_KEY` ou celle des Paramètres) devient « Ancienne clé (Home
+  Assistant) » et chaque jeton `SERVICE_JETONS` devient « Ancien jeton 1 (nom) »… avec
+  tous les droits : rien ne casse le jour de la mise à jour. Remplace-les ensuite par
+  des clés neuves et révoque les anciennes.
+
+### Création de notifications par la Passerelle
+
+`POST /api/integration/notifications` (droit `notifications`) crée une notification
+envoyée par un site (« Créer dans BotPanel ») :
+
+```json
+{"slug": "recette_prete", "title": "Recette prête", "message": "{var:nom} est prête",
+ "buttons": [{"label": "Ajouter", "action": "webhook", "url": "https://…"}],
+ "channel_id": "facultatif"}
+```
+
+- Validée comme dans l'éditeur (un bouton webhook sans adresse → **422**).
+- Sans `channel_id`, BotPanel prend le **salon par défaut de la Passerelle** (Paramètres
+  → Intégrations) ; s'il est vide → **422** « Choisis le salon par défaut dans BotPanel →
+  Paramètres → Intégrations ».
+- Slug déjà présent → **200** `{"ok": true, "existe": true, "id": …}`, rien n'est touché.
+- Sinon → **201** `{"ok": true, "id": …}`, rangée dans le groupe « Passerelle », notée
+  dans l'Historique avec l'origine « passerelle ».
+
+## Panel de la Passerelle
+
+BotPanel fait partie du panel de la Passerelle (`passerelle.json` à la racine, notes de
+version dans `nouveautes.json`) :
+
+- Le **kit** (`app/passerelle_kit/` : `passerelle_kit.py`, `passerelle_auth.py`,
+  `LISEZMOI.md`, `cas.json`, copiés **sans modification** depuis SuperNon0/site) est porté
+  par une petite appli Flask (`app/kit.py`), montée en dernier à la racine de FastAPI
+  (a2wsgi). Il sert les adresses communes : `/commun/v1/…`, `/api/commun/…`, `/sante`,
+  `/statut`, `/manifest.webmanifest`, les icônes, `/sw.js`, `/reglages`, `/api/mcp` et
+  son guichet OAuth. Le code asynchrone de BotPanel est appelé depuis le kit par
+  `executer()` (`asyncio.run_coroutine_threadsafe`, 20 s au plus).
+- **Mise à jour** : faite par l'agent de la Passerelle (Paramètres → Mise à jour, ou le
+  panel). L'ancienne mise à jour maison (`deploy/update.sh`, carte, outils Claude
+  `check_update` / `update_site` / `rollback_site` / `restart_site`) est retirée : Claude
+  utilise l'outil commun `site` du kit.
+- **Claude** : les outils de BotPanel gardent leurs noms et paramètres (`@kit.outil`),
+  rangés en Lire / Modifier / Supprimer ; une suppression demande toujours
+  `confirm="OUI"`. L'adresse ne change pas : `https://botpanel.super-nono.cc/api/mcp`, et
+  les connexions déjà faites restent valables (clé OAuth tirée de `PASSERELLE_CLE`).
+- Limite connue : l'action « vérifier » de l'outil `site` ouvre les pages avec le client
+  de test de Flask, qui ne voit que les adresses du kit (`/statut`, `/sante`, …), pas les
+  pages FastAPI de BotPanel.
 
 ## Endpoints
 
@@ -310,15 +376,20 @@ ok = hmac.compare_digest(expected, request.headers["X-BotPanel-Signature"])
 | `DELETE` | `/api/settings/threads/{id}` | Réinitialise un thread (recréé au prochain envoi) |
 | `GET` | `/api/logs` | Historique des envois et clics (filtres : `limit`, `kind`, `notification_id`) |
 | `DELETE` | `/api/logs/older/{days}` | Purge les logs de plus de N jours |
-| `GET` | `/api/system/info` | Infos système (commit et branche git courants) |
-| `POST` | `/api/system/update` | `git fetch && git pull --ff-only` |
-| `POST` | `/api/system/restart` | `systemctl restart botpanel` (détaché) |
-| `GET` | `/api/settings/integration` | État de l'intégration (clé API, HA joignable, dernière connexion) |
-| `POST` | `/api/settings/integration/regenerate` | Régénère la clé API |
+| `GET` | `/api/settings/home-url` | Adresse ouverte par le logo (réglage commun `page_accueil`) |
+| `GET` | `/api/settings/integration` | HA joignable, version, salon par défaut de la Passerelle |
+| `PUT` | `/api/settings/passerelle-salon` | Choisit le salon par défaut de la Passerelle |
+| `GET` | `/api/cles` | Appareils connectés (clés : nom, début, droits, dernier appel, révoquée) |
+| `POST` | `/api/cles` | Ajoute un appareil → `{cle, fiche}` (clé montrée une seule fois) |
+| `GET` | `/api/cles/{id}/appels?n=10` | Derniers appels d'une clé |
+| `PUT` | `/api/cles/{id}` | Renomme / change les droits |
+| `POST` | `/api/cles/{id}/regenerer` | Nouvelle clé (l'ancienne ne vaut plus rien) |
+| `POST` | `/api/cles/{id}/revoquer` | Révoque |
+| `DELETE` | `/api/cles/{id}` | Supprime |
 | `GET` | `/api/settings/webhook-secret` | Secret de signature des boutons webhook (créé au premier appel) |
 | `POST` | `/api/settings/webhook-secret/regenerate` | Régénère ce secret |
 | `GET` | `/health` | Vérification de santé — `{"status": "ok"}` |
-| `POST` | `/api/mcp` | **Serveur MCP** (JSON-RPC) pour Claude — jeton OAuth du guichet du site (ou jeton `SERVICE_JETONS`). Voir [docs/MCP.md](docs/MCP.md) |
+| `POST` | `/api/mcp` | **Serveur MCP** (JSON-RPC) pour Claude, servi par le kit — jeton OAuth du guichet du site. Voir [docs/MCP.md](docs/MCP.md) |
 | `GET` | `/api/docs` | Documentation Swagger UI |
 
 #### Connexion et comptes (`/api/auth/*`, personne connectée par la passerelle)
@@ -327,7 +398,7 @@ ok = hmac.compare_digest(expected, request.headers["X-BotPanel-Signature"])
 |---------|-------|-------|
 | `GET` | `/api/auth/me` | La personne connectée (e-mail, nom, groupes, admin) |
 | `GET` | `/api/auth/comptes` | Liste des comptes (admins) |
-| `POST` | `/api/auth/comptes/{id}/actif` | Suspendre / réactiver un compte (admins) |
+| `POST` | `/api/auth/comptes/{id}/actif` | Suspendre / réactiver un compte (admins, sans écran depuis la 2.0.0) |
 
 #### Guichet OAuth du MCP (modèle `passerelle/docs/mcp-oauth.md`)
 
@@ -340,24 +411,28 @@ ok = hmac.compare_digest(expected, request.headers["X-BotPanel-Signature"])
 | `POST` | `/api/mcp/oauth/jeton` | oui | Code ou renouvellement → jeton |
 | `POST` | `/api/mcp/oauth/deconnecter` | **non** (admins) | « Déconnecter Claude » partout |
 
-#### Intégration machine (`/api/integration/*`, clé `X-API-Key` ou jeton `SERVICE_JETONS` requis)
+#### Intégration machine (`/api/integration/*`, clé d'appareil requise)
+
+| Méthode | Route | Droit | Usage |
+|---------|-------|-------|-------|
+| `GET` | `/api/integration/ping` | (toute clé) | Version + nom et droits de la clé |
+| `GET` | `/api/integration/notifications` | notifications | Liste compacte des notifications (boutons/action) |
+| `POST` | `/api/integration/notifications` | notifications | Crée une notification (Passerelle) |
+| `GET` | `/api/integration/monitoring` | monitoring | Blocs de monitoring (id, nom, actif) |
+| `POST` | `/api/integration/monitoring/{id}/refresh` | monitoring | Met à jour tout de suite le message d'un bloc |
+| `GET` | `/api/integration/state` | integration | Capteurs : bot en ligne, envois jour/total, nb notifs, dernière alerte |
+| `POST` | `/api/integration/trigger` | integration | Déclenche une notification par `id`/`slug` (origine = home_assistant) |
+| `POST` | `/api/integration/proxmox/{slug}` | integration | Webhook Proxmox/PBS → déclenche la notif `slug` (parse le message en `{var:...}`) |
+
+#### Adresses communes (kit de la Passerelle)
 
 | Méthode | Route | Usage |
 |---------|-------|-------|
-| `GET` | `/api/integration/ping` | Identité + version (validation config HA) |
-| `GET` | `/api/integration/notifications` | Liste compacte des notifications (boutons/action) |
-| `GET` | `/api/integration/state` | Capteurs : bot en ligne, envois jour/total, nb notifs, dernière alerte |
-| `POST` | `/api/integration/trigger` | Déclenche une notification par `id`/`slug` (origine = home_assistant) |
-| `POST` | `/api/integration/proxmox/{slug}` | Webhook Proxmox/PBS → déclenche la notif `slug` (parse le message en `{var:...}`) |
-
-#### PWA
-
-| Méthode | Route | Usage |
-|---------|-------|-------|
-| `GET` | `/manifest.webmanifest` | Manifest PWA (installable) |
-| `GET` | `/sw.js` | Service worker (repli hors-ligne, ne cache jamais `/api/`) |
-| `GET` | `/apple-touch-icon.png` | Icône iOS 180 px opaque (publique, aussi `-precomposed`) |
-| `GET` | `/icones/icone-192.png` · `-512` · `-maskable-192` · `-maskable-512` | Icônes du manifeste (publiques) |
+| `GET` | `/sante`, `/statut` | Santé (texte `ok`) et page d'état |
+| `GET` | `/api/commun/contrat`, `/version`, `/reglages`, `/nouveautes`… | API commune du panel |
+| `GET`/`POST` | `/api/commun/donnees/export` · `/import` | Mes données (`botpanel-export/1`, anciens exports lus) |
+| `GET` | `/commun/v1/commun.css`, `/commun/v1/commun.js`, `/commun/v1/icones.svg` | Interface commune |
+| `GET` | `/manifest.webmanifest`, `/sw.js`, `/apple-touch-icon.png`, `/icone-192.png`, `/icone-512.png`, `/icone-maskable.png` | Écran d'accueil (publics) |
 
 ### Pages web
 
@@ -373,7 +448,7 @@ ok = hmac.compare_digest(expected, request.headers["X-BotPanel-Signature"])
 | `/monitoring` | Liste des blocs de monitoring |
 | `/monitoring/new` | Créer un bloc |
 | `/monitoring/{id}` | Éditer un bloc |
-| `/settings` | Réglages (apparence, compte, Claude, comptes, intégrations, mise à jour…) |
+| `/parametres` | Paramètres (page commune du kit + sections de BotPanel ; `/settings` et `/reglages` y redirigent) |
 | `/historique` | Historique des envois (avec origine) et clics de boutons |
 | `/aide` | Page d'aide (modes d'envoi, placeholders, tutoriel Discord) |
 
@@ -414,7 +489,7 @@ Remplir :
 - `HA_BASE_URL` — `http://IP_HA:8123`
 - `HA_TOKEN` — token longue durée HA
 
-Connexion (passerelle Authentik, **obligatoire** pour entrer) : `PASSERELLE_CLE`, `PASSERELLE_URL_SITE=https://botpanel.super-nono.cc`, `SERVICE_JETONS`, et pour Claude `PASSERELLE_MCP_POUR`, `PASSERELLE_MCP_FICHIER`. `PASSERELLE_MCP_SECRET` est facultatif : vide, la clé OAuth du MCP est tirée de `PASSERELLE_CLE` et de l'adresse du site. Facultatives : `NOTIFY_JETON_REQUIS`, `MCP_ANCIENNE_ADRESSE`, `INTEGRATION_API_KEY` — voir [`.env.example`](.env.example) et [docs/CONNEXION.md](docs/CONNEXION.md).
+Connexion (passerelle Authentik, **obligatoire** pour entrer) : `PASSERELLE_CLE` (ou la clé de `site.json` écrit par l'agent du panel), `PASSERELLE_URL_SITE=https://botpanel.super-nono.cc`, et pour Claude `PASSERELLE_MCP_POUR`, `PASSERELLE_MCP_FICHIER`. `PASSERELLE_MCP_SECRET` est facultatif : vide, BotPanel prend `PASSERELLE_CLE` (les connexions de Claude restent valables). Facultatives : `PASSERELLE_SITE_JSON`, `PASSERELLE_DONNEES`. Les machines n'ont plus de jeton dans le `.env` : clés par appareil. Voir [`.env.example`](.env.example) et [docs/CONNEXION.md](docs/CONNEXION.md).
 
 ### 4. Démarrer
 
@@ -433,8 +508,8 @@ Access propres au site : voir [docs/CONNEXION.md](docs/CONNEXION.md).
 
 Pour passer une installation existante à la passerelle, en une commande sur le
 LXC : `sudo bash /opt/botpanel/deploy/passerelle.sh` (ou la branche à installer
-en argument). Le script demande la clé de la passerelle et, si tu veux, génère les jetons
-des machines (le secret MCP reste vide, il est facultatif), met le `.env` à jour (copie de sauvegarde
+en argument). Le script demande la clé de la passerelle (le secret MCP reste vide, il
+est facultatif), met le `.env` à jour (copie de sauvegarde
 avant, variables Cloudflare et mot de passe retirées), puis récupère le code et
 redémarre le service. Il peut être relancé sans risque.
 
@@ -452,8 +527,16 @@ rest_command:
     url: "http://IP_LXC:8080/api/notify"
     method: POST
     content_type: "application/json"
+    headers:
+      Authorization: !secret botpanel_cle
     payload: '{"id": "{{ id }}"}'
     timeout: 10
+```
+
+Et dans `secrets.yaml` (clé d'un appareil « Home Assistant », droit notifications) :
+
+```yaml
+botpanel_cle: "Bearer bp_…"
 ```
 
 Puis dans une automation :
@@ -476,7 +559,8 @@ action:
 | HTTP client | httpx 0.27 |
 | Config | pydantic-settings 2.5 |
 | Templates | Jinja2 3.1 |
-| Connexion | Passerelle Authentik (`passerelle_auth.py`, sans dépendance) |
+| Connexion | Passerelle Authentik (`passerelle_auth.py` du kit, sans dépendance) |
+| Panel | Kit de la Passerelle (Flask 3.1 monté par a2wsgi) |
 | Intégration HA | Composant Home Assistant (config flow + DataUpdateCoordinator) |
 | Conteneur | LXC Proxmox + systemd |
 
@@ -487,20 +571,19 @@ action:
 - **Token HA** : créer un token avec uniquement les permissions nécessaires (lecture états + appel services).
 - **Sync slash** : les commandes sont poussées sur la **guild** (pas en global) → propagation immédiate. Les noms `ha` et `clear` sont réservés.
 - **Monitoring** : chaque bloc garde l'ID du message épinglé en DB. Si le message a été supprimé côté Discord, il est recréé au cycle suivant. Intervalle minimum : 30 secondes.
-- **Redémarrage depuis l'UI** : `POST /api/system/restart` lance le restart en tâche détachée. L'API devient inaccessible quelques secondes ; le frontend poll `/health` pour détecter le retour.
-- **Mise à jour depuis l'UI** : `POST /api/system/update` effectue un `git pull --ff-only`. Le sudoers est configuré automatiquement par `install_lxc.sh` — aucune manipulation manuelle nécessaire.
+- **Mise à jour** : par l'agent de la Passerelle (Paramètres → Mise à jour), qui lit `passerelle.json` (commande `installer`, adresse `sante`).
 
 ## Premier lancement — assistant de configuration
 
 Au tout premier démarrage, si le fichier `.env` est absent ou incomplet, BotPanel démarre en **mode configuration** : ouvre `http://IP:8080` et un **assistant** te demande toutes les informations (token Discord, IDs de serveur/channels, URL + token Home Assistant). Tu remplis, tu cliques **Enregistrer et démarrer** : le `.env` est écrit automatiquement et le service redémarre tout seul. **Aucune édition de fichier en SSH n'est nécessaire.**
 
-Les appels machine (`/api/notify`, etc.) ne sont jamais bloqués par ce mode.
+Les appels machine (`/api/notify`, etc.) ne sont pas bloqués par ce mode (ils demandent toujours leur clé).
 
 ## Sauvegarde & migration (export / import)
 
-Depuis **Réglages → Sauvegarde** :
-- **Exporter** : télécharge un fichier JSON contenant toutes tes données de configuration (notifications, commandes, monitoring, paramètres).
-- **Importer** : recharge ce fichier sur une **nouvelle instance** (ou pour restaurer). ⚠️ L'import remplace les données de configuration existantes. L'historique et les états Discord (threads/posts) ne sont pas concernés.
+Depuis **Paramètres → Mes données** (section commune du kit) :
+- **Exporter** : un fichier JSON au format `botpanel-export/1` (notifications, commandes, monitoring, couleurs, channels, réglages, appareils connectés par empreinte).
+- **Importer** : remplace la configuration (historique et états Discord non touchés). Les **anciens fichiers d'export** de BotPanel sont encore acceptés.
 
 ## Sécurité et accès
 
@@ -509,10 +592,10 @@ Depuis **Réglages → Sauvegarde** :
 BotPanel est publié derrière la **passerelle Authentik** de super-nono.cc (voir [docs/CONNEXION.md](docs/CONNEXION.md)) :
 
 - **Plus de page de connexion, de mot de passe ni de Cloudflare Access** dans BotPanel : Authentik connecte la personne avant qu'elle n'arrive.
-- **Identité** lue **uniquement** par `app/passerelle_auth.py` (kit copié tel quel) : les en-têtes `X-Authentik-*` ne valent que si `X-Passerelle-Cle` vaut `PASSERELLE_CLE`. De faux en-têtes sans la clé sont refusés (401).
-- **Comptes** : un compte par **e-mail** (minuscules) dans la table `comptes`, créé à la première visite. **Rôle tiré des groupes Authentik** : « authentik Admins » → `admin`, sinon `membre`. BotPanel est **réservé aux admins** ; un membre voit « Réservé aux administrateurs ». Suspension dans Réglages → Comptes. Qui peut **entrer** se règle dans le hub (« Réservé à certains groupes »).
+- **Identité** lue **uniquement** par `passerelle_auth.py` du kit (`app/passerelle_kit/`, copié tel quel, via `app/passerelle.py`) : les en-têtes `X-Authentik-*` ne valent que si `X-Passerelle-Cle` est une clé acceptée (`cles_acceptees()` : celle de `site.json` écrit par l'agent, sinon `PASSERELLE_CLE`). De faux en-têtes sans la clé sont refusés (401).
+- **Comptes** : un compte par **e-mail** (minuscules) dans la table `comptes`, créé à la première visite. **Rôle tiré des groupes Authentik** : « authentik Admins » → `admin`, sinon `membre`. BotPanel est **réservé aux admins** ; un membre voit « Réservé aux administrateurs ». Qui peut **entrer** se règle dans le hub (« Réservé à certains groupes »).
 - L'ancienne table `admin_auth` (mot de passe hashé PBKDF2, sans e-mail) est **supprimée** au démarrage (`DROP TABLE IF EXISTS`).
-- **Chemins machine** (sans personne connectée) : `/api/notify` (ouvert, jeton `SERVICE_JETONS` accepté, obligatoire avec `NOTIFY_JETON_REQUIS=1`), `/api/integration/*` (clé `X-API-Key` ou jeton `SERVICE_JETONS`), `/api/mcp` (jeton OAuth ou `SERVICE_JETONS`), le guichet OAuth du MCP, et les fichiers de l'écran d'accueil.
+- **Chemins machine** (sans personne connectée) : `/api/notify` et `/api/integration/*` demandent **toujours une clé d'appareil** avec le bon droit (voir [Clés par appareil](#clés-par-appareil)) ; `/api/mcp` demande le jeton OAuth de Claude. Le guichet OAuth du MCP et les fichiers de l'écran d'accueil sont servis par le kit.
 - **Boutons webhook** : BotPanel signe toujours ses appels (`X-BotPanel-Timestamp`, `X-BotPanel-Signature` = `sha256=` HMAC de `horodatage.corps`), format vérifié par `signature_valide()` du kit et par le hub (`/api/botpanel/decision`).
 - **Discord `/ha`** exige les droits administrateur du serveur Discord et une liste de services dans `DISCORD_HA_ALLOWED_SERVICES`.
 - **Dev local** : `PASSERELLE_CLE` vide + `PASSERELLE_DEV_EMAIL=toi@exemple.fr` + `PASSERELLE_DEV_ADMIN=1`. Sans clé ni e-mail de dev, personne n'entre.
@@ -529,7 +612,7 @@ En plus du simple `rest_command` ci-dessus, BotPanel fournit un **vrai composant
 
 Le dépôt est **compatible HACS** (fichier `hacs.json` + composant dans `custom_components/botpanel/` à la racine).
 
-**Étape 1 — récupérer la clé API** : dans BotPanel → **Réglages → Intégrations** → copier la **clé API** (générée automatiquement ; un « ? » explique tout à côté).
+**Étape 1 — créer la clé** : dans BotPanel → **Paramètres → Intégrations → Appareils connectés → Ajouter un appareil** « Home Assistant », droits **notifications** et **integration** → copier la clé (montrée une seule fois).
 
 **Étape 2 — installer le composant dans Home Assistant** — deux méthodes :
 
@@ -541,9 +624,9 @@ Le dépôt est **compatible HACS** (fichier `hacs.json` + composant dans `custom
 
 **Étape 3 — ajouter l'intégration** : Home Assistant → **Paramètres → Appareils et services → « + Ajouter une intégration »** → chercher **BotPanel** → saisir :
 - **URL de BotPanel** : `http://IP_LXC:8080`
-- **Clé API** : celle copiée à l'étape 1
+- **Clé de l'appareil** : celle copiée à l'étape 1 (vérifiée sur `/api/integration/ping` avant d'être enregistrée)
 
-**Étape 4 — vérifier** : un appareil **BotPanel** apparaît (un **bouton par notification** + les **capteurs**). Côté BotPanel, la carte « **l'intégration marche ?** » affiche « Module HA connecté ».
+**Étape 4 — vérifier** : un appareil **BotPanel** apparaît (un **bouton par notification** + les **capteurs**, dont « Clé BotPanel » en diagnostic). Côté BotPanel, la clé « Home Assistant » affiche « Utilisée il y a … ».
 
 > HACS installe depuis la **branche par défaut** (`main`) : l'intégration doit donc être présente sur `main`. Le dépôt doit aussi être **public** avec une **description**.
 
@@ -566,13 +649,13 @@ Exemple d'automatisation complet et dépannage : [`custom_components/botpanel/GU
 
 > Dans l'éditeur d'automatisation, l'action **BotPanel : Envoyer une notification** affiche un champ **Notification** avec la **liste déroulante** de toutes tes notifications (remplie automatiquement).
 
-**Sécurité machine** : une **clé API** (`X-API-Key`, en-tête uniquement) protège les endpoints `/api/integration/*` ; elle se régénère dans les Paramètres (voyant « l'intégration marche ? » : HA joignable, dernière connexion du module, version). Les webhooks existants (`/api/notify`) restent ouverts **sans** clé (rétrocompatibilité HA/Proxmox).
+**Sécurité machine** : le composant (1.3.0) envoie sa clé dans `Authorization: Bearer` **et** `X-API-Key`. Clé refusée (401) → Home Assistant propose **« Reconfigurer »** et ne redemande que la clé ; clé sans le droit (403) → message clair avec le droit manquant ; trop d'appels (429) → nouvel essai au cycle suivant, sans erreur rouge. Le menu de l'intégration propose aussi « Reconfigurer » pour changer l'adresse.
 
 ## Intégration Proxmox VE / Proxmox Backup Server
 
 Proxmox VE et PBS envoient leurs notifications (backups, sync, vérif…) **directement** à BotPanel via leur système natif de **webhook** — aucun script, tout se configure dans l'interface Proxmox (*Datacenter → Notifications*).
 
-- **Endpoint** : `POST /api/integration/proxmox/<slug>` (protégé par la **clé API** `X-API-Key`). Le `<slug>` choisit la notification BotPanel à déclencher.
+- **Endpoint** : `POST /api/integration/proxmox/<slug>` (clé d'un appareil « Proxmox », droit **integration**). Le `<slug>` choisit la notification BotPanel à déclencher.
 - **Corps du webhook** (format 3 lignes, robuste — pas de JSON à échapper) :
   ```
   {{ severity }}
@@ -589,23 +672,23 @@ Proxmox VE et PBS envoient leurs notifications (backups, sync, vérif…) **dire
 ### Configurer Proxmox (interface native, aucun script)
 1. **Datacenter → Notifications → Notification Targets → Add → Webhook** :
    - **URL** : `http://IP_LXC:8080/api/integration/proxmox/<slug>` (le slug de ta notif BotPanel)
-   - **Header** : `X-API-Key: <ta clé BotPanel>`
+   - **Header** : `Authorization: Bearer <clé de l'appareil Proxmox>` (ou `X-API-Key: <clé>`)
    - **Body** : le format 3 lignes ci-dessus
 2. **Add Matcher** pour router les événements voulus vers cette cible (ex. backups `vzdump`, sync `sync`).
 3. Sur tes **jobs de backup**, mettre le **« Notification Mode » = notification system**.
 
-> 💡 Le bouton **« 🖥️ Proxmox »** de l'éditeur affiche cette config **pré-remplie avec ton slug et ta clé** (boutons *Copier*).
+> 💡 Le bouton **« 🖥️ Proxmox »** de l'éditeur affiche cette config **pré-remplie avec ton slug** (boutons *Copier*) ; la clé se crée dans Appareils connectés.
 
 ## Évolutions futures
 
 Voir [docs/V2-ROADMAP.md](docs/V2-ROADMAP.md).
 
-> Note : les routes machine (`/api/notify`, `/api/integration/*`, `/api/mcp`) restent accessibles sans personne connectée, chacune protégée par sa clé ou son jeton (voir « Sécurité et accès »).
+> Note : les routes machine (`/api/notify`, `/api/integration/*`, `/api/mcp`) restent accessibles sans personne connectée, chacune protégée par sa clé d'appareil ou le jeton de Claude (voir « Sécurité et accès »).
 
 ## Livrables
 
 - Code source versionné
-- Script de déploiement LXC (`deploy/install_lxc.sh`) + mise à jour (`deploy/update.sh`)
+- Script de déploiement LXC (`deploy/install_lxc.sh`) + passage à la passerelle (`deploy/passerelle.sh`) ; mise à jour par l'agent de la Passerelle (`passerelle.json`)
 - Unit systemd (`deploy/botpanel.service`)
 - Snippet HA prêt à coller (`deploy/homeassistant_rest_command.yaml`)
 - **Composant Home Assistant** (`custom_components/botpanel/`, compatible HACS) + guide

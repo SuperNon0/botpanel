@@ -1,4 +1,9 @@
-"""Petit client HTTP vers l'API d'intégration BotPanel (/api/integration/*)."""
+"""Petit client HTTP vers l'API d'intégration BotPanel (/api/integration/*).
+
+Chaque appareil a sa propre clé (BotPanel → Paramètres → Intégrations →
+Appareils connectés). Elle part dans `Authorization: Bearer …` et, pour les
+anciennes versions de BotPanel, dans `X-API-Key`.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -11,40 +16,52 @@ class BotpanelApiError(Exception):
 
 
 class BotpanelAuthError(BotpanelApiError):
-    """Clé API invalide (HTTP 401)."""
+    """Clé manquante, fausse ou révoquée (HTTP 401)."""
+
+
+class BotpanelForbiddenError(BotpanelApiError):
+    """La clé est bonne mais n'a pas le droit demandé (HTTP 403)."""
+
+
+class BotpanelRateLimitError(BotpanelApiError):
+    """Trop d'appels pour cette clé (HTTP 429) : on réessaie au cycle suivant."""
+
+
+_DROITS = {
+    "/api/integration/notifications": "notifications",
+    "/api/integration/trigger": "integration",
+    "/api/integration/state": "integration",
+}
 
 
 class BotpanelApi:
-    """Accès aux endpoints machine de BotPanel, authentifiés par X-API-Key."""
+    """Accès aux routes machine de BotPanel, avec la clé de l'appareil."""
 
     def __init__(self, session: aiohttp.ClientSession, base_url: str, api_key: str) -> None:
         self._session = session
         self._base = base_url.rstrip("/")
-        self._key = api_key
+        self._key = api_key.strip()
 
     @property
-    def _headers(self) -> dict[str, str]:
-        return {"X-API-Key": self._key}
+    def headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self._key}", "X-API-Key": self._key}
 
-    async def _get(self, path: str):
+    async def _appel(self, methode: str, path: str, payload: dict | None = None):
         try:
             async with asyncio.timeout(10):
-                async with self._session.get(self._base + path, headers=self._headers) as resp:
+                async with self._session.request(
+                    methode, self._base + path, headers=self.headers, json=payload
+                ) as resp:
                     if resp.status == 401:
-                        raise BotpanelAuthError("Clé API invalide")
-                    resp.raise_for_status()
-                    return await resp.json()
-        except BotpanelApiError:
-            raise
-        except Exception as err:  # noqa: BLE001
-            raise BotpanelApiError(str(err)) from err
-
-    async def _post(self, path: str, payload: dict):
-        try:
-            async with asyncio.timeout(10):
-                async with self._session.post(self._base + path, headers=self._headers, json=payload) as resp:
-                    if resp.status == 401:
-                        raise BotpanelAuthError("Clé API invalide")
+                        raise BotpanelAuthError("Clé BotPanel refusée (fausse ou révoquée).")
+                    if resp.status == 403:
+                        droit = _DROITS.get(path, "demandé")
+                        raise BotpanelForbiddenError(
+                            f"Cette clé n'a pas le droit « {droit} » "
+                            "(BotPanel → Appareils connectés)."
+                        )
+                    if resp.status == 429:
+                        raise BotpanelRateLimitError("Trop d'appels : nouvel essai au prochain cycle.")
                     resp.raise_for_status()
                     return await resp.json()
         except BotpanelApiError:
@@ -53,13 +70,14 @@ class BotpanelApi:
             raise BotpanelApiError(str(err)) from err
 
     async def ping(self) -> dict:
-        return await self._get("/api/integration/ping")
+        """Vérifie la clé ; renvoie aussi son nom et ses droits (`cle`)."""
+        return await self._appel("GET", "/api/integration/ping")
 
     async def notifications(self) -> list[dict]:
-        return await self._get("/api/integration/notifications")
+        return await self._appel("GET", "/api/integration/notifications")
 
     async def state(self) -> dict:
-        return await self._get("/api/integration/state")
+        return await self._appel("GET", "/api/integration/state")
 
     async def trigger(self, notif_id: int | None = None, slug: str | None = None) -> dict:
-        return await self._post("/api/integration/trigger", {"id": notif_id, "slug": slug})
+        return await self._appel("POST", "/api/integration/trigger", {"id": notif_id, "slug": slug})

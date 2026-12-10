@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Paramètres · BotPanel{% endblock %}
+{% block content %}
+<div>
+  <div class="page-h"><h1 class="page-t">Paramètres</h1></div>
+  {# Dessinée par l'interface commune (sections communes + celles de BotPanel, app/kit.py).
+     Couleurs, Channels Discord et Intégrations : static/js/parametres.js (Commun.section). #}
+  <div data-commun-parametres></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/parametres.js?v=2"></script>
+{% endblock %}

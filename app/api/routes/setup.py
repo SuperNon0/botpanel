@@ -96,7 +96,7 @@ def _lignes_passerelle() -> list[str]:
         return []
     return [
         ligne.strip() for ligne in texte.splitlines()
-        if ligne.strip().startswith(("PASSERELLE_", "SERVICE_JETONS=", "MCP_ANCIENNE_ADRESSE="))
+        if ligne.strip().startswith(("PASSERELLE_", "SERVICE_JETONS="))
     ]
 
 

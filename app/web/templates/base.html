@@ -1,6 +1,6 @@
 {#- Design « encre » : menu de gauche (ordinateur), barre du haut + barre
     d'onglets flottante en verre (téléphone, tablette). Voir design-encre/. -#}
-{%- set S = "/static/encre/icones.svg" -%}
+{%- set S = "/commun/v1/icones.svg" -%}
 {%- macro ic(nom, cls="") -%}<svg class="i{{ ' ' ~ cls if cls }}" aria-hidden="true"><use href="{{ S }}#i-{{ nom }}"/></svg>{%- endmacro -%}
 {%- set pages_nav = [
   ("dashboard", "/dashboard", "home", "Accueil", "Accueil"),
@@ -8,28 +8,14 @@
   ("commands", "/commands", "hash", "Commandes", "Commandes"),
   ("monitoring", "/monitoring", "signal", "Monitoring", "Suivi"),
   ("historique", "/historique", "clock", "Historique", "Historique"),
-  ("settings", "/settings", "gear", "Réglages", "Réglages"),
+  ("parametres", "/parametres", "gear", "Paramètres", "Paramètres"),
   ("aide", "/aide", "help", "Aide", "Aide"),
 ] -%}
 <!DOCTYPE html>
-<html lang="fr" data-accent-defaut="lavande" data-style-defaut="encre" data-encre-sprite="{{ S }}">
+<html lang="fr" data-accent-defaut="lavande">
 <head>
-  {% include "_encre_head.html" %}
+  {% include "_tete.html" %}
   <title>{% block title %}BotPanel{% endblock %}</title>
-  <!-- PWA : manifest + icônes dans _encre_head.html. -->
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script>
-    /* Android / ordinateur : garde l'invitation d'installation pour le bouton
-       « Installer » de Paramètres → Écran d'accueil (elle arrive très tôt). */
-    window.addEventListener("beforeinstallprompt", function (e) {
-      e.preventDefault(); window.bpInstallPrompt = e;
-      document.dispatchEvent(new Event("bp-install-ready"));
-    });
-    window.addEventListener("appinstalled", function () {
-      window.bpInstallPrompt = null;
-      document.dispatchEvent(new Event("bp-installed"));
-    });
-  </script>
 </head>
 <body data-page="{{ active_page }}">
 
@@ -82,7 +68,7 @@
     {% for key, href, icon, label, short in pages_nav[4:] %}
     <a class="qt{{ ' on' if active_page == key }}" href="{{ href }}">{{ ic(icon, "s22") }}{{ label }}</a>
     {% endfor %}
-    <a class="qt" href="/settings#apparence">{{ ic("palette", "s22") }}Apparence</a>
+    <a class="qt" href="/parametres#apparence">{{ ic("palette", "s22") }}Apparence</a>
   </div>
   <button type="button" class="q-ext" data-encre-recherche>{{ ic("search") }}<span>Rechercher</span></button>
   <a class="q-ext" href="https://auth.super-nono.cc/if/user/">{{ ic("user") }}<span>Mon compte</span></a>
@@ -98,14 +84,6 @@
 <script src="/static/js/help.js?v=3"></script>
 <script src="/static/js/ux.js?v=2"></script>
 <script>
-  // PWA : enregistre le service worker (installable + repli hors-ligne).
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function () {
-      navigator.serviceWorker.register("/sw.js").catch(function () {});
-    });
-  }
-</script>
-<script>
 // Recherche rapide (Ctrl K, ⌘ K, la loupe) : les pages du panel.
 document.addEventListener("DOMContentLoaded", () => {
   if (!window.Encre) return;
@@ -117,10 +95,11 @@ document.addEventListener("DOMContentLoaded", () => {
     { titre: "Nouvelle notification", icone: "plus", mots: "créer ajouter", href: "/notifications/new" },
     { titre: "Nouvelle commande", icone: "plus", mots: "créer ajouter slash", href: "/commands/new" },
     { titre: "Nouveau bloc de monitoring", icone: "plus", mots: "créer ajouter suivi", href: "/monitoring/new" },
-    { titre: "Apparence", sous: "Couleur d'accent, thème", icone: "palette", mots: "couleur theme clair sombre", href: "/settings#apparence" },
-    { titre: "Claude", sous: "Connecteur MCP", icone: "sparkle", mots: "mcp connecteur oauth deconnecter", href: "/settings#claude" },
-    { titre: "Comptes", sous: "Qui est entré dans BotPanel", icone: "users", mots: "utilisateurs suspendre", href: "/settings#comptes" },
-    { titre: "Ajouter à l'écran d'accueil", sous: "Icône, installation", icone: "download", mots: "installer app pwa iphone android raccourci", href: "/settings#ecran-accueil" },
+    { titre: "Apparence", sous: "Couleur d'accent, thème", icone: "palette", mots: "couleur theme clair sombre", href: "/parametres#apparence" },
+    { titre: "Appareils connectés", sous: "Clés API par appareil", icone: "key", mots: "cle api home assistant proxmox passerelle", href: "/parametres#integrations" },
+    { titre: "Claude (MCP)", sous: "Connecteur Claude", icone: "sparkle", mots: "mcp connecteur oauth deconnecter", href: "/parametres#claude" },
+    { titre: "Mes données", sous: "Export, import", icone: "download", mots: "sauvegarde export import", href: "/parametres#donnees" },
+    { titre: "Mise à jour", sous: "Par la Passerelle", icone: "refresh", mots: "maj mettre a jour version", href: "/parametres#maj" },
   ];
 });
 

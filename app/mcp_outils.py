@@ -1,35 +1,21 @@
-"""Serveur MCP intégré à BotPanel — sans dépendance externe.
+"""Les outils Claude (MCP) de BotPanel : la logique de chaque outil.
 
-Expose des « outils » à Claude (claude.ai / Claude Desktop) pour piloter BotPanel :
-gérer les notifications, les commandes slash, les blocs de monitoring et les
-couleurs préconfigurées, envoyer
-un message ponctuel sur Discord, lire l'état, l'historique et les erreurs.
+Ils sont publiés par le kit de la Passerelle (`app/kit.py`, `@kit.outil`), qui sert
+`/api/mcp` et son guichet OAuth (connexion Authentik, « Autoriser ? »). Mêmes noms
+et mêmes paramètres qu'avant : Claude ne voit aucune différence.
 
-Transport : MCP « Streamable HTTP » implémenté à la main (JSON-RPC 2.0 sur
-POST /api/mcp). Les réponses sont renvoyées en **SSE** (`text/event-stream`) quand le
-client l'accepte — ce qu'attendent la plupart des clients MCP, dont Claude — et
-en `application/json` sinon. `GET /api/mcp` -> 405 (pas de flux serveur->client).
-
-Sécurité : guichet OAuth de la passerelle (passerelle/docs/mcp-oauth.md du dépôt
-SuperNon0/site) : jeton `ra_…` donné après « Autoriser ? » (connexion Authentik),
-ou jeton de machine SERVICE_JETONS. Voir `app/passerelle.py` (`acces_mcp`).
-
-Ancienne adresse `/mcp` (clé API BotPanel en en-tête ou dans l'URL) : coupée,
-sauf `MCP_ANCIENNE_ADRESSE=1` dans le .env, le temps de reconnecter Claude.
+`TOOLS` : les schémas (nom, description, paramètres) ; `HANDLERS` : nom → coroutine
+qui prend les arguments (dict) et rend un texte, ou lève une erreur (montrée à Claude).
+La mise à jour, le retour en arrière et le redémarrage passent maintenant par l'outil
+commun « site » du kit (mettre_a_jour, revenir), via la Passerelle.
 """
 from __future__ import annotations
 
 import asyncio
-import hmac
 import json
 import logging
-import os
-import uuid
+from pathlib import Path
 
-from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse, Response, StreamingResponse
-
-from app.api.routes.system import INSTALL_DIR, _run as _sys_run
 from app.config import settings
 from app.db.models import (
     ChannelPreset,
@@ -50,15 +36,9 @@ from app.db.repositories import (
     SlashCommandRepository,
     ThreadRepository,
 )
-from app import passerelle as P
-from app.integration import get_api_key
 
 logger = logging.getLogger(__name__)
-router = APIRouter()
-
-PROTOCOL_VERSION = "2025-06-18"
-SERVER_INFO = {"name": "BotPanel", "version": "1.0.0"}
-
+INSTALL_DIR = Path(__file__).resolve().parents[1]
 
 # ======================================================================
 #  Définition des outils (JSON Schema)
@@ -333,39 +313,6 @@ TOOLS = [
                     "description": "Type d'entrée : send=envoi de notification, command=commande slash, "
                     "monitoring=mise à jour d'un bloc, button/snooze/delete=clics. Défaut : all.",
                 },
-            },
-        },
-    },
-    {
-        "name": "check_update",
-        "description": "Vérifie si une mise à jour du code BotPanel est disponible (git) : commit "
-        "actuel, commit cible, et la liste des changements en attente. Lecture seule, sûr.",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
-        "name": "update_site",
-        "description": "Met à jour l'instance BotPanel : fait d'abord une SAUVEGARDE du code "
-        "(point de rollback), puis applique la mise à jour (git) et redémarre le service. "
-        "SÉCURITÉ : n'agit QUE si confirm vaut \"OUI\" ; sinon, renvoie un aperçu sans rien changer. "
-        "Toujours demander l'accord de l'utilisateur avant de confirmer.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "confirm": {
-                    "type": "string",
-                    "description": "Mettre \"OUI\" pour appliquer réellement. Vide ou autre = simple aperçu (aucune modif).",
-                }
-            },
-        },
-    },
-    {
-        "name": "rollback_site",
-        "description": "Revient à la dernière sauvegarde de code (avant la dernière mise à jour) "
-        "et redémarre. SÉCURITÉ : n'agit QUE si confirm vaut \"OUI\".",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "confirm": {"type": "string", "description": "Mettre \"OUI\" pour appliquer le rollback. Sinon, aperçu."}
             },
         },
     },
@@ -682,115 +629,11 @@ HANDLERS = {
     "send_quick_message": _tool_send_quick_message,
     "get_state": _tool_get_state,
     "list_history": _tool_list_history,
-    "check_update": None,     # défini plus bas (après les helpers git)
-    "update_site": None,
-    "rollback_site": None,
 }
-
-
-# ======================================================================
-#  Mise à jour / rollback du code (git) — avec sauvegarde + confirmation
-# ======================================================================
-_BACKUP_TAG = "botpanel-pre-update"
-
-
-async def _git(*args: str, timeout: float = 60.0) -> dict:
-    return await _sys_run(["git", *args], cwd=INSTALL_DIR, timeout=timeout)
 
 
 def _confirmed(args: dict) -> bool:
     return str(args.get("confirm", "")).strip().upper() in ("OUI", "YES", "TRUE", "CONFIRM", "OK")
-
-
-def _schedule_restart() -> None:
-    """Quitte le process après la réponse -> systemd (Restart=on-failure) relance."""
-    async def _exit() -> None:
-        await asyncio.sleep(0.6)
-        os._exit(1)  # noqa: SLF001
-    asyncio.create_task(_exit())
-
-
-async def _tool_check_update(args: dict) -> str:
-    if not (INSTALL_DIR / ".git").exists():
-        raise RuntimeError(f"{INSTALL_DIR} n'est pas un dépôt git.")
-    branch = (await _git("rev-parse", "--abbrev-ref", "HEAD", timeout=5))["stdout"].strip() or "main"
-    await _git("fetch", "--prune", timeout=120)
-    cur = (await _git("rev-parse", "--short", "HEAD", timeout=5))["stdout"].strip()
-    remote = (await _git("rev-parse", "--short", f"origin/{branch}", timeout=5))["stdout"].strip()
-    log = (await _git("log", "--oneline", f"HEAD..origin/{branch}", timeout=10))["stdout"].strip()
-    if not log or cur == remote:
-        return f"✅ À jour (commit {cur}, branche {branch}). Aucune mise à jour en attente."
-    n = len(log.splitlines())
-    return (
-        f"⬆️ Mise à jour disponible — {n} changement(s) :\n{log}\n\n"
-        f"Actuel {cur} → cible {remote} (branche {branch}).\n"
-        f"Pour l'appliquer : update_site(confirm=\"OUI\") — sauvegarde puis MàJ + redémarrage."
-    )
-
-
-async def _tool_update_site(args: dict) -> str:
-    if not (INSTALL_DIR / ".git").exists():
-        raise RuntimeError(f"{INSTALL_DIR} n'est pas un dépôt git.")
-    if not _confirmed(args):
-        preview = await _tool_check_update(args)
-        return (
-            "⚠️ Confirmation requise — je ne mets RIEN à jour sans ton accord.\n\n"
-            + preview
-            + "\n\nQuand tu es d'accord, relance avec confirm=\"OUI\"."
-        )
-    branch = (await _git("rev-parse", "--abbrev-ref", "HEAD", timeout=5))["stdout"].strip() or "main"
-    before = (await _git("rev-parse", "HEAD", timeout=5))["stdout"].strip()
-    before_short = before[:7]
-    # 1) SAUVEGARDE du code : tag de rollback sur l'état actuel
-    await _git("tag", "-f", _BACKUP_TAG, before, timeout=10)
-    # 2) récupération + application
-    fetch = await _git("fetch", "--prune", timeout=120)
-    if fetch["exit_code"] != 0:
-        raise RuntimeError(f"git fetch a échoué : {fetch['stderr'].strip()}")
-    reset = await _git("reset", "--hard", f"origin/{branch}", timeout=60)
-    if reset["exit_code"] != 0:
-        raise RuntimeError(f"git reset a échoué : {reset['stderr'].strip()}")
-    after = (await _git("rev-parse", "--short", "HEAD", timeout=5))["stdout"].strip()
-    # 3) dépendances Python si un venv existe
-    venv_pip = INSTALL_DIR / ".venv" / "bin" / "pip"
-    if venv_pip.exists():
-        await _sys_run(
-            [str(venv_pip), "install", "-q", "-r", str(INSTALL_DIR / "requirements.txt")],
-            cwd=INSTALL_DIR, timeout=180,
-        )
-    # 4) redémarrage
-    _schedule_restart()
-    return (
-        f"✅ Mis à jour : {before_short} → {after} (branche {branch}).\n"
-        f"💾 Sauvegarde du code faite (tag '{_BACKUP_TAG}' sur {before_short}) — rollback possible.\n"
-        f"🔄 Redémarrage en cours… reconnecte le connecteur dans ~10 s."
-    )
-
-
-async def _tool_rollback_site(args: dict) -> str:
-    if not (INSTALL_DIR / ".git").exists():
-        raise RuntimeError(f"{INSTALL_DIR} n'est pas un dépôt git.")
-    tag = await _git("rev-parse", "--short", _BACKUP_TAG, timeout=5)
-    if tag["exit_code"] != 0:
-        raise RuntimeError(f"Aucune sauvegarde trouvée (tag '{_BACKUP_TAG}' absent).")
-    target = tag["stdout"].strip()
-    cur = (await _git("rev-parse", "--short", "HEAD", timeout=5))["stdout"].strip()
-    if not _confirmed(args):
-        return (
-            f"⚠️ Confirmation requise — rollback {cur} → {target} (dernière sauvegarde).\n"
-            f"Relance avec confirm=\"OUI\" pour revenir en arrière + redémarrer."
-        )
-    reset = await _git("reset", "--hard", _BACKUP_TAG, timeout=60)
-    if reset["exit_code"] != 0:
-        raise RuntimeError(f"rollback a échoué : {reset['stderr'].strip()}")
-    after = (await _git("rev-parse", "--short", "HEAD", timeout=5))["stdout"].strip()
-    _schedule_restart()
-    return f"↩️ Rollback effectué : {cur} → {after}. 🔄 Redémarrage en cours…"
-
-
-HANDLERS["check_update"] = _tool_check_update
-HANDLERS["update_site"] = _tool_update_site
-HANDLERS["rollback_site"] = _tool_rollback_site
 
 
 # ======================================================================
@@ -802,10 +645,15 @@ _COMMAND_PROPS = {
     "description": {"type": "string", "description": "Description affichée dans Discord (100 car. max)."},
     "action_type": {
         "type": "string",
-        "enum": ["message", "service", "script", "scene", "notification"],
+        "enum": ["message", "service", "script", "scene", "notification", "webhook"],
         "description": "message=répond seulement ; service=appelle ha_service ; script/scene=lance "
-        "ha_entity_id (script.xxx / scene.xxx) ; notification=envoie notification_slug.",
+        "ha_entity_id (script.xxx / scene.xxx) ; notification=envoie notification_slug ; "
+        "webhook=POST signé vers url (la réponse {\"message\"} du site s'affiche en éphémère).",
     },
+    "url": {"type": "string", "description": "Adresse appelée pour action_type=webhook (http(s)). "
+            "Pour un site de la Passerelle : copiée depuis Paramètres → BotPanel du site."},
+    "webhook_data": {"type": "object", "description": "Données JSON envoyées par une commande webhook. "
+                     "Variables : {var:user}, {var:user_id}, {var:channel_id}, {var:commande}."},
     "ha_service": {"type": "string", "description": "Service HA pour action_type=service, ex. light.toggle."},
     "ha_entity_id": {"type": "string", "description": "Entité ciblée (ou script.xxx / scene.xxx)."},
     "ha_data": {"type": "object", "description": "Données du service HA, ex. {\"brightness\": 255}."},
@@ -1034,7 +882,7 @@ def _apply_command_args(data: dict, args: dict) -> None:
         if key in args:
             data[key] = args[key]
     for key in ("ha_service", "ha_entity_id", "notification_slug", "response_title",
-                "response_image_url", "list_group"):
+                "response_image_url", "list_group", "url"):
         if key in args:
             data[key] = args[key] or None
     for key in ("response_ephemeral", "response_embed", "enabled"):
@@ -1042,6 +890,9 @@ def _apply_command_args(data: dict, args: dict) -> None:
             data[key] = bool(args[key])
     if "ha_data" in args:
         d = args["ha_data"]
+        data["ha_data_json"] = json.dumps(d, ensure_ascii=False) if isinstance(d, dict) and d else None
+    if "webhook_data" in args:  # même colonne que ha_data (données JSON de l'action)
+        d = args["webhook_data"]
         data["ha_data_json"] = json.dumps(d, ensure_ascii=False) if isinstance(d, dict) and d else None
     if args.get("response_color"):
         data["response_color"] = _parse_color(args["response_color"], default=data.get("response_color", 0xE8C547))
@@ -1141,6 +992,17 @@ async def _tool_run_command(args: dict) -> str:
 
     cmd = await _get_command(SlashCommandRepository(), args)
     log_repo = LogRepository()
+    if cmd.action_type == "webhook":
+        from app.bot.slash_sync import call_command_webhook
+        try:
+            texte = await call_command_webhook(cmd)
+        except Exception as exc:  # noqa: BLE001
+            await log_repo.add(kind="command", notification_slug=f"/{cmd.name}",
+                               detail=f"webhook -> {exc}"[:300], source="mcp", success=False)
+            raise RuntimeError(f"Action de /{cmd.name} échouée : {exc}") from exc
+        await log_repo.add(kind="command", notification_slug=f"/{cmd.name}",
+                           detail="webhook", source="mcp", success=True)
+        return f"✅ /{cmd.name} exécutée (webhook).\nRéponse : {texte}"
     try:
         await _execute_action(cmd)
     except Exception as exc:  # noqa: BLE001
@@ -1514,12 +1376,6 @@ TOOLS.extend([
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
-        "name": "restart_site",
-        "description": "Redémarre le service BotPanel (sans mise à jour). "
-        "SÉCURITÉ : n'agit QUE si confirm vaut \"OUI\".",
-        "inputSchema": {"type": "object", "properties": {"confirm": _CONFIRM_PROP}},
-    },
-    {
         "name": "get_home_url",
         "description": "Lit l'URL d'accueil réglée dans les Paramètres.",
         "inputSchema": {"type": "object", "properties": {}},
@@ -1754,30 +1610,40 @@ async def _tool_purge_history(args: dict) -> str:
     return f"🗑️ {n} entrée(s) d'historique de plus de {days} jour(s) supprimée(s)."
 
 
+async def _git_court(*args: str) -> str:
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "git", *args, cwd=str(INSTALL_DIR),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        )
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=5)
+        return out.decode("utf-8", "replace").strip()
+    except (OSError, asyncio.TimeoutError):
+        return ""
+
+
 async def _tool_get_system_info(args: dict) -> str:
-    from app.api.routes.system import system_info
+    from app.kit import kit
 
-    info = await system_info()
-    if not info.get("is_git"):
-        return f"Dossier : {info['install_dir']} (pas un dépôt git)."
-    return f"Commit : {info.get('commit')} · branche : {info.get('branch')} · dossier : {info['install_dir']}"
-
-
-async def _tool_restart_site(args: dict) -> str:
-    if not _confirmed(args):
-        return "⚠️ Confirmation requise — relance avec confirm=\"OUI\" pour redémarrer BotPanel."
-    _schedule_restart()
-    return "🔄 Redémarrage en cours… reconnecte le connecteur dans ~10 s."
+    version = kit.version() or "?"
+    if not (INSTALL_DIR / ".git").exists():
+        return f"Version {version} · dossier : {INSTALL_DIR} (pas un dépôt git)."
+    commit = await _git_court("rev-parse", "--short", "HEAD")
+    branche = await _git_court("rev-parse", "--abbrev-ref", "HEAD")
+    return f"Version {version} · commit : {commit or '?'} · branche : {branche or '?'} · dossier : {INSTALL_DIR}"
 
 
 async def _tool_get_home_url(args: dict) -> str:
-    url = await SettingsRepository().get("home_url", "")
+    from app.kit import lire_page_accueil
+
+    url = await lire_page_accueil()
     return f"URL d'accueil : {url}" if url else "Aucune URL d'accueil réglée."
 
 
 async def _tool_set_home_url(args: dict) -> str:
-    url = str(args.get("url") or "").strip()
-    await SettingsRepository().set("home_url", url)
+    from app.kit import regler_page_accueil
+
+    url = await regler_page_accueil(str(args.get("url") or ""))
     return f"✅ URL d'accueil : {url}" if url else "✅ URL d'accueil effacée."
 
 
@@ -1797,169 +1663,75 @@ HANDLERS.update({
     "get_stats": _tool_get_stats,
     "purge_history": _tool_purge_history,
     "get_system_info": _tool_get_system_info,
-    "restart_site": _tool_restart_site,
     "get_home_url": _tool_get_home_url,
     "set_home_url": _tool_set_home_url,
 })
 
 
 # ======================================================================
-#  Ancienne adresse /mcp (clé API) : seulement avec MCP_ANCIENNE_ADRESSE=1
+#  Appareils connectés (lecture seule) et salon de la Passerelle
 # ======================================================================
-def _ancienne_adresse_active() -> bool:
-    return os.environ.get("MCP_ANCIENNE_ADRESSE", "").strip() == "1"
+# Volontairement pas d'outil pour créer, régénérer ou révoquer une clé : une clé
+# ne doit jamais passer par une conversation. Ça se fait dans Paramètres → Intégrations.
+TOOLS.extend([
+    {
+        "name": "list_devices",
+        "description": "Liste les appareils connectés (clés par appareil) : nom, droits, dernier appel, "
+                       "révoquée ou non. Ne montre jamais la clé.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_passerelle_channel",
+        "description": "Lit le salon par défaut des notifications créées par la Passerelle.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "set_passerelle_channel",
+        "description": "Change le salon par défaut des notifications créées par la Passerelle "
+                       "(id d'un salon texte, voir list_channels ; vide pour l'effacer).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"channel_id": {"type": "string"}},
+            "required": ["channel_id"],
+        },
+    },
+])
 
 
-async def _ancienne_cle_valide(request: Request, path_token: str | None = None) -> bool:
-    stored = await get_api_key()
-    if not stored:
-        return False
-    auth = request.headers.get("authorization", "")
-    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
-    if not token:
-        token = (request.headers.get("x-api-key") or "").strip()
-    if not token and path_token:
-        token = path_token.strip()
-    return bool(token) and hmac.compare_digest(stored, token)
+async def _tool_list_devices(args: dict) -> str:
+    from app import cles_api
+
+    cles = await cles_api.lister()
+    if not cles:
+        return "Aucun appareil connecté."
+    lignes = []
+    for c in cles:
+        droits = ", ".join(c["droits"]) or "aucun droit"
+        etat = "révoquée" if c["revoquee"] else (f"dernier appel {c['dernier_appel']}" if c["dernier_appel"]
+                                                 else "jamais utilisée")
+        lignes.append(f"- {c['nom']} (id {c['id']}) · {droits} · {etat}")
+    return f"{len(cles)} appareil(s) :\n" + "\n".join(lignes)
 
 
-# ======================================================================
-#  Dispatch JSON-RPC 2.0
-# ======================================================================
-class _RpcError(Exception):
-    def __init__(self, code: int, message: str) -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
+async def _tool_get_passerelle_channel(args: dict) -> str:
+    from app.api.routes.integration import SALON_PASSERELLE
+
+    salon = await SettingsRepository().get(SALON_PASSERELLE, "") or ""
+    return f"Salon de la Passerelle : {salon}" if salon else "Aucun salon par défaut pour la Passerelle."
 
 
-async def _dispatch(method: str, params: dict):
-    if method == "initialize":
-        return {
-            "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
-            "capabilities": {"tools": {"listChanged": False}},
-            "serverInfo": SERVER_INFO,
-        }
-    if method == "tools/list":
-        return {"tools": TOOLS}
-    if method == "tools/call":
-        name = params.get("name")
-        args = params.get("arguments") or {}
-        handler = HANDLERS.get(name)
-        if handler is None:
-            raise _RpcError(-32602, f"Outil inconnu : {name}")
-        try:
-            text = await handler(args)
-            return {"content": [{"type": "text", "text": text}], "isError": False}
-        except Exception as exc:  # noqa: BLE001 — erreur d'outil = isError, pas erreur JSON-RPC
-            logger.warning("Outil MCP '%s' a échoué : %s", name, exc)
-            return {"content": [{"type": "text", "text": f"Erreur : {exc}"}], "isError": True}
-    if method == "ping":
-        return {}
-    raise _RpcError(-32601, f"Méthode inconnue : {method}")
+async def _tool_set_passerelle_channel(args: dict) -> str:
+    from app.api.routes.integration import SALON_PASSERELLE
+
+    salon = str(args.get("channel_id") or "").strip()
+    if salon and not salon.isdigit():
+        raise ValueError("channel_id doit être l'id numérique d'un salon (voir list_channels).")
+    await SettingsRepository().set(SALON_PASSERELLE, salon)
+    return f"✅ Salon de la Passerelle : {salon}" if salon else "✅ Salon de la Passerelle effacé."
 
 
-async def _handle_one(msg: dict):
-    """Traite un message JSON-RPC. Renvoie la réponse, ou None pour une notification."""
-    req_id = msg.get("id")
-    method = msg.get("method")
-    params = msg.get("params") or {}
-    if req_id is None:
-        # Notification (ex. notifications/initialized) : rien à renvoyer.
-        return None
-    try:
-        result = await _dispatch(method, params)
-        return {"jsonrpc": "2.0", "id": req_id, "result": result}
-    except _RpcError as err:
-        return {"jsonrpc": "2.0", "id": req_id, "error": {"code": err.code, "message": err.message}}
-
-
-def _wants_sse(request: Request) -> bool:
-    return "text/event-stream" in (request.headers.get("accept") or "").lower()
-
-
-def _respond(payload, headers: dict, sse: bool):
-    """Renvoie la réponse en SSE (text/event-stream) si le client l'accepte, sinon JSON.
-
-    La plupart des clients MCP « Streamable HTTP » (dont Claude) attendent du SSE :
-    un seul évènement `message` contenant la réponse JSON-RPC, puis fermeture.
-    """
-    if not sse:
-        return JSONResponse(payload, headers=headers)
-    data = json.dumps(payload, ensure_ascii=False)
-
-    async def _gen():
-        yield f"event: message\ndata: {data}\n\n"
-
-    h = dict(headers)
-    h["Cache-Control"] = "no-cache"
-    return StreamingResponse(_gen(), media_type="text/event-stream", headers=h)
-
-
-@router.api_route("/api/mcp", methods=["POST", "GET", "DELETE", "OPTIONS"])
-@router.api_route("/api/mcp/", methods=["POST", "GET", "DELETE", "OPTIONS"], include_in_schema=False)
-async def mcp_endpoint(request: Request):
-    if request.method == "OPTIONS":
-        return Response(status_code=204, headers=P.pa.CORS)
-    qui = await P.acces_mcp(request)
-    if isinstance(qui, Response):
-        return qui  # 401 + WWW-Authenticate : « Se connecter » dans Claude
-    if request.method == "GET":
-        # Pas de flux SSE serveur -> méthode non autorisée (conforme au spec).
-        return Response(status_code=405, headers={"Allow": "POST"})
-    if request.method == "DELETE":
-        return Response(status_code=200)  # fin de session : serveur sans état
-    return await _serve(request)
-
-
-@router.post("/mcp", include_in_schema=False)
-@router.post("/mcp/", include_in_schema=False)
-async def mcp_ancienne_adresse(request: Request):
-    return await _ancienne(request, None)
-
-
-@router.post("/mcp/{token}", include_in_schema=False)
-async def mcp_ancienne_adresse_cle(token: str, request: Request):
-    return await _ancienne(request, token)
-
-
-async def _ancienne(request: Request, path_token: str | None):
-    if not _ancienne_adresse_active():
-        return JSONResponse(
-            {"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message":
-             "Adresse remplacée : reconnecte Claude sur https://botpanel.super-nono.cc/api/mcp."}},
-            status_code=410,
-        )
-    if not await _ancienne_cle_valide(request, path_token):
-        return JSONResponse(
-            {"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": "Clé API invalide ou absente."}},
-            status_code=401,
-        )
-    return await _serve(request)
-
-
-async def _serve(request: Request):
-    try:
-        body = await request.json()
-    except Exception:  # noqa: BLE001
-        return JSONResponse(
-            {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "JSON invalide."}},
-            status_code=400,
-        )
-
-    headers = {}
-    # Session MCP : on en assigne une à l'initialize (non contraignante côté serveur).
-    if isinstance(body, dict) and body.get("method") == "initialize":
-        headers["Mcp-Session-Id"] = uuid.uuid4().hex
-    sse = _wants_sse(request)
-
-    if isinstance(body, list):  # batch
-        responses = [r for r in [await _handle_one(m) for m in body] if r is not None]
-        if not responses:
-            return Response(status_code=202, headers=headers)
-        return _respond(responses, headers, sse)
-
-    response = await _handle_one(body)
-    if response is None:  # notification -> 202 sans corps
-        return Response(status_code=202, headers=headers)
-    return _respond(response, headers, sse)
+HANDLERS.update({
+    "list_devices": _tool_list_devices,
+    "get_passerelle_channel": _tool_get_passerelle_channel,
+    "set_passerelle_channel": _tool_set_passerelle_channel,
+})

@@ -7,9 +7,11 @@ des **boutons** (un par notification), une **action** `botpanel.envoyer`, et des
 > Principe : Home Assistant **déclenche** les notifications (par identifiant).
 > Il ne configure jamais rien — tout le contenu reste défini dans BotPanel.
 
-## 1. Récupérer la clé API (dans BotPanel)
-BotPanel → **Paramètres → API / Intégration** → copie la **clé API**
-(elle est générée automatiquement au premier affichage).
+## 1. Créer la clé de Home Assistant (dans BotPanel)
+BotPanel → **Paramètres → Intégrations → Appareils connectés → Ajouter un appareil**
+→ nom « Home Assistant », droits **notifications** et **integration** → copie la clé
+(`bp_…`). Elle n'est montrée **qu'une fois** : si tu la perds, **Régénérer** dans le
+menu « ⋯ » de l'appareil.
 
 ## 2. Installer le composant dans Home Assistant
 
@@ -31,7 +33,14 @@ Puis **redémarre Home Assistant** (Paramètres → Système → Redémarrer).
 Home Assistant → **Paramètres → Appareils et services → Ajouter une intégration**
 → cherche **BotPanel** → saisis :
 - **URL de BotPanel** : ex. `http://192.168.1.50:8080`
-- **Clé API** : celle copiée à l'étape 1
+- **Clé de l'appareil** : celle copiée à l'étape 1 (vérifiée avant d'être enregistrée)
+
+## Clé refusée, révoquée ou changée
+- Si BotPanel refuse la clé (révoquée, régénérée), Home Assistant affiche
+  **« Reconfigurer »** sur l'intégration : colle simplement la nouvelle clé.
+- Pour changer l'adresse de BotPanel : menu ⋮ de l'intégration → **Reconfigurer**.
+- Si la clé n'a pas le bon droit, le message dit lequel ajouter (Appareils connectés).
+- Trop d'appels (plus de 120 par minute) : pas d'erreur, nouvel essai au cycle suivant.
 
 ## Ce que tu obtiens
 Un appareil **BotPanel** regroupant :
@@ -42,6 +51,7 @@ Un appareil **BotPanel** regroupant :
 - `binary_sensor.botpanel_bot_en_ligne`
 - `sensor.botpanel_envois_du_jour`, `…_envois_total`, `…_notifications_configurees`
 - `sensor.botpanel_derniere_alerte` (horodatage + slug/source en attributs)
+- `sensor.botpanel_cle_botpanel` (diagnostic) : nom de la clé utilisée et ses droits
 
 ## Exemple d'automatisation
 Déclencher une notif quand une porte s'ouvre :
@@ -81,5 +91,6 @@ dans [`brands/`](../../brands/) à la racine du dépôt.
   retirer les anciens boutons.
 - Rien n'est envoyé depuis HA vers la configuration de BotPanel : HA ne fait que
   lire l'état et déclencher des notifications existantes.
-- Sécurité : toutes les requêtes utilisent l'en-tête `X-API-Key`. Si tu régénères
-  la clé dans BotPanel, remets-la à jour ici (supprime puis rajoute l'intégration).
+- Sécurité : chaque requête envoie la clé dans `Authorization: Bearer bp_…` (et
+  `X-API-Key` pour les anciennes versions). Clé régénérée : « Reconfigurer », sans
+  supprimer l'intégration.

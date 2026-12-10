@@ -18,6 +18,7 @@ déclencher une notification Discord. Le principe :
 
 ```
 POST  {BOTPANEL_URL}/api/notify
+Authorization: Bearer bp_…
 Content-Type: application/json
 
 { "id": "<slug_de_la_notification>" }
@@ -29,20 +30,29 @@ Content-Type: application/json
 
 ### Authentification
 
-Cette route est **toujours ouverte** : même si tu as activé la protection par mot
-de passe sur le panel, `/api/notify` reste accessible (sinon Home Assistant et tes
-projets seraient bloqués). Aucun token n'est requis.
+Depuis la version 2.0.0, **chaque appareil a sa propre clé**, obligatoire :
 
-> 🔒 Garde donc BotPanel sur ton **réseau local** ou derrière un tunnel/VPN si tu ne
-> veux pas que cette route soit joignable depuis Internet.
+1. BotPanel → **Paramètres → Intégrations → Appareils connectés → Ajouter un appareil**.
+2. Donne-lui un nom (le nom du projet) et le droit **notifications**.
+3. Copie la clé `bp_…` : elle n'est montrée **qu'une fois** (sinon « ⋯ » → Régénérer).
+
+Envoie-la dans l'en-tête `Authorization: Bearer bp_…` (ou `X-API-Key: bp_…`),
+jamais dans l'adresse. Une clé peut être révoquée à tout moment ; chaque appel est
+noté (le « ? » de l'appareil montre les 10 derniers).
+
+> Les sites de la Passerelle passent par **la clé de la Passerelle** : ils n'ont rien
+> à régler eux-mêmes.
 
 ### Réponses
 
 | Code | Signification |
 |------|---------------|
 | `200` | Notification envoyée. Corps : `{"status": "sent", "message_id": "..."}` |
+| `401` | Pas de clé, clé fausse ou révoquée |
+| `403` | La clé n'a pas le droit « notifications » |
 | `404` | Slug inconnu ou échec d'envoi (channel introuvable, etc.) |
 | `422` | Corps JSON invalide (champ `id` manquant) |
+| `429` | Plus de 120 appels par minute pour cette clé : réessaie dans une minute |
 
 ---
 
@@ -99,21 +109,26 @@ POST /api/notify
 ### cURL
 ```bash
 curl -X POST http://192.168.1.20:8080/api/notify \
+  -H "Authorization: Bearer $BOTPANEL_CLE" \
   -H "Content-Type: application/json" \
   -d '{"id": "backup_termine"}'
 ```
 
 ### Python
 ```python
+import os
+
 import requests
 
 BOTPANEL_URL = "http://192.168.1.20:8080"
+BOTPANEL_CLE = os.environ["BOTPANEL_CLE"]  # bp_…
 
 def notify(slug: str, **vars) -> None:
     body = {"id": slug}
     if vars:
         body["vars"] = vars
-    requests.post(f"{BOTPANEL_URL}/api/notify", json=body, timeout=5)
+    requests.post(f"{BOTPANEL_URL}/api/notify", json=body, timeout=5,
+                  headers={"Authorization": f"Bearer {BOTPANEL_CLE}"})
 
 # simple
 notify("backup_termine")
@@ -124,11 +139,12 @@ notify("backup_done", vmid="100", duree="2m34s", taille="2.1 Go")
 ### Node.js (fetch)
 ```js
 const BOTPANEL_URL = "http://192.168.1.20:8080";
+const BOTPANEL_CLE = process.env.BOTPANEL_CLE; // bp_…
 
 async function notify(slug) {
   await fetch(`${BOTPANEL_URL}/api/notify`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${BOTPANEL_CLE}` },
     body: JSON.stringify({ id: slug }),
   });
 }
@@ -142,7 +158,7 @@ $url = "http://192.168.1.20:8080/api/notify";
 $ch = curl_init($url);
 curl_setopt_array($ch, [
   CURLOPT_POST => true,
-  CURLOPT_HTTPHEADER => ["Content-Type: application/json"],
+  CURLOPT_HTTPHEADER => ["Content-Type: application/json", "Authorization: Bearer " . getenv("BOTPANEL_CLE")],
   CURLOPT_POSTFIELDS => json_encode(["id" => "backup_termine"]),
   CURLOPT_RETURNTRANSFER => true,
 ]);
@@ -153,7 +169,9 @@ curl_close($ch);
 ### Bash (fonction réutilisable)
 ```bash
 BOTPANEL_URL="http://192.168.1.20:8080"
+BOTPANEL_CLE="bp_…"
 notify() { curl -s -X POST "$BOTPANEL_URL/api/notify" \
+  -H "Authorization: Bearer $BOTPANEL_CLE" \
   -H "Content-Type: application/json" -d "{\"id\": \"$1\"}" > /dev/null; }
 
 notify "backup_termine"
@@ -166,8 +184,11 @@ rest_command:
     url: "http://192.168.1.20:8080/api/notify"
     method: POST
     content_type: "application/json"
+    headers:
+      Authorization: !secret botpanel_cle
     payload: '{"id": "{{ id }}"}'
 ```
+Avec, dans `secrets.yaml` : `botpanel_cle: "Bearer bp_…"`.
 Puis dans une automatisation :
 ```yaml
 action:
@@ -185,6 +206,7 @@ Pour tes futurs projets, mets ces deux valeurs dans la **configuration** (fichie
 
 ```env
 BOTPANEL_URL=http://192.168.1.20:8080
+BOTPANEL_CLE=bp_…
 ```
 
 Et garde une petite fonction `notify(slug)` (voir exemples ci-dessus) que tu appelles
@@ -193,6 +215,10 @@ qu'une seule modification.
 
 ## Dépannage
 
+- **`401`** : la clé manque, est fausse ou a été révoquée/régénérée — crée-en une
+  dans Appareils connectés.
+- **`403`** : la clé existe mais n'a pas le droit « notifications ».
+
 - **`404`** : vérifie que le slug existe bien dans BotPanel (page Notifications) et
   qu'il est écrit exactement pareil (minuscules, underscores).
 - **Connexion refusée / timeout** : le projet n'atteint pas BotPanel — vérifie
@@ -200,3 +226,24 @@ qu'une seule modification.
 - **Rien n'arrive sur Discord alors que la réponse est `200`** : le bot n'est
   peut-être pas connecté, ou le channel de la notification n'existe plus — regarde
   la page **Historique** du panel.
+
+---
+
+## Créer une notification depuis un site (Passerelle)
+
+`POST {BOTPANEL_URL}/api/integration/notifications` (droit **notifications**) :
+
+```json
+{"slug": "recette_prete", "title": "Recette prête", "message": "{var:nom} est prête",
+ "buttons": [{"label": "Ajouter", "action": "webhook", "url": "https://…"}]}
+```
+
+| Code | Signification |
+|------|---------------|
+| `201` | Créée dans le groupe « Passerelle » : `{"ok": true, "id": …}` |
+| `200` | Le slug existe déjà, rien n'est touché : `{"ok": true, "existe": true, "id": …}` |
+| `422` | Données invalides (ex. bouton webhook sans adresse) ou pas de salon : « Choisis le salon par défaut dans BotPanel → Paramètres → Intégrations » |
+
+`channel_id` est facultatif : sans lui, BotPanel prend le salon par défaut de la
+Passerelle (Paramètres → Intégrations). `GET` sur la même adresse liste les
+notifications.

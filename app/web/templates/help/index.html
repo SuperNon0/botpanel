@@ -10,22 +10,22 @@
 <!-- Navigation par thèmes -->
 <div class="help-nav">
   <a class="help-nav-card" href="#demarrage">
-    <span class="help-nav-emoji"><svg class="i s22" aria-hidden="true"><use href="/static/encre/icones.svg#i-zap"/></svg></span>
+    <span class="help-nav-emoji"><svg class="i s22" aria-hidden="true"><use href="/commun/v1/icones.svg#i-zap"/></svg></span>
     <span class="help-nav-t">Démarrage</span>
     <span class="help-nav-d">Créer le bot, connecter Home Assistant</span>
   </a>
   <a class="help-nav-card" href="#utilisation">
-    <span class="help-nav-emoji"><svg class="i s22" aria-hidden="true"><use href="/static/encre/icones.svg#i-bell"/></svg></span>
+    <span class="help-nav-emoji"><svg class="i s22" aria-hidden="true"><use href="/commun/v1/icones.svg#i-bell"/></svg></span>
     <span class="help-nav-t">Utilisation</span>
     <span class="help-nav-d">Notifications, commandes, monitoring</span>
   </a>
   <a class="help-nav-card" href="#api">
-    <span class="help-nav-emoji"><svg class="i s22" aria-hidden="true"><use href="/static/encre/icones.svg#i-plug"/></svg></span>
+    <span class="help-nav-emoji"><svg class="i s22" aria-hidden="true"><use href="/commun/v1/icones.svg#i-plug"/></svg></span>
     <span class="help-nav-t">API</span>
     <span class="help-nav-d">Déclencher une notif depuis un projet</span>
   </a>
   <a class="help-nav-card" href="#admin">
-    <span class="help-nav-emoji"><svg class="i s22" aria-hidden="true"><use href="/static/encre/icones.svg#i-gear"/></svg></span>
+    <span class="help-nav-emoji"><svg class="i s22" aria-hidden="true"><use href="/commun/v1/icones.svg#i-gear"/></svg></span>
     <span class="help-nav-t">Administration</span>
     <span class="help-nav-d">Paramètres, sauvegarde, sécurité</span>
   </a>
@@ -174,6 +174,7 @@
 
   <h4>La requête</h4>
   <pre class="help-code">POST http://IP_BOTPANEL:8080/api/notify
+Authorization: Bearer bp_…
 Content-Type: application/json
 
 { "id": "backup_done" }</pre>
@@ -192,8 +193,7 @@ Message : Durée : {var:duree} · Taille : {var:taille|inconnue}</pre>
     <li><code>{var:nom|défaut}</code> → la valeur, ou <code>défaut</code> si oubliée</li>
   </ul>
 
-  <p class="help-note">Cette route reste <strong>toujours accessible</strong>, même avec la protection par mot de passe :
-     tes projets ne sont jamais bloqués.<br>
+  <p class="help-note">Chaque projet a <strong>sa propre clé</strong> : <a href="/parametres">Paramètres → Intégrations → Appareils connectés</a> → Ajouter un appareil.<br>
      Fichier complet à donner à un développeur (exemples Python, Node.js, PHP, Bash) : <code>docs/API.md</code>.</p>
 </div>
 
@@ -201,38 +201,14 @@ Message : Durée : {var:duree} · Taille : {var:taille|inconnue}</pre>
 <h3 class="help-cat" id="admin">Administration</h3>
 
 <details class="card help-card">
-  <summary><span class="help-arrow">&#9656;</span> Paramètres, mise à jour &amp; redémarrage</summary>
+  <summary><span class="help-arrow">&#9656;</span> Paramètres</summary>
   <div class="help-body">
     <ul>
-      <li><strong>Presets</strong> de couleurs et de channels, réutilisables partout.</li>
-      <li><strong>Mise à jour</strong> : récupère la dernière version depuis GitHub, depuis l'UI.</li>
-      <li><strong>Redémarrage</strong> : relance le service (l'interface revient après quelques secondes).</li>
-      <li><strong>Threads actifs</strong> : liste des fils créés ; supprimer une entrée force la recréation.</li>
+      <li><strong>Couleurs</strong> et <strong>channels favoris</strong>, réutilisables partout.</li>
+      <li><strong>Appareils connectés</strong> : une clé par appareil (Passerelle, Home Assistant, Proxmox…), révocable.</li>
+      <li><strong>Mise à jour</strong>, <strong>Mes données</strong> (export / import) et <strong>Claude</strong> : sections communes de la Passerelle, dans <a href="/parametres">Paramètres</a>.</li>
     </ul>
-  </div>
-</details>
-
-<details class="card help-card">
-  <summary><span class="help-arrow">&#9656;</span> Sauvegarde &amp; migration</summary>
-  <div class="help-body">
-    <p>Dans <a href="/settings">Paramètres → Sauvegarde &amp; migration</a> :</p>
-    <ul>
-      <li><strong>Exporter</strong> : télécharge un fichier JSON de toutes tes données (notifs, commandes, monitoring, presets).</li>
-      <li><strong>Importer</strong> : recharge ce fichier sur une nouvelle instance. Remplace les données existantes.</li>
-    </ul>
-  </div>
-</details>
-
-<details class="card help-card">
-  <summary><span class="help-arrow">&#9656;</span> Compte &amp; sécurité (login)</summary>
-  <div class="help-body">
-    <p>La protection par mot de passe est <strong>optionnelle</strong> (compte unique <code>admin</code>).</p>
-    <ul>
-      <li><strong>Activer / changer / désactiver</strong> : Paramètres → Compte &amp; sécurité.</li>
-      <li><strong>Mot de passe oublié</strong> : sur le serveur, <code>bash deploy/reset_admin.sh</code> puis redémarre.</li>
-      <li>Les routes machine (<code>/api/notify</code>) restent toujours ouvertes.</li>
-    </ul>
-    <p class="help-note">Détails : fichier <code>docs/CONNEXION.md</code> du projet.</p>
+    <p class="help-note">Connexion par la Passerelle (Authentik), sans mot de passe. Détails : <code>docs/CONNEXION.md</code>.</p>
   </div>
 </details>
 

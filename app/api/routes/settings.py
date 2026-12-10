@@ -47,45 +47,51 @@ async def set_channel_presets(payload: list[ChannelPreset]) -> list[ChannelPrese
 
 @router.get("/home-url")
 async def get_home_url() -> dict:
-    url = await repo.get("home_url", "")
-    return {"url": url or ""}
+    """Adresse de la page d'accueil (réglage « page_accueil » du kit, Paramètres → Général)."""
+    from app.kit import lire_page_accueil
+    return {"url": await lire_page_accueil()}
 
 
 @router.put("/home-url")
 async def set_home_url(payload: dict) -> dict:
-    url = str(payload.get("url", "")).strip()
-    await repo.set("home_url", url)
+    from app.kit import regler_page_accueil
+    try:
+        url = await regler_page_accueil(str(payload.get("url", "")))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
     return {"url": url}
 
 
 # ----------------------------------------------------------------------
-# Integration Home Assistant : cle API (cote humain / Parametres) + diagnostic
+# Integration : diagnostic Home Assistant + salon par defaut de la Passerelle
 # ----------------------------------------------------------------------
 @router.get("/integration")
 async def get_integration() -> dict:
-    """Etat de l'integration : cle API, HA joignable, derniere connexion HA."""
-    from app.integration import ensure_api_key, get_last_seen
+    """Etat de l'integration : HA joignable, version de l'API machine, salon de la Passerelle."""
     from app.ha import ha_client
-    from app.api.routes.integration import VERSION
+    from app.api.routes.integration import SALON_PASSERELLE, VERSION
 
-    key = await ensure_api_key()  # cree la cle si elle n'existe pas encore
     try:
         ha_ok = await ha_client.ping()
     except Exception:  # noqa: BLE001
         ha_ok = False
     return {
-        "api_key": key,
         "ha_reachable": bool(ha_ok),
-        "last_seen": await get_last_seen(),  # ISO ou None
         "version": VERSION,
+        "salon_passerelle": str(await repo.get(SALON_PASSERELLE, "") or ""),
     }
 
 
-@router.post("/integration/regenerate")
-async def regenerate_integration_key() -> dict:
-    """Regenere la cle API (l'ancienne cesse de fonctionner)."""
-    from app.integration import regenerate_key
-    return {"api_key": await regenerate_key()}
+@router.put("/passerelle-salon")
+async def set_passerelle_channel(payload: dict) -> dict:
+    """Salon des notifications créées par la Passerelle quand elle n'en donne pas."""
+    from app.api.routes.integration import SALON_PASSERELLE
+
+    salon = str(payload.get("channel_id") or "").strip()
+    if salon and not salon.isdigit():
+        raise HTTPException(422, "Choisis un salon dans la liste.")
+    await repo.set(SALON_PASSERELLE, salon)
+    return {"channel_id": salon}
 
 
 # ----------------------------------------------------------------------

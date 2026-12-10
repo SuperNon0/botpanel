@@ -13,22 +13,22 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api.routes import (
     auth as auth_routes,
-    backup as backup_routes,
+    cles as cles_routes,
     dashboard as dashboard_routes,
     discord as discord_routes,
     ha_hook,
     ha_proxy,
     integration as integration_routes,
     logs,
-    mcp_server,
     monitoring,
     notifications,
     setup as setup_routes,
     settings as settings_routes,
     slash_commands,
-    system as system_routes,
     web,
 )
+from app import cles_api
+from app import kit as K
 from app import passerelle as P
 from app.config import settings
 
@@ -37,34 +37,18 @@ logger = logging.getLogger(__name__)
 
 # Chemins toujours accessibles, meme en mode configuration (sinon on ne pourrait
 # pas afficher /setup, servir le CSS, ni verifier l'etat du service).
-_SETUP_ALLOWED_PREFIXES = ("/setup", "/api/setup", "/static", "/health", "/api/system",
-                           "/manifest.webmanifest", "/apple-touch-icon", "/icones/", "/favicon")
+_SETUP_ALLOWED_PREFIXES = ("/setup", "/api/setup", "/static", "/health")
 
-# Chemins ouverts SANS personne connectee (a declarer dans le hub, sauf les
-# fichiers de l'ecran d'accueil que le hub ouvre deja sur tous les sites).
-# Aucune lecture d'identite ni action d'admin dessus : chacun se protege lui-meme.
-#   - fichiers statiques, sante, manifeste, icones, service worker ;
-#   - /api/notify : declenche une notification (hub, autres sites, HA, Proxmox) ;
-#   - guichet OAuth du MCP (fiches, inscription, jeton) : le kit verifie tout ;
-#   - /api/mcp : verifie le jeton OAuth ou SERVICE_JETONS dans la route.
-_PUBLIC_PREFIXES = (
-    "/static/", "/health", "/favicon", "/manifest.webmanifest", "/apple-touch-icon",
-    "/icones/", "/sw.js",
-    "/api/notify",
-    "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server",
-    "/api/mcp/oauth/inscription", "/api/mcp/oauth/jeton",
-)
-_PUBLIC_EXACT = ("/api/mcp", "/api/mcp/")
-# Page « Autoriser Claude ? » : derriere Authentik (jamais publique), mais ouverte a
-# toute personne connectee : le kit applique PASSERELLE_MCP_POUR lui-meme.
-_PERSONNE_SEULE = ("/api/mcp/oauth/autoriser",)
+# Chemins ouverts SANS personne connectee : fichiers statiques et /health. Les
+# adresses communes (/sante, /statut, manifeste, icones, /commun/, /api/commun/,
+# /api/mcp et son guichet) passent par le kit, qui se protege lui-meme
+# (app/kit.py, `pour_le_kit`). Les chemins machine (/api/notify, /api/integration/*)
+# demandent une cle par appareil (app/cles_api.py).
+_PUBLIC_PREFIXES = ("/static/", "/health")
 
 
 def _est_public(path: str) -> bool:
-    if path in _PUBLIC_EXACT or path.startswith(_PUBLIC_PREFIXES):
-        return True
-    # Ancienne adresse du MCP (/mcp, cle API) : la route decide (MCP_ANCIENNE_ADRESSE).
-    return path == "/mcp" or path.startswith("/mcp/")
+    return path.startswith(_PUBLIC_PREFIXES)
 
 
 async def _setup_guard(request, call_next):
@@ -75,7 +59,7 @@ async def _setup_guard(request, call_next):
     """
     if not settings.is_configured:
         path = request.url.path
-        if not any(path.startswith(p) for p in _SETUP_ALLOWED_PREFIXES):
+        if not any(path.startswith(p) for p in _SETUP_ALLOWED_PREFIXES) and not K.pour_le_kit(path):
             accept = request.headers.get("accept", "")
             if request.method == "GET" and "text/html" in accept:
                 return RedirectResponse("/setup")
@@ -97,33 +81,59 @@ def _refus(request, statut: int, titre: str, texte: str, email: str | None = Non
     return JSONResponse({"detail": texte}, status_code=statut)
 
 
+async def _garde_machine(request, call_next, path: str):
+    """Chemins machine : une cle par appareil, avec le droit du chemin, 120 appels/min."""
+    presentee = cles_api.lire_cle(request.headers)
+    cle = await cles_api.verifier(presentee) if presentee else None
+    if cle is None or cle.revoquee:
+        if presentee:
+            logger.warning("Cle API refusee (%s…) sur %s", cles_api.debut(presentee), path)
+        return JSONResponse({"detail": "Clé API manquante, fausse ou révoquée."}, status_code=401)
+    methode = request.method
+    if cles_api.depasse_limite(cle.id):
+        await cles_api.noter_appel(cle.id, methode, path, 429)
+        return JSONResponse(
+            {"detail": f"Trop d'appels pour la clé « {cle.nom} » : {cles_api.LIMITE_PAR_MINUTE} par minute "
+                       "au plus. Réessaie dans une minute."},
+            status_code=429, headers={"Retry-After": "60"},
+        )
+    droit = cles_api.droit_pour(path)
+    if not cle.a_le_droit(droit):
+        await cles_api.noter_appel(cle.id, methode, path, 403)
+        quoi = f"le droit « {droit} »" if droit else "tous les droits"
+        return JSONResponse(
+            {"detail": f"La clé « {cle.nom} » n'a pas {quoi} (BotPanel → Paramètres → Intégrations "
+                       "→ Appareils connectés)."},
+            status_code=403,
+        )
+    request.state.cle_api = cle
+    response = await call_next(request)
+    await cles_api.noter_appel(cle.id, methode, path, response.status_code)
+    return response
+
+
 async def _auth_guard(request, call_next):
     """Controle d'acces derriere la passerelle Authentik.
 
+    - Machines : /api/notify et /api/integration/* demandent une cle par appareil
+      (app/cles_api.py), jamais une personne. Verifie TOUJOURS.
+    - Adresses communes (kit de la Passerelle) : le kit se protege lui-meme.
     - Personnes : identite lue SEULEMENT via passerelle_auth (X-Passerelle-Cle
-      verifiee), compte retrouve par e-mail (cree s'il manque), role admin requis.
-    - Machines : /api/integration/* (cle X-API-Key de BotPanel ou jeton
-      SERVICE_JETONS), /api/notify et le MCP (chemins publics, voir plus haut).
+      verifiee : cle de site.json, sinon PASSERELLE_CLE), compte retrouve par
+      e-mail (cree s'il manque), role admin requis.
     """
+    K.retenir_boucle()
     path = request.url.path
-    # Endpoints machine de l'integration Home Assistant : cle API (X-API-Key) ou
-    # jeton SERVICE_JETONS, jamais une personne. Verifie TOUJOURS.
-    if path.startswith("/api/integration"):
-        from app.integration import verify_api_key, touch_last_seen
-        if await verify_api_key(request) or P.machine(request):
-            await touch_last_seen()
-            return await call_next(request)
-        return JSONResponse({"detail": "Cle API invalide ou absente."}, status_code=401)
+    if cles_api.chemin_machine(path):
+        return await _garde_machine(request, call_next, path)
 
-    if _est_public(path):
+    if _est_public(path) or K.pour_le_kit(path):
         return await call_next(request)
 
     u = P.utilisateur(request)
     if u is None:
         return _refus(request, 401, "Connexion requise",
                       "BotPanel s'ouvre par la passerelle de super-nono.cc, qui te connecte.")
-    if path.startswith(_PERSONNE_SEULE):
-        return await call_next(request)
     compte = await P.assurer_compte(u)
     request.state.compte = compte
     if not compte.actif:
@@ -154,7 +164,6 @@ def create_app() -> FastAPI:
     # --- API ---
     app.include_router(auth_routes.router, prefix="/api/auth", tags=["auth"])
     app.include_router(setup_routes.router, prefix="/api/setup", tags=["setup"])
-    app.include_router(backup_routes.router, prefix="/api/backup", tags=["backup"])
     app.include_router(dashboard_routes.router, prefix="/api/dashboard", tags=["dashboard"])
     app.include_router(ha_hook.router, prefix="/api", tags=["ha-hook"])
     app.include_router(notifications.router, prefix="/api/notifications", tags=["notifications"])
@@ -163,11 +172,9 @@ def create_app() -> FastAPI:
     app.include_router(ha_proxy.router, prefix="/api/ha", tags=["ha"])
     app.include_router(settings_routes.router, prefix="/api/settings", tags=["settings"])
     app.include_router(integration_routes.router, prefix="/api/integration", tags=["integration"])
-    app.include_router(P.router, tags=["mcp"])
-    app.include_router(mcp_server.router, tags=["mcp"])
+    app.include_router(cles_routes.router, prefix="/api/cles", tags=["cles"])
     app.include_router(discord_routes.router, prefix="/api/discord", tags=["discord"])
     app.include_router(logs.router, prefix="/api/logs", tags=["logs"])
-    app.include_router(system_routes.router, prefix="/api/system", tags=["system"])
 
     # --- Site web (Jinja templates) ---
     app.include_router(web.router, tags=["web"])
@@ -187,6 +194,12 @@ def create_app() -> FastAPI:
     async def _health() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.on_event("startup")
+    async def _retenir_boucle() -> None:
+        K.retenir_boucle()
+
+    # --- Kit de la Passerelle : monte EN DERNIER, a la racine (il prend le reste).
+    K.monter(app)
     return app
 
 

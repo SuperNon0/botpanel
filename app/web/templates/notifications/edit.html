@@ -148,7 +148,7 @@
       <div style="display:flex; align-items:center; gap:0.6rem;">
         <span id="resolve-status" class="hint" style="margin:0;"></span>
         <button type="button" class="btn btn-secondary btn-small" id="btn-refresh-preview"
-                title="Récupérer les vraies valeurs Home Assistant"><svg class="i s16" aria-hidden="true"><use href="/static/encre/icones.svg#i-refresh"/></svg>Valeurs HA</button>
+                title="Récupérer les vraies valeurs Home Assistant"><svg class="i s16" aria-hidden="true"><use href="/commun/v1/icones.svg#i-refresh"/></svg>Valeurs HA</button>
       </div>
     </div>
     <div class="embed-preview" id="preview">
@@ -297,7 +297,6 @@ const PVE_SAMPLE = {
   job_id:"ovh-sync", remote:"self", remote_store:"ovh-offsite",
 };
 let proxmoxMode = false;
-let proxmoxApiKey = "";
 let lastEditable = document.getElementById("f-message");
 
 form.addEventListener("focusin", (e) => {
@@ -326,7 +325,7 @@ function buildProxmoxHelp() {
   const origin = window.location.origin;
   const slug = (document.querySelector("[name=slug]").value || "").trim() || "<slug>";
   const url = `${origin}/api/integration/proxmox/${slug}`;
-  const header = `X-API-Key: ${proxmoxApiKey || "<ta-clé-API>"}`;
+  const header = "Authorization: Bearer <clé de l'appareil « Proxmox »>";
   // NB : on assemble par concaténation pour ne pas écrire la double-accolade
   // ouvrante en clair (Jinja rend cette page et l'interpréterait).
   const OB = "{";
@@ -338,7 +337,7 @@ function buildProxmoxHelp() {
     html:
       '<p>Proxmox VE / PBS envoie la notification <b>directement</b> à BotPanel (aucun script). Tout se configure dans <b>Datacenter → Notifications</b>.</p>' +
       '<div class="hbox hbox-tip"><b>1.</b> Ajoute une cible <b>Webhook</b> avec l\'URL ci-dessous.<br>' +
-      '<b>2.</b> Ajoute l\'en-tête <code>X-API-Key</code> (ta clé BotPanel).<br>' +
+      '<b>2.</b> Ajoute l\'en-tête <code>Authorization</code> avec la clé d\'un appareil « Proxmox » (Paramètres → Intégrations → Appareils connectés, droit Home Assistant et Proxmox).<br>' +
       '<b>3.</b> Mets le <b>corps</b> ci-dessous (format 3 lignes, ultra-robuste).<br>' +
       '<b>4.</b> Ajoute un <b>Matcher</b> pour router tes backups / sync vers cette cible.</div>' +
       cb("URL (webhook)", url) + cb("En-tête", header) + cb("Corps (Body)", body) +
@@ -361,7 +360,6 @@ function setProxmoxMode(on) {
 
 document.getElementById("msg-proxmox").addEventListener("click", () => setProxmoxMode(!proxmoxMode));
 document.querySelector("[name=slug]").addEventListener("input", () => { if (proxmoxMode) buildProxmoxHelp(); });
-(async () => { try { const d = await API.get("/settings/integration"); proxmoxApiKey = d.api_key || ""; buildProxmoxHelp(); } catch (e) {} })();
 
 function detectProxmox() {
   const hay = [document.getElementById("f-title").value, document.getElementById("f-message").value,

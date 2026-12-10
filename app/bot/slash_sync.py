@@ -46,6 +46,10 @@ def _make_callback(command: SlashCommand):
             )
             return
 
+        if cmd.action_type == "webhook":
+            await _run_webhook_command(interaction, cmd)
+            return
+
         await interaction.response.defer(ephemeral=cmd.response_ephemeral, thinking=True)
         try:
             await _execute_action(cmd)
@@ -71,6 +75,59 @@ def _make_callback(command: SlashCommand):
         await _log_command(interaction, cmd, success=True)
 
     return _callback
+
+
+def webhook_context(cmd: SlashCommand, user, channel_id) -> tuple[dict, dict]:
+    """(contexte, variables) d'une commande webhook.
+
+    Les commandes n'ont pas d'options : les variables sont celles de l'appel
+    ({var:user}, {var:user_id}, {var:channel_id}, {var:commande}).
+    """
+    variables = {
+        "commande": cmd.name,
+        "user": str(user) if user else "",
+        "user_id": str(user.id) if user else "",
+        "channel_id": str(channel_id) if channel_id else "",
+    }
+    context = {
+        "event": "slash_command",
+        "source": "command",
+        "source_id": cmd.id,
+        "source_name": cmd.name,
+        "command": cmd.name,
+        "user": {"id": str(user.id), "name": str(user)} if user else None,
+        "channel_id": str(channel_id) if channel_id else None,
+    }
+    return context, variables
+
+
+async def call_command_webhook(cmd: SlashCommand, user=None, channel_id=None) -> str:
+    """Appelle l'adresse d'une commande webhook (meme POST signe que les boutons).
+
+    Renvoie le texte a montrer : le `message` du site, sinon la reponse de la
+    commande. Leve WebhookError avec un message clair (« le site a repondu 404 »).
+    """
+    from app.bot.webhooks import call_webhook
+
+    context, variables = webhook_context(cmd, user, channel_id)
+    answer = await call_webhook(cmd.url or "", data_json=cmd.ha_data_json, variables=variables, context=context)
+    return answer or (cmd.response_message or "").strip() or f"\u2705 /{cmd.name} execute."
+
+
+async def _run_webhook_command(interaction: discord.Interaction, cmd: SlashCommand) -> None:
+    """Commande webhook : reponse ephemere (le message du site, ou l'erreur en clair)."""
+    from app.bot.webhooks import WebhookError
+
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    try:
+        text = await call_command_webhook(cmd, interaction.user, interaction.channel_id)
+    except WebhookError as exc:
+        logger.warning("Commande webhook /%s : %s", cmd.name, exc)
+        await _log_command(interaction, cmd, success=False, detail=f"webhook -> {exc}")
+        await interaction.followup.send(f"\u274c Erreur : {exc}", ephemeral=True)
+        return
+    await interaction.followup.send(text[:2000], ephemeral=True)
+    await _log_command(interaction, cmd, success=True, detail="webhook")
 
 
 async def _log_command(
@@ -145,6 +202,14 @@ async def _execute_action(cmd: SlashCommand) -> None:
     """Execute l'action associee a une commande slash."""
     if cmd.action_type == "message":
         return  # la commande se contente de repondre
+
+    if cmd.action_type == "webhook":
+        from app.bot.webhooks import WebhookError
+        try:
+            await call_command_webhook(cmd)
+        except WebhookError as exc:
+            raise HomeAssistantError(str(exc)) from exc
+        return
 
     if cmd.action_type == "service":
         await call_ha_service(cmd.ha_service, cmd.ha_entity_id, cmd.ha_data_json)

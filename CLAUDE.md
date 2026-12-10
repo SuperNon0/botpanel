@@ -17,22 +17,28 @@ pour toute contribution.
   « pour plus tard », « pour la V2 »…), **la consigner dans `docs/V2-ROADMAP.md`**
   (quoi + pourquoi + décisions prises), pour ne rien perdre entre les sessions.
 - Y sont déjà notés : intégration Home Assistant (notifications en entités +
-  action avec autocomplétion, **sans pousser de valeurs depuis HA**), clé API
-  (`X-API-Key`) sur `/api/notify` + webhooks (à faire avec l'HA).
+  action avec autocomplétion, **sans pousser de valeurs depuis HA**), options des
+  commandes slash, vérification des pages FastAPI par l'outil `site` du kit.
 - Quand une idée de la roadmap est implémentée, la **retirer de la roadmap** et la
   documenter dans le README.
 
 ## Sécurité (ne pas régresser)
 - **Plus de Cloudflare Access, de JWT Cloudflare, de page de connexion ni de mot
   de passe** dans BotPanel : ne pas les réintroduire (voir la partie Connexion).
-- Identité lue **uniquement** par `app/passerelle_auth.py` (via `app/passerelle.py`),
-  avec contrôle de `X-Passerelle-Cle`. Ne jamais lire `X-Authentik-*` ailleurs.
+- Identité lue **uniquement** par `passerelle_auth.py` du kit (`app/passerelle_kit/`,
+  via `app/passerelle.py`), avec contrôle de `X-Passerelle-Cle` (`cles_acceptees()` :
+  clé de `site.json` écrit par l'agent, sinon `PASSERELLE_CLE`). Ne jamais lire
+  `X-Authentik-*` ailleurs.
 - BotPanel est réservé au rôle `admin` (groupe « authentik Admins »), comptes par
   e-mail dans la table `comptes`. L'ancienne table `admin_auth` est supprimée (choix de Noë, 2026-12-04).
-- Les **routes machine** restent ouvertes sans personne connectée et se
-  protègent elles-mêmes : `/api/notify` (jeton `SERVICE_JETONS` accepté,
-  obligatoire avec `NOTIFY_JETON_REQUIS=1`), `/api/integration/*` (clé `X-API-Key`
-  ou `SERVICE_JETONS`), `/api/mcp` (OAuth ou `SERVICE_JETONS`).
+- Les **routes machine** (`/api/notify`, `/api/integration/*`) demandent **toujours
+  une clé par appareil** (`app/cles_api.py`, garde `_garde_machine` de
+  `app/api/server.py`) : `Authorization: Bearer bp_…` ou `X-API-Key`, jamais dans
+  l'URL ni en clair dans les logs (6 premiers caractères au plus) ; seule l'empreinte
+  SHA-256 est en base, comparée avec `hmac.compare_digest`. Droits `notifications`,
+  `monitoring`, `integration` ; 401 sans clé / clé révoquée, 403 sans le droit, 429
+  au-delà de 120 appels/min. Plus de `SERVICE_JETONS` ni de `NOTIFY_JETON_REQUIS`
+  (repris une fois en clés au démarrage). `/api/mcp` : OAuth de Claude (kit).
 - BotPanel EST le service de notifications : il envoie vers Discord lui-même. Les
   boutons webhook signent (`X-BotPanel-Signature`, format de `signature_valide()`).
 
@@ -43,38 +49,68 @@ pour toute contribution.
 ## Tests
 - Vérifier au minimum : import de l'app (`create_app()`), et les garanties de
   sécurité (`tests/test_access_regressions.py` : faux `X-Authentik-*` sans la clé
-  → 401, membre → 403, `/api/notify` et `/api/integration` ouverts aux machines,
-  MCP OAuth de bout en bout).
-- Dépendances : Python 3.11 ; installer `requirements.txt` **sans** `audioop-lts`
-  (incompatible < 3.13).
+  → 401, membre → 403, `/api/notify` et `/api/integration` avec clé d'appareil,
+  MCP OAuth de bout en bout ; `tests/test_cles_api.py` : 401/403/429, clé jamais
+  en clair, reprise des anciennes clés). `tests/conftest.py` isole le kit (pas de
+  vrai `site.json`).
+- Dépendances : Python 3.11 ; `requirements.txt` n'installe `audioop-lts` qu'à
+  partir de Python 3.13 (marqueur). Le module Home Assistant se teste sans HA
+  (`tests/test_ha_component.py`, modules de remplacement).
 
-## Design (Encre, kit 1.2)
-1. `design-encre/` = copie **sans modification** de `passerelle/hub/hub/static/encre/`
-   (dépôt SuperNon0/site). Les fichiers servis sont dans `app/web/static/encre/`.
-   Ce qui est propre à BotPanel va dans `app/web/static/css/botpanel.css`.
-2. **Pas de style « Verre »** (choix de Noë, 2026-12-03, retiré du kit en 1.2) : Réglages → Apparence ne propose que la couleur d'accent et le
-   thème. Le script du `<head>` (`_encre_head.html`, clé localStorage
-   « encre-apparence ») pose accent et thème avant l'affichage et pose **toujours**
-   `data-theme`, même en automatique. `<html data-accent-defaut="lavande" data-style-defaut="encre">`.
-3. Ordre dans le `<head>` : script d'apparence, `polices.css`, `encre.css`,
-   `botpanel.css`, `encre.js` en `defer`.
-4. Toutes les pages étendent `base.html` : menu de gauche sur ordinateur, barre
+## Panel de la Passerelle (kit, depuis la 2.0.0)
+1. `app/passerelle_kit/` = `passerelle_kit.py`, `passerelle_auth.py`, `LISEZMOI.md`,
+   `cas.json` copiés **sans modification** depuis SuperNon0/site
+   (`passerelle/kits/python/`, `passerelle/kits/cas.json`,
+   `passerelle/hub/hub/static/kit/`). **Ne jamais les modifier** : s'il manque
+   quelque chose, le dire à Noë.
+2. `app/kit.py` : appli Flask qui ne porte que le kit (`Kit(id="botpanel",
+   identite="seul")`), montée **en dernier** à la racine de FastAPI (a2wsgi). Le kit
+   sert `/commun/v1/…`, `/api/commun/…`, `/sante`, `/statut`, manifeste, icônes,
+   `/sw.js`, `/reglages`, `/api/mcp` + guichet OAuth : ne pas recréer ces routes en
+   FastAPI. `_auth_guard` les laisse passer (`K.pour_le_kit`). Pour appeler du code
+   async depuis le kit : `executer(coro)` (une seule fonction,
+   `run_coroutine_threadsafe(...).result(timeout=20)`).
+3. Mise à jour, Mes données (`kit.donnees`, format `botpanel-export/1`, anciens
+   exports encore lus), Apparence, Mon compte, Sur le téléphone, Claude : sections
+   communes du kit. Plus de mise à jour maison (`deploy/update.sh` supprimé).
+4. Outils Claude : schémas dans `app/mcp_outils.py`, déclarés par `kit.outil` dans
+   `app/kit.py` (mêmes noms et paramètres, `genre` lire/modifier/supprimer, titre en
+   français). Suppression = `confirm="OUI"`. Nouvel outil → l'ajouter à `TOOLS`,
+   `HANDLERS` **et** `TITRES_OUTILS`.
+5. `passerelle.json` (racine) décrit le site à l'agent ; `nouveautes.json` (racine,
+   la plus récente d'abord) donne la version : à compléter à chaque version.
+
+## Design (interface commune de la Passerelle)
+1. Chaque page met dans son `<head>` (`_tete.html`) `/commun/v1/commun.css?v=…` et
+   `/commun/v1/commun.js?v=…` (thème Encre servi par le kit), puis `botpanel.css`.
+   Plus de copie d'Encre dans le dépôt. Ce qui est propre à BotPanel va dans
+   `app/web/static/css/botpanel.css`.
+2. **Pas de style « Verre »**, pas de vert ajouté : le thème Encre tel quel.
+3. Toutes les pages étendent `base.html` : menu de gauche sur ordinateur, barre
    d'onglets `.tabbar` sur téléphone (collée en bas, choix antérieur de Noë),
-   feuille « Plus », recherche rapide. Réglages en liste (brique `reglages`).
-   Couleurs **uniquement** par les jetons de `:root` (n'en inventer aucune), jamais
-   d'`alert()`, `confirm()` ou `prompt()` (utiliser `Encre.toast` / `confirmBox` /
-   `Encre.demander`). Vérifier la liste de la section 11 du LISEZMOI.
-5. Écran d'accueil : `/manifest.webmanifest`, `/icones/…`, `/apple-touch-icon.png`
-   à ces adresses exactes (ouvertes sans connexion par le hub).
+   feuille « Plus », recherche rapide. Couleurs **uniquement** par les jetons de
+   `:root`, jamais d'`alert()`, `confirm()` ou `prompt()` (`Encre.toast` /
+   `Encre.confirmer` / `Encre.demander`). Pas d'emoji dans l'interface du site
+   (permis dans les messages Discord).
+4. Paramètres (`/parametres`, page commune) : sections BotPanel déclarées dans
+   `app/kit.py` (Général en `Reglage`, Couleurs / Channels Discord / Intégrations en
+   `libre=True` dessinées par `Commun.section` dans `static/js/parametres.js`).
+   Chaque explication dans un « ? » (`<button type="button" class="q" data-t="…"
+   data-d="…">?</button>`), un seul bouton principal, le reste dans « ⋯ »
+   (`Encre.menu`).
+5. Écran d'accueil : `/manifest.webmanifest`, `/icone-192.png`, `/icone-512.png`,
+   `/icone-maskable.png`, `/apple-touch-icon.png` (fichiers dans
+   `app/web/static/icones/`), servis par le kit.
 
 ## Connexion : passerelle Authentik (super-nono.cc)
 
 > Bloc repris de `CLAUDE-passerelle.md` (kit de SuperNon0/site). Dans BotPanel
-> (FastAPI, pas Flask) : le kit est `app/passerelle_auth.py` (copié tel quel),
-> l'adaptateur est `app/passerelle.py` (`utilisateur(request)`, `machine(request)`,
-> `assurer_compte`, `acces_mcp`, routes du guichet), et le garde `_auth_guard` de
-> `app/api/server.py` tient lieu de `@admin_requis` (liste des chemins publics :
-> `_PUBLIC_PREFIXES` / `_PUBLIC_EXACT`).
+> (FastAPI, pas Flask) : le kit est dans `app/passerelle_kit/` (copié tel quel),
+> l'adaptateur est `app/passerelle.py` (`utilisateur(request)`, `assurer_compte`),
+> le MCP et son guichet sont servis par le kit (`app/kit.py`), et le garde
+> `_auth_guard` de `app/api/server.py` tient lieu de `@admin_requis` (chemins
+> publics : `_PUBLIC_PREFIXES`, adresses du kit : `K.pour_le_kit`). Les machines
+> utilisent des clés par appareil (`app/cles_api.py`), pas `SERVICE_JETONS`.
 
 Ce site est publié derrière la passerelle de Noë (Authentik). Règles à respecter :
 
@@ -122,14 +158,16 @@ Ce site est publié derrière la passerelle de Noë (Authentik). Règles à resp
 - Tout nouveau chemin public doit être ajouté dans le hub (Sites → le site →
   Chemins ouverts sans connexion) et signalé à Noë.
 - Notifications : via BotPanel (`POST {BOTPANEL_URL}/api/notify`, adresse locale), jamais Discord en direct.
-- Dev local : `PASSERELLE_CLE` vide + `PASSERELLE_DEV_EMAIL=...` (+ `PASSERELLE_DEV_ADMIN=1`).
-- Variables `.env` : `PASSERELLE_CLE`, `SERVICE_JETONS` (format `nom:jeton,nom2:jeton2`, jetons d'au moins 24 caractères).
+- Dev local : `PASSERELLE_CLE` vide + `PASSERELLE_DEV_EMAIL=...` (+ `PASSERELLE_DEV_ADMIN=1`),
+  sans `site.json` (`PASSERELLE_SITE_JSON` vers un fichier absent).
+- Variables `.env` : `PASSERELLE_CLE`, `PASSERELLE_SITE_JSON`, `PASSERELLE_DONNEES`.
+  Les machines ont des clés par appareil (Paramètres → Intégrations → Appareils connectés).
 
 Guides complets : `passerelle/docs/brancher-un-projet.md` et `passerelle/docs/mcp-oauth.md` du dépôt SuperNon0/site.
 
 ## Stack (rappel)
 FastAPI + uvicorn + discord.py dans une même boucle asyncio ; SQLite/aiosqlite ;
-templates Jinja2 ; design « encre » (kit dans `design-encre/`, servi depuis
-`app/web/static/encre/` ; couche panel `static/css/botpanel.css`). Couleurs
-uniquement via les jetons de `encre.css`, jamais d'`alert/confirm/prompt`
-(utiliser `Encre.toast` / `confirmBox` / `Encre.demander`).
+templates Jinja2 ; kit de la Passerelle (Flask via a2wsgi) ; interface commune
+`/commun/v1/` + couche panel `static/css/botpanel.css`. Couleurs uniquement via les
+jetons, jamais d'`alert/confirm/prompt` (`Encre.toast` / `Encre.confirmer` /
+`Encre.demander`).

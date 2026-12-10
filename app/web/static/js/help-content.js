@@ -116,6 +116,7 @@ window.BP_HELP["command_action"] = {
     '<li><b>scène</b> — active une scène HA.</li>' +
     '<li><b>notification</b> — envoie une notification BotPanel par son slug.</li>' +
     '<li><b>répondre seulement</b> — aucune action, le bot répond juste (ex. afficher une température).</li>' +
+    '<li><b>webhook</b> — POST signé vers l\'adresse d\'un site (comme les boutons webhook) ; la réponse du site s\'affiche en message éphémère.</li>' +
     '</ul>' +
     '<div class="hbox hbox-warn">Les noms <code>ha</code> et <code>clear</code> sont réservés.</div>',
 };
@@ -170,50 +171,13 @@ window.BP_HELP["notif_intro"] = {
 };
 
 /* ---------- Paramètres ---------- */
-window.BP_HELP["integration_key"] = {
-  title: "Clé API",
-  html:
-    '<p>Clé secrète qui permet au <b>module Home Assistant</b> de se connecter à BotPanel (en-tête <code>X-API-Key</code> sur <code>/api/integration/…</code>).</p>' +
-    '<div class="hbox hbox-tip"><b>Home Assistant</b> : colle-la à l\'ajout de l\'intégration BotPanel (URL + clé). Un jeton <code>SERVICE_JETONS</code> du <code>.env</code> marche aussi.</div>' +
-    '<div class="hbox hbox-info">Masquée par défaut : <b>Afficher</b> pour la voir, <b>Copier</b> pour la copier sans l\'afficher.</div>' +
-    '<div class="hbox hbox-warn"><b>Régénérer</b> invalide l\'ancienne clé : il faudra la remettre dans Home Assistant.</div>' +
-    '<div class="hbox hbox-info">Les webhooks simples (<code>/api/notify</code>) fonctionnent <b>sans</b> cette clé.</div>',
-};
-
 window.BP_HELP["ha_integration"] = {
   title: "Intégration Home Assistant",
   html:
     '<p>Le <b>module BotPanel pour Home Assistant</b> ajoute des boutons, des capteurs et une action pour envoyer tes notifications depuis HA.</p>' +
     '<ul><li><b>HA joignable</b> : BotPanel arrive à parler à Home Assistant.</li>' +
-    '<li><b>Module connecté</b> : dernière fois que le module HA a contacté BotPanel (vert = il y a moins de 5 min).</li></ul>' +
-    '<div class="hbox hbox-tip">Installation : dossier <code>custom_components/botpanel/</code> du dépôt (compatible HACS), puis ajoute l\'intégration avec l\'URL de BotPanel + la <b>Clé API</b>.</div>',
-};
-
-window.BP_HELP["pwa_install"] = {
-  title: "Ajouter à l'écran d'accueil",
-  html:
-    '<p>BotPanel s\'ouvre alors en plein écran, comme une app, avec l\'icône affichée ici.</p>' +
-    '<ul>' +
-    '<li><b>iPhone / iPad</b> : dans <b>Safari</b>, bouton <b>Partager</b> (carré avec une flèche), puis <b>Sur l\'écran d\'accueil</b> et <b>Ajouter</b>.</li>' +
-    '<li><b>Android</b> : le bouton <b>Installer</b> apparaît ici quand Chrome le permet. Sinon, menu <b>⋮</b> puis <b>Installer l\'application</b> ou <b>Ajouter à l\'écran d\'accueil</b>.</li>' +
-    '<li><b>Ordinateur</b> (Chrome, Edge) : bouton <b>Installer</b> ici, ou icône d\'installation à droite de la barre d\'adresse.</li>' +
-    '</ul>' +
-    '<div class="hbox hbox-tip">Une ancienne icône (capture d\'écran, lettre) ? Supprime le raccourci de l\'écran d\'accueil, recharge cette page, puis ajoute-le à nouveau.</div>' +
-    '<div class="hbox hbox-info">Le manifeste et les icônes restent lisibles sans connexion (la passerelle les laisse passer) : le raccourci prend bien l\'icône de BotPanel.</div>',
-};
-
-window.BP_HELP["home_url"] = {
-  title: "URL d'accueil",
-  html:
-    '<p>Depuis la page d\'<b>accueil</b>, un clic sur le logo t\'envoie vers cette adresse (ex. ton Home Assistant, ton NAS…).</p>' +
-    '<div class="hbox hbox-info">Depuis les autres pages, le logo ramène toujours à l\'accueil.</div>',
-};
-
-window.BP_HELP["update"] = {
-  title: "Mise à jour",
-  html:
-    '<p>Récupère la dernière version (<code>git pull</code>), réinstalle les dépendances puis redémarre le service. La page se recharge toute seule au retour du bot.</p>' +
-    '<div class="hbox hbox-tip">Aussi possible depuis Claude avec les outils MCP <code>check_update</code> / <code>update_site</code> (avec point de retour arrière).</div>',
+    '<li><b>Module connecté</b> : voir « Utilisée il y a … » sur sa clé, dans Appareils connectés.</li></ul>' +
+    '<div class="hbox hbox-tip">Installation : dossier <code>custom_components/botpanel/</code> du dépôt (compatible HACS), puis ajoute l\'intégration avec l\'URL de BotPanel + une clé d\'appareil (Appareils connectés).</div>',
 };
 
 window.BP_HELP["color_presets"] = {
@@ -242,16 +206,6 @@ window.BP_HELP["threads"] = {
   html:
     '<p>Quand une notification est en mode <b>Thread</b> ou <b>Forum</b>, elle est rangée dans un fil (ou post) portant le nom de son groupe. La liste montre ceux que BotPanel a créés.</p>' +
     '<div class="hbox hbox-tip"><b>Réinitialiser</b> force la création d\'un nouveau fil au prochain envoi — utile si tu l\'as supprimé à la main sur Discord.</div>',
-};
-
-window.BP_HELP["backup"] = {
-  title: "Sauvegarde & migration",
-  html:
-    '<ul>' +
-    '<li><b>Exporter</b> : télécharge un fichier JSON avec toute ta configuration (notifications, commandes, monitoring, couleurs, channels…).</li>' +
-    '<li><b>Importer</b> : recharge ce fichier, pour restaurer une sauvegarde ou passer sur une nouvelle instance de BotPanel.</li>' +
-    '</ul>' +
-    '<div class="hbox hbox-warn">L\'import <b>remplace</b> toute la configuration actuelle. L\'historique et les états Discord ne sont ni exportés ni touchés.</div>',
 };
 
 /* ---------- Setup (assistant) ---------- */
@@ -286,24 +240,10 @@ window.BP_HELP["api_usage"] = {
   title: "Déclencher une notif depuis un projet (API)",
   html:
     '<p>Tu crées la notif <b>ici</b> (avec un slug), et n\'importe quel projet la déclenche par une simple requête HTTP.</p>' +
-    _cb("Requête", "POST http://IP_BOTPANEL:8080/api/notify\nContent-Type: application/json\n\n{ \"id\": \"backup_done\" }") +
+    _cb("Requête", "POST http://IP_BOTPANEL:8080/api/notify\nAuthorization: Bearer bp_…\nContent-Type: application/json\n\n{ \"id\": \"backup_done\" }") +
     '<p>Avec du texte qui change, mets des <code>{var:nom}</code> dans la notif et envoie les valeurs :</p>' +
     _cb("Avec variables", "{ \"id\": \"backup_done\",\n  \"vars\": { \"vmid\": \"100\", \"duree\": \"2m34s\" } }") +
-    '<div class="hbox hbox-ok">Cette route reste <b>ouverte aux machines</b>, sans connexion : tes projets ne sont jamais bloqués. Un jeton <code>Authorization: Bearer …</code> (SERVICE_JETONS) est accepté.</div>' +
+    '<div class="hbox hbox-warn">Chaque appareil a <b>sa propre clé</b> : Paramètres → Intégrations → Appareils connectés → Ajouter un appareil (droit « notifications »).</div>' +
     '<div class="hbox hbox-info">Guide complet (Python, Node, PHP, Bash) : <code>docs/API.md</code>.</div>',
 };
 
-/* ---------- Serveur MCP (piloter BotPanel depuis Claude) ---------- */
-window.BP_HELP["mcp"] = {
-  title: "Claude (connecteur MCP)",
-  html:
-    '<p>Claude pilote BotPanel : notifications, commandes, monitoring, historique, mise à jour du site.</p>' +
-    '<p class="help-label">Brancher Claude</p>' +
-    '<ul><li>Claude → Paramètres → <b>Connecteurs</b> → <b>Ajouter un connecteur personnalisé</b>.</li>' +
-    '<li>Adresse : <code>https://botpanel.super-nono.cc/api/mcp</code>, <b>Client ID et secret vides</b>.</li>' +
-    '<li><b>Se connecter</b> → connexion Authentik → <b>Autoriser</b>.</li></ul>' +
-    _cb("Claude Code", "claude mcp add --transport http botpanel https://botpanel.super-nono.cc/api/mcp") +
-    '<div class="hbox hbox-info">Réservé au groupe « authentik Admins » (réglable par <code>PASSERELLE_MCP_POUR</code>). Un compte suspendu dans Réglages → Comptes coupe aussi Claude.</div>' +
-    '<div class="hbox hbox-warn"><b>Déconnecter Claude</b> rend caducs tous les jetons : il faudra refaire « Se connecter ».</div>' +
-    '<div class="hbox hbox-info">Guide complet : <code>docs/MCP.md</code>.</div>',
-};

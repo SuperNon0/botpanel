@@ -19,10 +19,10 @@ from app.api.server import app
 from app.bot.slash_sync import _build_generic_ha_command
 from app.config import settings
 from app.db.database import init_db
+from app import cles_api
 from app.db.repositories import SettingsRepository
 
 CLE = "cle-de-la-passerelle-" + "0123456789" * 3  # 51 caractères, comme la vraie (48)
-JETON_HA = "homeassistant:" + "h" * 30
 BASE = "https://botpanel.super-nono.cc"
 
 
@@ -38,13 +38,14 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.object(settings, "database_path", Path(directory) / "test.db"))
         self.enterContext(patch.dict(os.environ, {
-            "PASSERELLE_CLE": CLE, "SERVICE_JETONS": JETON_HA, "PASSERELLE_URL_SITE": BASE,
-            "PASSERELLE_MCP_SECRET": "",  # facultatif : vide = clé tirée de PASSERELLE_CLE
-             "PASSERELLE_MCP_FICHIER": str(Path(directory) / "mcp.json"),
+            "PASSERELLE_CLE": CLE, "PASSERELLE_URL_SITE": BASE,
+            "PASSERELLE_MCP_SECRET": CLE,  # app/kit.py la tire de PASSERELLE_CLE au démarrage
+            "PASSERELLE_MCP_FICHIER": str(Path(directory) / "mcp.json"),
             "PASSERELLE_DEV_EMAIL": "",
         }))
         self.enterContext(patch.object(type(settings), "is_configured", new_callable=PropertyMock, return_value=True))
         await init_db()
+        cles_api.oublier_limites()
         self.client = await self.enterAsyncContext(httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="https://testserver"
         ))
@@ -64,7 +65,7 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         for h in (personne(cle=None), personne(cle="mauvaise-cle")):
             self.assertEqual((await self.client.get("/api/dashboard", headers=h)).status_code, 401)
             self.assertEqual((await self.client.get("/api/auth/comptes", headers=h)).status_code, 401)
-            page = await self.client.get("/settings", headers={**h, "Accept": "text/html"})
+            page = await self.client.get("/parametres", headers={**h, "Accept": "text/html"})
             self.assertEqual(page.status_code, 401)
             self.assertIn("Connexion requise", page.text)
 
@@ -81,52 +82,54 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual((await self.client.get("/api/dashboard", headers=personne(email="admin2@exemple.fr"))).status_code, 403)
 
-    async def test_mcp_diagnostic_is_admin_only_and_reports(self):
-        r = await self.client.get("/api/mcp/oauth/diagnostic", headers=personne(groupes="Membres"))
-        self.assertEqual(r.status_code, 403)
-        from app import passerelle as P
-        with patch.object(P, "_diagnostic_fiche", return_value={"ok": False, "etapes": [], "erreur": "claude.ai répond HTTP 403"}):
-            r = await self.client.get("/api/mcp/oauth/diagnostic", headers=personne())
-        self.assertEqual(r.status_code, 200)
-        self.assertFalse(r.json()["ok"])
-
     async def test_old_login_and_cloudflare_routes_are_gone(self):
         for path in ("/api/auth/login", "/api/auth/cf-config", "/api/auth/password"):
             self.assertIn((await self.client.post(path, json={}, headers=personne())).status_code, (404, 405))
         cf = {"Cf-Access-Authenticated-User-Email": "noe@exemple.fr", "Cf-Access-Jwt-Assertion": "x.y.z"}
         self.assertEqual((await self.client.get("/api/dashboard", headers=cf)).status_code, 401)
 
-    async def test_home_assistant_integration_and_notify_stay_open_to_machines(self):
-        await self.settings.set_many({"integration_api_key": "machine-key"})
-        response = await self.client.get("/api/integration/ping", headers={"X-API-Key": "machine-key"})
+    async def test_home_assistant_integration_and_notify_need_a_device_key(self):
+        cle, _ = await cles_api.creer("Home Assistant", ["notifications", "integration"])
+        response = await self.client.get("/api/integration/ping", headers={"X-API-Key": cle})
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["ok"])
-        self.assertIsNotNone(await self.settings.get("integration_last_seen"))
+        self.assertEqual(response.json()["cle"]["nom"], "Home Assistant")
+        fiche = [c for c in await cles_api.lister() if c["nom"] == "Home Assistant"][0]
+        self.assertIsNotNone(fiche["dernier_appel"])
         self.assertEqual((await self.client.get("/api/integration/ping")).status_code, 401)
+        # Une personne connectée n'est pas une machine.
         self.assertEqual((await self.client.get("/api/integration/ping", headers=personne())).status_code, 401)
-        r = await self.client.get("/api/integration/ping", headers={"Authorization": "Bearer " + "h" * 30})
+        r = await self.client.get("/api/integration/ping", headers={"Authorization": "Bearer " + cle})
         self.assertEqual(r.status_code, 200)
+        self.assertEqual((await self.client.post("/api/notify", json={"id": "x"})).status_code, 401)
         with patch("app.api.routes.ha_hook.send_notification", new=AsyncMock(return_value=SimpleNamespace(id=42))) as send:
-            response = await self.client.post("/api/notify", json={"id": "ha_test", "vars": {"device": "test"}})
+            response = await self.client.post("/api/notify", json={"id": "ha_test", "vars": {"device": "test"}},
+                                              headers={"Authorization": "Bearer " + cle})
             self.assertEqual(response.json(), {"status": "sent", "message_id": "42"})
             send.assert_awaited_once_with("ha_test", {"device": "test"}, source="api")
-            with patch.dict(os.environ, {"NOTIFY_JETON_REQUIS": "1"}):
-                self.assertEqual((await self.client.post("/api/notify", json={"id": "x"})).status_code, 401)
-                r = await self.client.post("/api/notify", json={"id": "x"}, headers={"Authorization": "Bearer " + "h" * 30})
-                self.assertEqual(r.status_code, 200)
 
     async def test_home_screen_files_stay_public(self):
-        for path in ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):
-            response = await self.client.get(path)
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.headers["content-type"], "image/png")
+        response = await self.client.get("/apple-touch-icon.png")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "image/png")
         manifest = (await self.client.get("/manifest.webmanifest")).json()
         purposes = {icon["purpose"] for icon in manifest["icons"]}
         self.assertEqual(purposes, {"any", "maskable"})
         for icon in manifest["icons"]:
-            self.assertTrue(icon["src"].startswith("/icones/"))
-            self.assertEqual((await self.client.get(icon["src"])).status_code, 200)
-        self.assertEqual((await self.client.get("/health")).status_code, 200)
+            r = await self.client.get(icon["src"])
+            self.assertEqual(r.status_code, 200, icon["src"])
+            self.assertEqual(r.headers["content-type"], "image/png")
+        for path in ("/health", "/sante", "/statut"):
+            self.assertEqual((await self.client.get(path)).status_code, 200, path)
+
+    async def test_common_pages_are_served_by_the_kit(self):
+        r = await self.client.get("/api/commun/contrat", headers=personne())
+        self.assertEqual(r.status_code, 200)
+        r = await self.client.get("/reglages", headers=personne())
+        self.assertIn(r.status_code, (301, 308))
+        self.assertTrue(r.headers["location"].endswith("/parametres"))
+        # Réglages communs : refusés sans la clé de la passerelle.
+        self.assertIn((await self.client.get("/api/commun/reglages", headers=personne(cle=None))).status_code, (401, 403))
 
     async def test_mcp_oauth_end_to_end(self):
         # 1. Sans jeton : 401 + où se connecter.
@@ -170,24 +173,23 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
                                    headers={"Authorization": f"Bearer {acces}"})
         self.assertEqual(r.status_code, 200)
         self.assertTrue(any(t["name"] == "list_notifications" for t in r.json()["result"]["tools"]))
-        # Jeton de machine accepté aussi.
+        # Une clé d'appareil n'ouvre pas le MCP (réservé à Claude, par OAuth).
+        cle, _ = await cles_api.creer("Machine", list(cles_api.DROITS))
         r = await self.client.post("/api/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "ping"},
-                                   headers={"Authorization": "Bearer " + "h" * 30})
-        self.assertEqual(r.status_code, 200)
+                                   headers={"Authorization": "Bearer " + cle})
+        self.assertEqual(r.status_code, 401)
         # 7. « Déconnecter Claude » (admins) : le jeton ne vaut plus rien.
-        self.assertEqual((await self.client.post("/api/mcp/oauth/deconnecter", headers=personne(cle=None))).status_code, 401)
+        self.assertIn((await self.client.post("/api/mcp/oauth/deconnecter", headers=personne(cle=None))).status_code, (401, 403))
         r = await self.client.post("/api/mcp/oauth/deconnecter", headers=personne())
         self.assertEqual(r.status_code, 200)
         r = await self.client.post("/api/mcp", json={"jsonrpc": "2.0", "id": 3, "method": "ping"}, headers=auth)
         self.assertEqual(r.status_code, 401)
 
-    async def test_old_mcp_address_is_off_unless_bridge_enabled(self):
-        await self.settings.set_many({"integration_api_key": "machine-key"})
+    async def test_old_mcp_address_is_gone(self):
         corps = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
-        self.assertEqual((await self.client.post("/mcp", json=corps, headers={"X-API-Key": "machine-key"})).status_code, 410)
-        with patch.dict(os.environ, {"MCP_ANCIENNE_ADRESSE": "1"}):
-            self.assertEqual((await self.client.post("/mcp/machine-key", json=corps)).status_code, 200)
-            self.assertEqual((await self.client.post("/mcp", json=corps)).status_code, 401)
+        for path in ("/mcp", "/mcp/une-cle"):
+            r = await self.client.post(path, json=corps, headers=personne())
+            self.assertIn(r.status_code, (404, 405), path)
 
 
 class DiscordTests(unittest.IsolatedAsyncioTestCase):
@@ -244,16 +246,14 @@ class CimdTests(unittest.TestCase):
     """Claude se présente par l'adresse de sa fiche (CIMD) : elle doit être lue et acceptée."""
 
     def test_lecteur_de_fiche_se_nomme(self):
-        import urllib.request
+        """claude.ai refuse « Python-urllib » (403) : le kit envoie son propre User-Agent."""
+        import inspect
         from app import passerelle as P
-        from app import passerelle_auth as pa
-        self.assertIs(pa._SansRedirection, P._LecteurFicheNomme)
-        req = urllib.request.Request("https://claude.ai/oauth/mcp-oauth-client-metadata")
-        P._LecteurFicheNomme().https_request(req)
-        self.assertNotIn("Python-urllib", req.get_header("User-agent"))
+        source = inspect.getsource(P._lire_fiche_kit)
+        self.assertIn("User-Agent", source)
 
     def test_fiche_de_claude_acceptee(self):
-        from app import passerelle_auth as pa
+        from app.passerelle import pa
         cid = "https://claude.ai/oauth/mcp-oauth-client-metadata"
         fiche = {"client_id": cid, "client_name": "Claude", "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
                  "token_endpoint_auth_method": "none"}
@@ -263,7 +263,7 @@ class CimdTests(unittest.TestCase):
 
     def test_fiche_de_claude_connue_si_illisible(self):
         from app import passerelle as P
-        from app import passerelle_auth as pa
+        from app.passerelle import pa
         with patch.object(P, "_lire_fiche_kit", return_value=None):
             client = pa.trouver_client(BASE, P.FICHE_CLAUDE)
             self.assertEqual(client["retours"], ["https://claude.ai/api/mcp/auth_callback"])

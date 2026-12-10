@@ -1,11 +1,17 @@
 # Snippet a ajouter dans configuration.yaml de Home Assistant.
 # Remplace IP_BOT et PORT par l'IP du conteneur LXC et le port API (defaut 8080).
+# Cle : BotPanel -> Parametres -> Integrations -> Appareils connectes ->
+# Ajouter un appareil « Home Assistant » (droit notifications), puis dans
+# secrets.yaml :
+#   botpanel_cle: "Bearer bp_..."
 
 rest_command:
   bot_discord:
     url: "http://IP_BOT:PORT/api/notify"
     method: POST
     content_type: "application/json"
+    headers:
+      Authorization: !secret botpanel_cle
     payload: '{"id": "{{ id }}"}'
     timeout: 10
 

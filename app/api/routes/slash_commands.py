@@ -129,6 +129,14 @@ async def test_command(cmd_id: int) -> dict:
     cmd = await repo.get_by_id(cmd_id)
     if cmd is None:
         raise HTTPException(404, "Commande introuvable")
+    if cmd.action_type == "webhook":
+        from app.bot.slash_sync import call_command_webhook
+        from app.bot.webhooks import WebhookError
+        try:
+            texte = await call_command_webhook(cmd)
+        except WebhookError as exc:
+            raise HTTPException(502, f"Action echouee : {exc}")
+        return {"status": "ok", "title": "", "message": texte, "image_url": ""}
     try:
         await _execute_action(cmd)
     except HomeAssistantError as exc:

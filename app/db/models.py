@@ -121,7 +121,9 @@ class HaButton(_ButtonActionMixin):
 # ==========================================================
 # "message" = pas d'action HA, la commande repond juste (ex: /temperature
 # qui affiche {state:sensor.temp_salon}).
-ActionType = Literal["service", "script", "scene", "notification", "message"]
+# "webhook" = POST JSON signe vers `url` (meme appel que les boutons webhook,
+# event "slash_command") ; ha_data_json = donnees envoyees dans "data".
+ActionType = Literal["service", "script", "scene", "notification", "message", "webhook"]
 
 
 class SlashCommandIn(BaseModel):
@@ -142,7 +144,26 @@ class SlashCommandIn(BaseModel):
     buttons: list[HaButton] = Field(default_factory=list, max_length=20)
     # list_group : rangement sur la liste du site
     list_group: Optional[str] = Field(default=None, max_length=64)
+    # action "webhook" : adresse appelee ({var:...} acceptes)
+    url: Optional[str] = Field(default=None, max_length=2000)
     enabled: bool = True
+
+    @model_validator(mode="after")
+    def _check_webhook(self):
+        if self.action_type == "webhook":
+            url = (self.url or "").strip()
+            if not url:
+                raise ValueError("url est requise pour une commande webhook")
+            if not url.startswith("{") and not url.lower().startswith(("http://", "https://")):
+                raise ValueError("url doit commencer par http:// ou https://")
+            self.url = url
+            if self.ha_data_json:
+                import json as _json
+                try:
+                    _json.loads(self.ha_data_json)
+                except ValueError as exc:
+                    raise ValueError("les donnees du webhook doivent etre du JSON") from exc
+        return self
 
 
 class SlashCommand(SlashCommandIn):

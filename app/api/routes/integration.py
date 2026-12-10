@@ -1,12 +1,17 @@
-"""API machine pour l'integration Home Assistant.
+"""API machine : Home Assistant, Proxmox, la Passerelle.
 
-Toutes ces routes sont protegees par la cle API (X-API-Key), verifiee en amont
-dans le garde (`app/api/server.py`). Elles ne dependent JAMAIS du login humain.
+Toutes ces routes demandent une cle par appareil (`Authorization: Bearer bp_…`
+ou `X-API-Key`), verifiee en amont par le garde (`app/api/server.py`) avec le
+droit du chemin (`app/cles_api.py`). Elles ne dependent JAMAIS du login humain.
 
-- GET  /api/integration/ping           -> identite + version (validation config HA)
-- GET  /api/integration/notifications  -> liste des notifs (boutons + action HA)
-- GET  /api/integration/state          -> capteurs (bot en ligne, envois, ...)
-- POST /api/integration/trigger        -> declenche une notif par id ou slug
+- GET  /api/integration/ping                    -> identite + version + la cle utilisee (toute cle)
+- GET  /api/integration/notifications           -> liste des notifs (droit notifications)
+- POST /api/integration/notifications           -> cree une notif (droit notifications, la Passerelle)
+- GET  /api/integration/monitoring              -> blocs de monitoring (droit monitoring)
+- POST /api/integration/monitoring/{id}/refresh -> met a jour un bloc tout de suite (droit monitoring)
+- GET  /api/integration/state                   -> capteurs (droit integration)
+- POST /api/integration/trigger                 -> declenche une notif (droit integration)
+- POST /api/integration/proxmox/{slug}          -> webhook Proxmox / PBS (droit integration)
 """
 from __future__ import annotations
 
@@ -15,14 +20,18 @@ import logging
 import re
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ValidationError
 
-from app.db.repositories import LogRepository, NotificationRepository
+from app.db.models import NotificationIn
+from app.db.repositories import LogRepository, MonitoringRepository, NotificationRepository, SettingsRepository
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-VERSION = "1.0.0"
+VERSION = "2.0.0"
+GROUPE_PASSERELLE = "Passerelle"
+SALON_PASSERELLE = "passerelle_salon_defaut"
 
 _COLOR_ERROR = 0xE85C47    # rouge — override auto sur erreur
 _COLOR_WARNING = 0xE87C47  # orange — override auto sur avertissement
@@ -34,9 +43,80 @@ class TriggerIn(BaseModel):
 
 
 @router.get("/ping")
-async def ping() -> dict:
-    """Identite du serveur (sert a valider l'URL + la cle cote Home Assistant)."""
-    return {"name": "BotPanel", "version": VERSION, "ok": True}
+async def ping(request: Request) -> dict:
+    """Identite du serveur et de la cle utilisee (sert a valider l'URL + la cle cote Home Assistant)."""
+    cle = getattr(request.state, "cle_api", None)
+    return {
+        "name": "BotPanel", "version": VERSION, "ok": True,
+        "cle": {"nom": cle.nom, "droits": cle.droits} if cle else None,
+    }
+
+
+def _detail_validation(exc: ValidationError) -> str:
+    """Erreurs pydantic en une phrase lisible (le hub montre `detail` tel quel)."""
+    morceaux = []
+    for e in exc.errors():
+        ou = ".".join(str(x) for x in e.get("loc", ()) if x != "__root__")
+        msg = str(e.get("msg", "")).removeprefix("Value error, ")
+        morceaux.append(f"{ou} : {msg}" if ou else msg)
+    return " ; ".join(morceaux)[:500] or "Donnees invalides."
+
+
+@router.post("/notifications")
+async def create_from_machine(request: Request):
+    """Cree une notification envoyee par la Passerelle (« Creer dans BotPanel »).
+
+    Corps : slug, title, message, buttons (comme l'editeur), channel_id (facultatif :
+    sinon le salon par defaut de la Passerelle, Parametres -> Integrations).
+    Slug deja la : rien n'est touche (Noe a pu la retoucher), 200 {"ok", "existe"}.
+    Sinon : creee dans le groupe « Passerelle », 201 {"ok", "id"}.
+    """
+    try:
+        corps = await request.json()
+    except Exception:  # noqa: BLE001
+        raise HTTPException(422, "Corps JSON illisible.")
+    if not isinstance(corps, dict):
+        raise HTTPException(422, "Le corps doit etre un objet JSON.")
+    salon = str(corps.get("channel_id") or "").strip() or str(await SettingsRepository().get(SALON_PASSERELLE, "") or "")
+    donnees = {
+        "slug": corps.get("slug"), "title": corps.get("title"), "message": corps.get("message"),
+        "buttons": corps.get("buttons") or [], "channel_id": salon or "0",
+        "list_group": GROUPE_PASSERELLE,
+    }
+    try:
+        notif = NotificationIn(**donnees)
+    except ValidationError as exc:
+        raise HTTPException(422, _detail_validation(exc))
+    repo = NotificationRepository()
+    deja = await repo.get_by_slug(notif.slug)
+    if deja is not None:
+        return {"ok": True, "existe": True, "id": deja.id}
+    if not salon:
+        raise HTTPException(422, "Choisis le salon par défaut dans BotPanel → Paramètres → Intégrations.")
+    cree = await repo.create(notif)
+    cle = getattr(request.state, "cle_api", None)
+    try:
+        await LogRepository().add(
+            kind="create", notification_id=cree.id, notification_slug=cree.slug, channel_id=cree.channel_id,
+            detail=f"Creee par {cle.nom if cle else 'une machine'}", source="passerelle",
+        )
+    except Exception:  # noqa: BLE001 — le journal ne doit pas faire echouer la creation
+        logger.exception("Journal de la creation de %s impossible", cree.slug)
+    return JSONResponse({"ok": True, "id": cree.id}, status_code=201)
+
+
+@router.get("/monitoring")
+async def list_monitoring_for_machines() -> list[dict]:
+    """Blocs de monitoring (id, nom, actif) pour une machine (droit monitoring)."""
+    blocs = await MonitoringRepository().list_all()
+    return [{"id": b.id, "name": b.name, "enabled": b.enabled, "group": b.list_group or ""} for b in blocs]
+
+
+@router.post("/monitoring/{block_id}/refresh")
+async def refresh_monitoring_from_machine(block_id: int) -> dict:
+    """Met a jour tout de suite le message Discord d'un bloc (droit monitoring)."""
+    from app.api.routes.monitoring import refresh_block
+    return await refresh_block(block_id)
 
 
 @router.get("/notifications")
