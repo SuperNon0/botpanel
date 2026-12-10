@@ -98,6 +98,8 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 | `purge_history` | Supprime l'historique de plus de N jours — **n'agit QUE si `confirm="OUI"`** |
 | `get_system_info` | Version (celle de `nouveautes.json`), commit, branche et dossier du site |
 | `get_home_url` / `set_home_url` | Lit / change l'URL d'accueil des Paramètres |
+| `list_devices` | Liste les appareils connectés (nom, droits, dernier appel, révoquée) — **jamais la clé** |
+| `get_passerelle_channel` / `set_passerelle_channel` | Lit / change le salon par défaut des notifications créées par la Passerelle |
 | `site` (outil commun du kit) | `etat`, `journal`, `verifier`, `comptes`, `mettre_a_jour`, `revenir` — la mise à jour passe par l'agent de la Passerelle, après ton accord |
 
 ### Destination (salon, fil, forum)
@@ -134,7 +136,12 @@ demande toujours `confirm="OUI"`.
 > Les erreurs serveur lues par `list_errors` sont gardées **en mémoire** (200
 > dernières, niveau WARNING et plus) : elles repartent de zéro à chaque redémarrage.
 
-> Volontairement **non exposés** au MCP : clés des appareils, régénération du
+> Commandes slash : `create_command` / `update_command` acceptent `action_type="webhook"`
+> avec `url` et `webhook_data` (variables `{var:user}`, `{var:user_id}`,
+> `{var:channel_id}`, `{var:commande}`).
+>
+> Volontairement **non exposés** au MCP : créer, régénérer ou révoquer une clé
+> d'appareil (une clé ne doit jamais passer par une conversation), régénération du
 > secret webhook, et import de sauvegarde.
 
 ## Sécurité

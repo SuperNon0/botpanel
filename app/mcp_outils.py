@@ -645,10 +645,15 @@ _COMMAND_PROPS = {
     "description": {"type": "string", "description": "Description affichée dans Discord (100 car. max)."},
     "action_type": {
         "type": "string",
-        "enum": ["message", "service", "script", "scene", "notification"],
+        "enum": ["message", "service", "script", "scene", "notification", "webhook"],
         "description": "message=répond seulement ; service=appelle ha_service ; script/scene=lance "
-        "ha_entity_id (script.xxx / scene.xxx) ; notification=envoie notification_slug.",
+        "ha_entity_id (script.xxx / scene.xxx) ; notification=envoie notification_slug ; "
+        "webhook=POST signé vers url (la réponse {\"message\"} du site s'affiche en éphémère).",
     },
+    "url": {"type": "string", "description": "Adresse appelée pour action_type=webhook (http(s)). "
+            "Pour un site de la Passerelle : copiée depuis Paramètres → BotPanel du site."},
+    "webhook_data": {"type": "object", "description": "Données JSON envoyées par une commande webhook. "
+                     "Variables : {var:user}, {var:user_id}, {var:channel_id}, {var:commande}."},
     "ha_service": {"type": "string", "description": "Service HA pour action_type=service, ex. light.toggle."},
     "ha_entity_id": {"type": "string", "description": "Entité ciblée (ou script.xxx / scene.xxx)."},
     "ha_data": {"type": "object", "description": "Données du service HA, ex. {\"brightness\": 255}."},
@@ -877,7 +882,7 @@ def _apply_command_args(data: dict, args: dict) -> None:
         if key in args:
             data[key] = args[key]
     for key in ("ha_service", "ha_entity_id", "notification_slug", "response_title",
-                "response_image_url", "list_group"):
+                "response_image_url", "list_group", "url"):
         if key in args:
             data[key] = args[key] or None
     for key in ("response_ephemeral", "response_embed", "enabled"):
@@ -885,6 +890,9 @@ def _apply_command_args(data: dict, args: dict) -> None:
             data[key] = bool(args[key])
     if "ha_data" in args:
         d = args["ha_data"]
+        data["ha_data_json"] = json.dumps(d, ensure_ascii=False) if isinstance(d, dict) and d else None
+    if "webhook_data" in args:  # même colonne que ha_data (données JSON de l'action)
+        d = args["webhook_data"]
         data["ha_data_json"] = json.dumps(d, ensure_ascii=False) if isinstance(d, dict) and d else None
     if args.get("response_color"):
         data["response_color"] = _parse_color(args["response_color"], default=data.get("response_color", 0xE8C547))
@@ -1657,4 +1665,73 @@ HANDLERS.update({
     "get_system_info": _tool_get_system_info,
     "get_home_url": _tool_get_home_url,
     "set_home_url": _tool_set_home_url,
+})
+
+
+# ======================================================================
+#  Appareils connectés (lecture seule) et salon de la Passerelle
+# ======================================================================
+# Volontairement pas d'outil pour créer, régénérer ou révoquer une clé : une clé
+# ne doit jamais passer par une conversation. Ça se fait dans Paramètres → Intégrations.
+TOOLS.extend([
+    {
+        "name": "list_devices",
+        "description": "Liste les appareils connectés (clés par appareil) : nom, droits, dernier appel, "
+                       "révoquée ou non. Ne montre jamais la clé.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_passerelle_channel",
+        "description": "Lit le salon par défaut des notifications créées par la Passerelle.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "set_passerelle_channel",
+        "description": "Change le salon par défaut des notifications créées par la Passerelle "
+                       "(id d'un salon texte, voir list_channels ; vide pour l'effacer).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"channel_id": {"type": "string"}},
+            "required": ["channel_id"],
+        },
+    },
+])
+
+
+async def _tool_list_devices(args: dict) -> str:
+    from app import cles_api
+
+    cles = await cles_api.lister()
+    if not cles:
+        return "Aucun appareil connecté."
+    lignes = []
+    for c in cles:
+        droits = ", ".join(c["droits"]) or "aucun droit"
+        etat = "révoquée" if c["revoquee"] else (f"dernier appel {c['dernier_appel']}" if c["dernier_appel"]
+                                                 else "jamais utilisée")
+        lignes.append(f"- {c['nom']} (id {c['id']}) · {droits} · {etat}")
+    return f"{len(cles)} appareil(s) :\n" + "\n".join(lignes)
+
+
+async def _tool_get_passerelle_channel(args: dict) -> str:
+    from app.api.routes.integration import SALON_PASSERELLE
+
+    salon = await SettingsRepository().get(SALON_PASSERELLE, "") or ""
+    return f"Salon de la Passerelle : {salon}" if salon else "Aucun salon par défaut pour la Passerelle."
+
+
+async def _tool_set_passerelle_channel(args: dict) -> str:
+    from app.api.routes.integration import SALON_PASSERELLE
+
+    salon = str(args.get("channel_id") or "").strip()
+    if salon and not salon.isdigit():
+        raise ValueError("channel_id doit être l'id numérique d'un salon (voir list_channels).")
+    await SettingsRepository().set(SALON_PASSERELLE, salon)
+    return f"✅ Salon de la Passerelle : {salon}" if salon else "✅ Salon de la Passerelle effacé."
+
+
+HANDLERS.update({
+    "list_devices": _tool_list_devices,
+    "get_passerelle_channel": _tool_get_passerelle_channel,
+    "set_passerelle_channel": _tool_set_passerelle_channel,
 })
