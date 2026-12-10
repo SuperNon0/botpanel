@@ -599,11 +599,3 @@ form.is-dirty .savebar .dirty-flag { display: inline; }
 .pwa-steps { flex: 1; min-width: 200px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .pwa-steps .hint { margin: 0; }
 .pwa-steps .i { vertical-align: -0.15em; }
-
-/* Paramètres : ligne avec un champ (salon de la Passerelle) — le champ passe dessous sur téléphone */
-.reg-l.bp-champ { flex-wrap: wrap; row-gap: 10px; }
-.reg-l.bp-champ .tx { min-width: 12rem; }
-.reg-l.bp-champ .select { flex: 0 1 260px; }
-@media (max-width: 560px) {
-  .reg-l.bp-champ .select { flex: 1 1 100%; }
-}

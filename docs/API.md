@@ -226,24 +226,3 @@ qu'une seule modification.
 - **Rien n'arrive sur Discord alors que la réponse est `200`** : le bot n'est
   peut-être pas connecté, ou le channel de la notification n'existe plus — regarde
   la page **Historique** du panel.
-
----
-
-## Créer une notification depuis un site (Passerelle)
-
-`POST {BOTPANEL_URL}/api/integration/notifications` (droit **notifications**) :
-
-```json
-{"slug": "recette_prete", "title": "Recette prête", "message": "{var:nom} est prête",
- "buttons": [{"label": "Ajouter", "action": "webhook", "url": "https://…"}]}
-```
-
-| Code | Signification |
-|------|---------------|
-| `201` | Créée dans le groupe « Passerelle » : `{"ok": true, "id": …}` |
-| `200` | Le slug existe déjà, rien n'est touché : `{"ok": true, "existe": true, "id": …}` |
-| `422` | Données invalides (ex. bouton webhook sans adresse) ou pas de salon : « Choisis le salon par défaut dans BotPanel → Paramètres → Intégrations » |
-
-`channel_id` est facultatif : sans lui, BotPanel prend le salon par défaut de la
-Passerelle (Paramètres → Intégrations). `GET` sur la même adresse liste les
-notifications.

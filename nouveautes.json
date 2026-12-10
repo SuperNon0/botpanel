@@ -1,4 +1,9 @@
 [
+  {"version": "2.0.2", "date": "2026-12-10", "titre": "Plus de salon de la Passerelle",
+   "points": [
+     "Le réglage « Salon de la Passerelle » est retiré : tu crées toi-même les notifications, ou Claude sur ta demande.",
+     "Les sites et le hub ne peuvent plus créer de notification : ils les envoient seulement."
+   ]},
   {"version": "2.0.1", "date": "2026-12-10", "titre": "Le style, même sans agent",
    "points": [
      "BotPanel s'affiche avec son style même avant l'installation de l'agent du panel."

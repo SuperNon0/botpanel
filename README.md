@@ -22,12 +22,12 @@ Hébergé dans un conteneur LXC Proxmox.
 - **Texte dynamique via l'API** : variables `{var:nom}` (avec valeur par défaut `{var:nom|défaut}`) remplies par n'importe quel projet — voir [docs/API.md](docs/API.md)
 - **Images** : miniature (petite) et **grande image** (affiche), toutes deux compatibles avec les variables — idéal pour une affiche de film/série envoyée dynamiquement (Sonarr, Radarr…)
 - **Autocomplétion live** des entités HA, services HA et channels Discord dans tous les formulaires
-- **Panel de la Passerelle** (version 2.0.1) : BotPanel embarque le kit commun des sites de Noë. La page **Paramètres** (`/parametres`) montre les sections communes (Mise à jour, Mes données, Claude, Apparence, Mon compte, Sur le téléphone…) et celles de BotPanel (Général, Couleurs, Channels Discord, Intégrations) — voir [Panel de la Passerelle](#panel-de-la-passerelle)
+- **Panel de la Passerelle** (version 2.0.2) : BotPanel embarque le kit commun des sites de Noë. La page **Paramètres** (`/parametres`) montre les sections communes (Mise à jour, Mes données, Claude, Apparence, Mon compte, Sur le téléphone…) et celles de BotPanel (Général, Couleurs, Channels Discord, Intégrations) — voir [Panel de la Passerelle](#panel-de-la-passerelle)
 - **Clés par appareil** : chaque machine (Passerelle, Home Assistant, Proxmox…) a sa propre clé `bp_…`, avec ses droits, son journal d'appels et une limite de 120 appels par minute ; révocable à tout moment dans **Paramètres → Intégrations → Appareils connectés** — voir [Clés par appareil](#clés-par-appareil)
 - **Page Historique** : logs de tous les envois et clics de boutons, avec **origine de l'envoi** (Home Assistant / Proxmox / API / Manuel / Test), filtre et purge
 - **Intégration Home Assistant native** : composant HA (1.3.0 : boutons par notification, action `botpanel.envoyer`, capteurs d'état, capteur « Clé BotPanel »), avec sa propre clé d'appareil ; une clé refusée déclenche « Reconfigurer » dans HA
 - **Intégration Proxmox VE / PBS** : les backups/sync envoient leurs notifs directement à BotPanel (webhook natif), avec variables `{var:...}` et couleur auto selon le statut
-- **Serveur MCP intégré** sur `/api/mcp` (module « Claude » du kit de la Passerelle), branché à Claude **par OAuth** (bouton « Se connecter », connexion Authentik, « Autoriser ») : **Claude peut piloter BotPanel** — lister/déclencher/créer/**modifier**/**supprimer** des notifications (boutons d'action HA, images), **créer/modifier/supprimer/exécuter des commandes slash**, **créer/modifier/supprimer/envoyer des blocs de monitoring**, gérer les **couleurs préconfigurées** et les **salons favoris**, choisir la **destination** de chaque envoi (salon, fil, post forum nouveau ou existant, mention), dupliquer / prévisualiser, lister les salons, forums et fils Discord, statistiques, purge de l'historique, voir les **appareils connectés** (sans leur clé), régler le **salon de la Passerelle**, créer des **commandes webhook**, envoyer un message ponctuel, lire l'état, l'**historique** et les **erreurs**. Voir [`docs/MCP.md`](docs/MCP.md)
+- **Serveur MCP intégré** sur `/api/mcp` (module « Claude » du kit de la Passerelle), branché à Claude **par OAuth** (bouton « Se connecter », connexion Authentik, « Autoriser ») : **Claude peut piloter BotPanel** — lister/déclencher/créer/**modifier**/**supprimer** des notifications (boutons d'action HA, images), **créer/modifier/supprimer/exécuter des commandes slash**, **créer/modifier/supprimer/envoyer des blocs de monitoring**, gérer les **couleurs préconfigurées** et les **salons favoris**, choisir la **destination** de chaque envoi (salon, fil, post forum nouveau ou existant, mention), dupliquer / prévisualiser, lister les salons, forums et fils Discord, statistiques, purge de l'historique, voir les **appareils connectés** (sans leur clé), créer des **commandes webhook**, envoyer un message ponctuel, lire l'état, l'**historique** et les **erreurs**. Voir [`docs/MCP.md`](docs/MCP.md)
 - **Aide contextuelle** : des petits « ? » partout ouvrent une feuille d'explication (fini la page Aide séparée)
 - **Aperçu live avec vraies valeurs HA** : l'éditeur de notification résout `{state:...}`/`{attr:...}`/Jinja avec les valeurs réelles récupérées en direct
 - **Connexion par la passerelle Authentik** de super-nono.cc : pas de page de connexion ni de mot de passe dans BotPanel, un compte par e-mail créé à la première visite, réservé au groupe « authentik Admins »
@@ -110,7 +110,7 @@ Le bot crée le message épinglé au premier cycle et ne fait que l'éditer ensu
 - **Général** : adresse ouverte par le logo depuis l'accueil (réglage `page_accueil`).
 - **Couleurs** : presets de couleurs nommés, affichés en **pastilles** dans tous les éditeurs ; on peut aussi en créer un depuis un éditeur (pastille **＋**).
 - **Channels Discord** : **channels favoris**, channels texte et forum détectés par le bot, **threads / posts actifs** (« ⋯ » → Réinitialiser).
-- **Intégrations** : **Appareils connectés** (une clé par appareil, voir [Clés par appareil](#clés-par-appareil)), **salon par défaut de la Passerelle** (pour les notifications créées par les sites), **secret des boutons webhook** (« ⋯ » → Copier / Régénérer), Home Assistant joignable.
+- **Intégrations** : **Appareils connectés** (une clé par appareil, voir [Clés par appareil](#clés-par-appareil)), **secret des boutons webhook** (« ⋯ » → Copier / Régénérer), Home Assistant joignable.
 
 Les personnes se gèrent dans Authentik (groupe « authentik Admins ») : plus de section Comptes.
 
@@ -267,7 +267,7 @@ Intégrations → Appareils connectés** :
 - Chaque ligne dit « Utilisée il y a 3 min », « Jamais utilisée » ou « Révoquée » ; le « ? »
   montre les droits et les 10 derniers appels ; le menu « ⋯ » propose Régénérer, Révoquer
   et Supprimer (avec confirmation).
-- **Droits** : `notifications` (`/api/notify`, liste et création de notifications par
+- **Droits** : `notifications` (`/api/notify`, liste des notifications par
   `/api/integration/notifications`), `monitoring` (`/api/integration/monitoring`),
   `integration` (`/api/integration/state`, `/trigger`, `/proxmox/…`).
   `/api/integration/ping` accepte toute clé valable et rend son nom et ses droits.
@@ -285,24 +285,7 @@ Intégrations → Appareils connectés** :
   tous les droits : rien ne casse le jour de la mise à jour. Remplace-les ensuite par
   des clés neuves et révoque les anciennes.
 
-### Création de notifications par la Passerelle
-
-`POST /api/integration/notifications` (droit `notifications`) crée une notification
-envoyée par un site (« Créer dans BotPanel ») :
-
-```json
-{"slug": "recette_prete", "title": "Recette prête", "message": "{var:nom} est prête",
- "buttons": [{"label": "Ajouter", "action": "webhook", "url": "https://…"}],
- "channel_id": "facultatif"}
-```
-
-- Validée comme dans l'éditeur (un bouton webhook sans adresse → **422**).
-- Sans `channel_id`, BotPanel prend le **salon par défaut de la Passerelle** (Paramètres
-  → Intégrations) ; s'il est vide → **422** « Choisis le salon par défaut dans BotPanel →
-  Paramètres → Intégrations ».
-- Slug déjà présent → **200** `{"ok": true, "existe": true, "id": …}`, rien n'est touché.
-- Sinon → **201** `{"ok": true, "id": …}`, rangée dans le groupe « Passerelle », notée
-  dans l'Historique avec l'origine « passerelle ».
+> Les notifications se créent **uniquement** à la main dans BotPanel ou par Claude (MCP) : les sites et le hub ne font que les **envoyer** (`/api/notify`) et lire leur liste. Plus de « Créer dans BotPanel » ni de salon de la Passerelle (2.0.2).
 
 ## Panel de la Passerelle
 
@@ -377,8 +360,7 @@ version dans `nouveautes.json`) :
 | `GET` | `/api/logs` | Historique des envois et clics (filtres : `limit`, `kind`, `notification_id`) |
 | `DELETE` | `/api/logs/older/{days}` | Purge les logs de plus de N jours |
 | `GET` | `/api/settings/home-url` | Adresse ouverte par le logo (réglage commun `page_accueil`) |
-| `GET` | `/api/settings/integration` | HA joignable, version, salon par défaut de la Passerelle |
-| `PUT` | `/api/settings/passerelle-salon` | Choisit le salon par défaut de la Passerelle |
+| `GET` | `/api/settings/integration` | HA joignable, version |
 | `GET` | `/api/cles` | Appareils connectés (clés : nom, début, droits, dernier appel, révoquée) |
 | `POST` | `/api/cles` | Ajoute un appareil → `{cle, fiche}` (clé montrée une seule fois) |
 | `GET` | `/api/cles/{id}/appels?n=10` | Derniers appels d'une clé |
@@ -417,7 +399,6 @@ version dans `nouveautes.json`) :
 |---------|-------|-------|-------|
 | `GET` | `/api/integration/ping` | (toute clé) | Version + nom et droits de la clé |
 | `GET` | `/api/integration/notifications` | notifications | Liste compacte des notifications (boutons/action) |
-| `POST` | `/api/integration/notifications` | notifications | Crée une notification (Passerelle) |
 | `GET` | `/api/integration/monitoring` | monitoring | Blocs de monitoring (id, nom, actif) |
 | `POST` | `/api/integration/monitoring/{id}/refresh` | monitoring | Met à jour tout de suite le message d'un bloc |
 | `GET` | `/api/integration/state` | integration | Capteurs : bot en ligne, envois jour/total, nb notifs, dernière alerte |

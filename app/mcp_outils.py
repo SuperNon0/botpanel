@@ -1669,7 +1669,7 @@ HANDLERS.update({
 
 
 # ======================================================================
-#  Appareils connectés (lecture seule) et salon de la Passerelle
+#  Appareils connectés (lecture seule)
 # ======================================================================
 # Volontairement pas d'outil pour créer, régénérer ou révoquer une clé : une clé
 # ne doit jamais passer par une conversation. Ça se fait dans Paramètres → Intégrations.
@@ -1679,21 +1679,6 @@ TOOLS.extend([
         "description": "Liste les appareils connectés (clés par appareil) : nom, droits, dernier appel, "
                        "révoquée ou non. Ne montre jamais la clé.",
         "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
-        "name": "get_passerelle_channel",
-        "description": "Lit le salon par défaut des notifications créées par la Passerelle.",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
-        "name": "set_passerelle_channel",
-        "description": "Change le salon par défaut des notifications créées par la Passerelle "
-                       "(id d'un salon texte, voir list_channels ; vide pour l'effacer).",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"channel_id": {"type": "string"}},
-            "required": ["channel_id"],
-        },
     },
 ])
 
@@ -1713,25 +1698,6 @@ async def _tool_list_devices(args: dict) -> str:
     return f"{len(cles)} appareil(s) :\n" + "\n".join(lignes)
 
 
-async def _tool_get_passerelle_channel(args: dict) -> str:
-    from app.api.routes.integration import SALON_PASSERELLE
-
-    salon = await SettingsRepository().get(SALON_PASSERELLE, "") or ""
-    return f"Salon de la Passerelle : {salon}" if salon else "Aucun salon par défaut pour la Passerelle."
-
-
-async def _tool_set_passerelle_channel(args: dict) -> str:
-    from app.api.routes.integration import SALON_PASSERELLE
-
-    salon = str(args.get("channel_id") or "").strip()
-    if salon and not salon.isdigit():
-        raise ValueError("channel_id doit être l'id numérique d'un salon (voir list_channels).")
-    await SettingsRepository().set(SALON_PASSERELLE, salon)
-    return f"✅ Salon de la Passerelle : {salon}" if salon else "✅ Salon de la Passerelle effacé."
-
-
 HANDLERS.update({
     "list_devices": _tool_list_devices,
-    "get_passerelle_channel": _tool_get_passerelle_channel,
-    "set_passerelle_channel": _tool_set_passerelle_channel,
 })

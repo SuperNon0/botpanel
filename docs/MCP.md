@@ -99,7 +99,6 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 | `get_system_info` | Version (celle de `nouveautes.json`), commit, branche et dossier du site |
 | `get_home_url` / `set_home_url` | Lit / change l'URL d'accueil des Paramètres |
 | `list_devices` | Liste les appareils connectés (nom, droits, dernier appel, révoquée) — **jamais la clé** |
-| `get_passerelle_channel` / `set_passerelle_channel` | Lit / change le salon par défaut des notifications créées par la Passerelle |
 | `site` (outil commun du kit) | `etat`, `journal`, `verifier`, `comptes`, `mettre_a_jour`, `revenir` — la mise à jour passe par l'agent de la Passerelle, après ton accord |
 
 ### Destination (salon, fil, forum)
