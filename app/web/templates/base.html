@@ -1,5 +1,5 @@
-{#- Design « encre » : menu de gauche (ordinateur), barre du haut + barre
-    d'onglets flottante en verre (téléphone, tablette). Voir design-encre/. -#}
+{#- Interface commune de la Passerelle (Encre) : menu de gauche (ordinateur), barre du
+    haut + barre du bas (téléphone, tablette). Leur style vient du hub : ne pas le redéfinir. -#}
 {%- set S = "/commun/v1/icones.svg" -%}
 {%- macro ic(nom, cls="") -%}<svg class="i{{ ' ' ~ cls if cls }}" aria-hidden="true"><use href="{{ S }}#i-{{ nom }}"/></svg>{%- endmacro -%}
 {%- set pages_nav = [
@@ -48,13 +48,13 @@
       <button class="ib" type="button" data-encre-recherche aria-label="Rechercher">{{ ic("search") }}</button>
     </header>
 
-    <main class="pages">
+    <main class="pages bp-pages">
       {% block content %}{% endblock %}
     </main>
   </div>
 </div>
 
-<!-- Barre d'onglets flottante en verre : téléphone et tablette. -->
+<!-- Barre du bas (téléphone et tablette) : placée et stylée par Encre. -->
 <nav class="tabbar" aria-label="Navigation">
   {% for key, href, icon, label, short in pages_nav[:4] %}
   <a class="tab" href="{{ href }}" data-page="{{ key }}"><span class="ti">{{ ic(icon, "s22") }}</span>{{ short }}</a>
