@@ -168,7 +168,7 @@ function renderFields() {
     const mode = fieldMode(f);
     return `
     <div class="mon-field" data-idx="${i}">
-      <div class="seg">
+      <div class="seg bp-seg">
         <button type="button" data-mode="entity" class="${mode === "entity" ? "active" : ""}">Une entité</button>
         <button type="button" data-mode="text" class="${mode === "text" ? "active" : ""}">Texte libre</button>
       </div>

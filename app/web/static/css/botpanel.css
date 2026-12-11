@@ -1,16 +1,19 @@
 /* =========================================================================
-   BotPanel — couche « encre » propre au panel.
+   BotPanel — couche propre au panel.
 
-   Chargée APRÈS /commun/v1/commun.css (le design « encre », voir
-   design-encre/LISEZMOI.md). encre.css fournit les jetons (couleurs, polices,
-   formes), la mise en page (menu de gauche, barre flottante en verre, barre
-   du haut), les feuilles, messages et bulles. Ce fichier habille les briques
-   propres à BotPanel (listes, éditeurs, aperçu Discord, tableau de bord…)
-   avec ces mêmes jetons.
+   Chargée APRÈS /commun/v1/commun.css (thème Encre, servi par le kit), qui
+   fournit les jetons, la mise en page (menu de gauche, barre du haut, barre
+   du bas), les feuilles, messages et bulles. Ce fichier habille seulement les
+   briques propres à BotPanel (listes, éditeurs, aperçu Discord, tableau de
+   bord…) avec ces mêmes jetons.
 
-   Règle : aucune couleur écrite en dur ici, sauf l'aperçu Discord (qui imite
-   l'application Discord, toujours sombre) : ses couleurs sont des jetons
-   --dc-* définis une seule fois ci-dessous.
+   Règle (Noë, 10/12/2026, point B17 de la Vérification) : ne jamais redéfinir
+   un élément commun d'Encre (.tabbar, .tab, .pages, .btn, .seg…), ni ses
+   jetons, ni ajouter de flou (backdrop-filter). Pour une variante, poser une
+   classe à soi sur l'élément (.pages.bp-pages). Voir CLAUDE.md.
+
+   Aucune couleur écrite en dur, sauf l'aperçu Discord (qui imite l'app
+   Discord, toujours sombre) : jetons --dc-* définis une seule fois ci-dessous.
    ========================================================================= */
 
 :root {
@@ -56,8 +59,10 @@ h3 { font-size: calc(18px * var(--t-scale)); line-height: 1.2; margin-bottom: 8p
 .page-tools { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
 @media (max-width: 640px) { .page-tools { width: 100%; } }
 
-.pages { width: 100%; min-width: 0; } /* toute la largeur, même sur grand écran */
-@media (min-width: 1000px) { .pages { padding-bottom: 110px; } }
+/* Zone des pages : Encre la place et laisse la place de la barre du bas.
+   Sur ordinateur, un peu plus de place en bas pour le bouton « + Nouveau ». */
+.pages.bp-pages { min-width: 0; }
+@media (min-width: 1000px) { .pages.bp-pages { padding-bottom: 110px; } }
 
 /* --------------------------------------------------------------- liens */
 a:hover { text-decoration: none; }
@@ -100,8 +105,6 @@ code { color: var(--text); }
 
 /* ------------------------------------------------------------ boutons */
 /* Les classes historiques du panel prennent l'allure des boutons « encre ». */
-.btn { text-transform: none; letter-spacing: 0; font-family: var(--f-body); cursor: pointer; text-decoration: none; }
-.btn:hover { text-decoration: none; }
 .btn-primary, .btn.primary { background: var(--accent); color: var(--ink); border-color: transparent; }
 .btn-primary:hover, .btn.primary:hover { filter: brightness(1.06); color: var(--ink); }
 .btn-secondary { background: var(--card); color: var(--text); }
@@ -110,24 +113,6 @@ code { color: var(--text); }
 .btn-danger { background: transparent; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
 .btn-small, .btn-purple, .btn-edit, .btn-danger { height: 34px; font-size: 13px; padding: 0 12px; gap: 6px; }
 .btn.full { width: 100%; }
-.btn[disabled] { opacity: .55; cursor: default; }
-
-/* Barre d'onglets (téléphone, tablette) : collée au bas de l'écran, fond plein
-   jusqu'au bord (zone du geste iPhone comprise), pour que le contenu ne
-   défile plus visiblement dessous. Surcharge du kit encre, gardé intact. */
-@media (max-width: 999px) {
-  .tabbar {
-    left: 0; right: 0; bottom: 0; width: auto; transform: none;
-    height: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px));
-    padding: 0 max(8px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left, 0px));
-    border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none;
-    background: color-mix(in srgb, var(--surface) 94%, transparent);
-  }
-  body.overlay-ouvert .tabbar, body.mode-sel .tabbar { transform: translateY(100%); }
-  .tabbar .tab { max-width: 120px; }
-  .tabbar { justify-content: center; }
-  .pages { padding-bottom: calc(var(--tab-h) + 28px + env(safe-area-inset-bottom, 0px)); }
-}
 
 /* Bouton « + Nouveau » : posé au-dessus de la barre d'onglets. */
 .fab {
@@ -196,9 +181,8 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 8px; }
 .md-btn[disabled] { opacity: .35; cursor: default; }
 
 /* Segments (mode d'un champ de monitoring) */
-.seg { margin-bottom: 10px; }
-.seg:not([data-encre-theme]) { display: inline-flex; max-width: 100%; }
-.seg button.active { background: var(--pop); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line2); }
+.seg.bp-seg { display: inline-flex; max-width: 100%; margin-bottom: 10px; }
+.bp-seg button.active { background: var(--pop); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line2); }
 
 /* Constructeurs (boutons, champs) */
 .buttons-builder { display: flex; flex-direction: column; gap: 10px; }
@@ -268,12 +252,11 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 8px; }
   }
 }
 
-/* Barre « Enregistrer » collante, en verre, juste au-dessus des onglets */
+/* Barre « Enregistrer » collante, fond plein, juste au-dessus des onglets */
 .savebar {
   position: sticky; z-index: 34; bottom: calc(var(--tab-h) + 10px + env(safe-area-inset-bottom, 0px));
   display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center;
-  margin-top: 6px; padding: 8px; border-radius: 20px; background: var(--glass); border: 1px solid var(--line2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); box-shadow: var(--shadow-s);
+  margin-top: 6px; padding: 8px; border-radius: 20px; background: var(--pop); border: 1px solid var(--line2); box-shadow: var(--shadow-s);
 }
 @media (min-width: 1000px) { .savebar { bottom: 16px; } }
 .savebar .dirty-flag { margin-right: auto; padding-left: 6px; font-size: 13px; color: var(--warn); display: none; }
@@ -582,14 +565,13 @@ form.is-dirty .savebar .dirty-flag { display: inline; }
 }
 
 /* Confirmation intégrée (Encre.confirmer) : garde les retours à la ligne. */
-.conf p { white-space: pre-line; }
 
 /* ------------------------------------------------- écrans de connexion */
 .login-card .logo-wm { display: flex; align-items: center; gap: 12px; }
 .login-card .bp-mark { width: 44px; height: 44px; }
 .login-card .wm { font-size: calc(30px * var(--t-scale)); }
 .login-card pre.cmd { margin: 6px 0 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: 500 12.5px/1.5 var(--f-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); text-align: left; }
-.page-simple .pages { max-width: 860px; margin: 0 auto; padding-bottom: 60px; }
+.pages.bp-simple { max-width: 860px; margin: 0 auto; padding-bottom: 60px; }
 
 /* Paramètres → écran d'accueil : aperçu de l'icône + consigne. */
 .pwa-install { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }

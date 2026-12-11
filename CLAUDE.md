@@ -90,7 +90,7 @@ pour toute contribution.
    `app/web/static/css/botpanel.css`.
 2. **Pas de style « Verre »**, pas de vert ajouté : le thème Encre tel quel.
 3. Toutes les pages étendent `base.html` : menu de gauche sur ordinateur, barre
-   d'onglets `.tabbar` sur téléphone (collée en bas, choix antérieur de Noë),
+   du bas `.tabbar` sur téléphone (placée et stylée par Encre, pas par BotPanel),
    feuille « Plus », recherche rapide. Couleurs **uniquement** par les jetons de
    `:root`, jamais d'`alert()`, `confirm()` ou `prompt()` (`Encre.toast` /
    `Encre.confirmer` / `Encre.demander`). Pas d'emoji dans l'interface du site
@@ -101,7 +101,25 @@ pour toute contribution.
    Chaque explication dans un « ? » (`<button type="button" class="q" data-t="…"
    data-d="…">?</button>`), un seul bouton principal, le reste dans « ⋯ »
    (`Encre.menu`).
-5. Écran d'accueil : `/manifest.webmanifest`, `/icone-192.png`, `/icone-512.png`,
+5. **Ne jamais redéfinir l'interface commune** (règle de Noë, 10/12/2026 ; point
+   **B17** de Sites → Vérification). Une modification faite sur le hub doit changer
+   tous les sites, sans prompt par site. Donc, dans `botpanel.css`, les `<style>`
+   des gabarits et les `style="…"` :
+   - aucune règle sur une classe commune seule : `.tabbar`, `.tab`, `.side`,
+     `.side-it`, `.top`, `.pages`, `.feuille`, `.voile`, `.toasts`, `.toast`, `.q`,
+     ni les autres briques d'Encre (`.btn`, `.carte`, `.liste-r`, `.seg`, `.conf`…) ;
+   - aucun jeton d'Encre redéfini (`--bg`, `--card`, `--pop`, `--line`, `--text`,
+     `--accent`, `--ok`, `--prog`, `--danger`, `--warn`, `--glass`, `--tab-h`,
+     `--tt`, les polices…). Les alias à BotPanel (`--accent2`, `--border`…) qui
+     renvoient vers Encre restent permis ;
+   - aucun `backdrop-filter` : le seul flou de la charte est celui de la barre du
+     bas, réglé par Encre.
+   Ce que BotPanel ajoute a ses propres classes (`bp-`, `gf-`…), écrites avec les
+   jetons. Pour une variante d'un élément commun, poser une classe à soi dessus
+   (`.pages.bp-pages`, `.seg.bp-seg`), jamais une règle sur la classe commune
+   seule. S'il manque quelque chose dans Encre, le dire à Noë : ça s'ajoute au hub,
+   pour tous les sites.
+6. Écran d'accueil : `/manifest.webmanifest`, `/icone-192.png`, `/icone-512.png`,
    `/icone-maskable.png`, `/apple-touch-icon.png` (fichiers dans
    `app/web/static/icones/`), servis par le kit.
 
