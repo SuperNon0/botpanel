@@ -1,4 +1,10 @@
 [
+  {"version": "2.1.0", "date": "2026-12-16", "titre": "La barre vient de la Passerelle",
+   "points": [
+     "Toute la barre (menu de gauche, onglets du téléphone, « Plus », bas de barre) est dessinée par le hub : BotPanel donne seulement la liste de ses pages.",
+     "En bas de la barre : Paramètres, Aide et Se déconnecter. Le logo ouvre « Mes sites ».",
+     "Plus de recherche Ctrl K dans BotPanel."
+   ]},
   {"version": "2.0.2", "date": "2026-12-10", "titre": "La barre du bas vient de la Passerelle",
    "points": [
      "La barre du bas et le style viennent entièrement de la Passerelle : une modification sur le hub change aussi BotPanel."

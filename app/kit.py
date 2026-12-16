@@ -47,6 +47,18 @@ kit = Kit(
     # BotPanel EST le service de notifications : pas de module « BotPanel » chez lui.
     modules={"botpanel": False},
 )
+
+# Barre commune : BotPanel donne seulement la liste de ses pages, le hub dessine toute
+# la barre (menu de gauche, barre du haut, onglets du téléphone, « Plus », bas de barre
+# avec Paramètres, Aide, Se déconnecter). Voir passerelle/docs/barre-commune.md du dépôt
+# SuperNon0/site. `page` = le `active_page` posé sur <body data-page>. Ne jamais
+# redessiner de barre dans les gabarits.
+kit.menu("Accueil", "/dashboard", icone="home", page="dashboard", onglet=True)
+kit.menu("Notifications", "/notifications", icone="bell", onglet=True)
+kit.menu("Commandes", "/commands", icone="hash", page="commands", onglet=True)
+kit.menu("Monitoring", "/monitoring", icone="signal")
+kit.menu("Historique", "/historique", icone="clock")
+kit.menu("Aide", "/aide", icone="help")   # le bouton Aide du bas de barre ouvre cette page
 # Pages ouvertes par l'outil Claude « site » (action verifier). Le kit les ouvre avec
 # le client de test de SA Flask : seules les adresses du kit y répondent (les pages
 # FastAPI de BotPanel n'y sont pas, voir la PR « panel-passerelle »).
@@ -81,8 +93,8 @@ kit.section(
     intro="Les réglages de BotPanel lui-même.",
     reglages=[Reglage(
         "page_accueil", "texte", "", "Adresse de la page d'accueil",
-        aide="Depuis l'accueil de BotPanel, le logo ouvre cette adresse (par exemple ton tableau de bord). "
-             "Vide : le logo reste sur BotPanel.",
+        aide="Gardée pour les outils Claude (get/set_home_url). Depuis la 2.1.0, la barre vient du hub : "
+             "son logo ouvre toujours « Mes sites », cette adresse ne change plus la barre.",
     )],
 )
 kit.section(

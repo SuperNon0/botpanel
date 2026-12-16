@@ -134,7 +134,7 @@ def site_json() -> dict | None:
     """Le site.json écrit par l'agent du panel (relu quand il change, au plus une fois par seconde).
 
     None : pas de fichier (site pas encore branché au panel → mode « ancien », PASSERELLE_CLE).
-    {}   : fichier présent mais illisible → on refuse tout (mieux vaut fermé qu'ouvert à tort)."""
+    {}   : fichier présent mais illisible (droits, contenu abîmé) → cles_acceptees repasse sur PASSERELLE_CLE."""
     chemin = os.environ.get("PASSERELLE_SITE_JSON", "/var/lib/passerelle-agent/site.json")
     maintenant = time.monotonic()
     with _SITE_VERROU:
@@ -165,15 +165,12 @@ def cles_acceptees() -> list[str]:
 
     Avec site.json : la clé du site, plus une ancienne clé ou la clé commune tant que leur « jusqua »
     n'est pas passé (après « Régénérer », les connexions déjà ouvertes gardent l'ancien en-tête).
-    Une liste vide (agent révoqué) = personne n'entre. Sans site.json : PASSERELLE_CLE (mode ancien)."""
-    d = site_json()
-    if d is None:
-        cle = _cle_passerelle()
-        return [cle] if cle else []
+    Sans clé utilisable dans site.json (pas de fichier, fichier illisible, agent coupé) : PASSERELLE_CLE,
+    comme un site pas branché. Un site s'affiche toujours, même sans agent (Noë, 16/12/2026)."""
     from datetime import datetime, timezone
     maintenant = datetime.now(timezone.utc)
     sortie = []
-    for c in d.get("cles") or []:
+    for c in (site_json() or {}).get("cles") or []:
         if not isinstance(c, dict) or not isinstance(c.get("valeur"), str) or len(c["valeur"]) < 16:
             continue
         jusqua = c.get("jusqua")
@@ -184,6 +181,9 @@ def cles_acceptees() -> list[str]:
             except ValueError:
                 continue
         sortie.append(c["valeur"])
+    if not sortie:
+        cle = _cle_passerelle()
+        return [cle] if cle else []
     return sortie
 
 
@@ -193,7 +193,7 @@ def lire_utilisateur(entetes: Mapping) -> Utilisateur | None:
     cles = cles_acceptees()
     if not cles:
         dev = os.environ.get("PASSERELLE_DEV_EMAIL", "").strip()
-        if dev and site_json() is None:   # jamais quand l'agent a écrit site.json (révoqué = fermé)
+        if dev and site_json() is None:   # jamais quand l'agent a écrit site.json
             groupes = ["authentik Admins"] if os.environ.get("PASSERELLE_DEV_ADMIN") == "1" else ["Membres"]
             return Utilisateur(email=dev, nom="Dev", username=dev, groupes=groupes)
         return None
