@@ -129,7 +129,7 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         menus = r.json()["menus"]
         self.assertEqual([m["nom"] for m in menus],
                          ["Accueil", "Notifications", "Commandes", "Monitoring", "Historique", "Aide"])
-        self.assertEqual([m["nom"] for m in menus if m.get("onglet")], ["Accueil", "Notifications", "Commandes"])
+        self.assertEqual([m["nom"] for m in menus if m.get("onglet")], ["Accueil", "Notifications", "Commandes", "Monitoring"])
         r = await self.client.get("/reglages", headers=personne())
         self.assertIn(r.status_code, (301, 308))
         self.assertTrue(r.headers["location"].endswith("/parametres"))

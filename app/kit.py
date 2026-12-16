@@ -56,7 +56,7 @@ kit = Kit(
 kit.menu("Accueil", "/dashboard", icone="home", page="dashboard", onglet=True)
 kit.menu("Notifications", "/notifications", icone="bell", onglet=True)
 kit.menu("Commandes", "/commands", icone="hash", page="commands", onglet=True)
-kit.menu("Monitoring", "/monitoring", icone="signal")
+kit.menu("Monitoring", "/monitoring", icone="signal", onglet=True)   # 4e onglet dès que le hub en accepte 4
 kit.menu("Historique", "/historique", icone="clock")
 kit.menu("Aide", "/aide", icone="help")   # le bouton Aide du bas de barre ouvre cette page
 # Pages ouvertes par l'outil Claude « site » (action verifier). Le kit les ouvre avec
