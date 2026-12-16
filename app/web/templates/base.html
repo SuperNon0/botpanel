@@ -1,16 +1,6 @@
-{#- Interface commune de la Passerelle (Encre) : menu de gauche (ordinateur), barre du
-    haut + barre du bas (téléphone, tablette). Leur style vient du hub : ne pas le redéfinir. -#}
-{%- set S = "/commun/v1/icones.svg" -%}
-{%- macro ic(nom, cls="") -%}<svg class="i{{ ' ' ~ cls if cls }}" aria-hidden="true"><use href="{{ S }}#i-{{ nom }}"/></svg>{%- endmacro -%}
-{%- set pages_nav = [
-  ("dashboard", "/dashboard", "home", "Accueil", "Accueil"),
-  ("notifications", "/notifications", "bell", "Notifications", "Notifs"),
-  ("commands", "/commands", "hash", "Commandes", "Commandes"),
-  ("monitoring", "/monitoring", "signal", "Monitoring", "Suivi"),
-  ("historique", "/historique", "clock", "Historique", "Historique"),
-  ("parametres", "/parametres", "gear", "Paramètres", "Paramètres"),
-  ("aide", "/aide", "help", "Aide", "Aide"),
-] -%}
+{#- Squelette des pages : la barre (menu de gauche, barre du haut, onglets du téléphone,
+    « Plus », bas de barre) est dessinée par le hub, à partir des pages déclarées avec
+    kit.menu dans app/kit.py. Ne jamais redessiner de barre ici. -#}
 <!DOCTYPE html>
 <html lang="fr" data-accent-defaut="lavande">
 <head>
@@ -18,62 +8,13 @@
   <title>{% block title %}BotPanel{% endblock %}</title>
 </head>
 <body data-page="{{ active_page }}">
-
 <div class="app">
-  <!-- Menu de gauche : ordinateur (1000 px et plus). -->
-  <aside class="side" aria-label="Menu principal">
-    <div class="ligne">
-      <a class="brand" href="/dashboard" data-logo-link>{% include "_logo.html" %}<span class="wm">bot<b>panel</b></span></a>
-    </div>
-    <button class="side-search" type="button" data-encre-recherche>{{ ic("search", "s18") }}Rechercher…<span class="kbd">Ctrl K</span></button>
-    <nav aria-label="Pages">
-      {% for key, href, icon, label, short in pages_nav %}
-      <a class="side-it" href="{{ href }}" data-page="{{ key }}">{{ ic(icon) }}<span class="nom">{{ label }}</span></a>
-      {% endfor %}
-    </nav>
-    <div class="side-foot" data-user-box hidden>
-      <div class="side-compte">
-        <span class="av" aria-hidden="true" data-user-initial>?</span>
-        <span data-user-name></span>
-        <a class="ib" href="/outpost.goauthentik.io/sign_out" title="Se déconnecter de tous les sites" aria-label="Se déconnecter">{{ ic("logout", "s18") }}</a>
-      </div>
-    </div>
-  </aside>
-
   <div class="main">
-    <!-- Barre du haut : téléphone et tablette. -->
-    <header class="top">
-      <a class="brand" href="/dashboard" data-logo-link>{% include "_logo.html" %}<span class="wm">bot<b>panel</b></span></a>
-      <span class="esp"></span>
-      <button class="ib" type="button" data-encre-recherche aria-label="Rechercher">{{ ic("search") }}</button>
-    </header>
-
     <main class="pages bp-pages">
       {% block content %}{% endblock %}
     </main>
   </div>
 </div>
-
-<!-- Barre du bas (téléphone et tablette) : placée et stylée par Encre. -->
-<nav class="tabbar" aria-label="Navigation">
-  {% for key, href, icon, label, short in pages_nav[:4] %}
-  <a class="tab" href="{{ href }}" data-page="{{ key }}"><span class="ti">{{ ic(icon, "s22") }}</span>{{ short }}</a>
-  {% endfor %}
-  <button class="tab" type="button" data-encre-plus="encre-plus" aria-haspopup="dialog"><span class="ti">{{ ic("dots", "s22") }}</span>Plus</button>
-</nav>
-
-<!-- Contenu de la feuille « Plus » : grandes tuiles, puis des lignes. -->
-<template id="encre-plus">
-  <div class="q-tuiles plus-t">
-    {% for key, href, icon, label, short in pages_nav[4:] %}
-    <a class="qt{{ ' on' if active_page == key }}" href="{{ href }}">{{ ic(icon, "s22") }}{{ label }}</a>
-    {% endfor %}
-    <a class="qt" href="/parametres#apparence">{{ ic("palette", "s22") }}Apparence</a>
-  </div>
-  <button type="button" class="q-ext" data-encre-recherche>{{ ic("search") }}<span>Rechercher</span></button>
-  <a class="q-ext" href="https://auth.super-nono.cc/if/user/">{{ ic("user") }}<span>Mon compte</span></a>
-  <a class="q-ext dn" href="/outpost.goauthentik.io/sign_out">{{ ic("logout") }}<span>Se déconnecter</span></a>
-</template>
 
 <script src="/static/js/api.js"></script>
 <script src="/static/js/ui.js?v=2"></script>
@@ -83,48 +24,6 @@
 <script src="/static/js/help-content.js?v=7"></script>
 <script src="/static/js/help.js?v=3"></script>
 <script src="/static/js/ux.js?v=2"></script>
-<script>
-// Recherche rapide (Ctrl K, ⌘ K, la loupe) : les pages du panel.
-document.addEventListener("DOMContentLoaded", () => {
-  if (!window.Encre) return;
-  Encre.recherche.placeholder = "Une page, un réglage…";
-  Encre.recherche.raccourcis = [
-    {% for key, href, icon, label, short in pages_nav %}
-    { titre: {{ label|tojson }}, icone: {{ icon|tojson }}, href: {{ href|tojson }} },
-    {% endfor %}
-    { titre: "Nouvelle notification", icone: "plus", mots: "créer ajouter", href: "/notifications/new" },
-    { titre: "Nouvelle commande", icone: "plus", mots: "créer ajouter slash", href: "/commands/new" },
-    { titre: "Nouveau bloc de monitoring", icone: "plus", mots: "créer ajouter suivi", href: "/monitoring/new" },
-    { titre: "Apparence", sous: "Couleur d'accent, thème", icone: "palette", mots: "couleur theme clair sombre", href: "/parametres#apparence" },
-    { titre: "Appareils connectés", sous: "Clés API par appareil", icone: "key", mots: "cle api home assistant proxmox passerelle", href: "/parametres#integrations" },
-    { titre: "Claude (MCP)", sous: "Connecteur Claude", icone: "sparkle", mots: "mcp connecteur oauth deconnecter", href: "/parametres#claude" },
-    { titre: "Mes données", sous: "Export, import", icone: "download", mots: "sauvegarde export import", href: "/parametres#donnees" },
-    { titre: "Mise à jour", sous: "Par la Passerelle", icone: "refresh", mots: "maj mettre a jour version", href: "/parametres#maj" },
-  ];
-});
-
-(async function() {
-  const onDashboard = window.location.pathname === "/dashboard";
-  if (onDashboard) {
-    try {
-      const r = await API.get("/settings/home-url");
-      if (r.url) document.querySelectorAll("[data-logo-link]").forEach((a) => { a.href = r.url; });
-    } catch { /* garde /dashboard si erreur */ }
-  }
-})();
-
-// Profil : la personne connectée par la passerelle (Authentik).
-(async function() {
-  try {
-    const me = await API.get("/auth/me");
-    if (!me.authenticated) return;
-    const name = me.nom || me.email;
-    document.querySelectorAll("[data-user-name]").forEach((el) => { el.textContent = me.email; el.title = me.email; });
-    document.querySelectorAll("[data-user-initial]").forEach((el) => { el.textContent = name.charAt(0).toUpperCase(); });
-    document.querySelectorAll("[data-user-box]").forEach((el) => { el.hidden = false; });
-  } catch { /* rien à afficher */ }
-})();
-</script>
 {% block scripts %}{% endblock %}
 
 </body>

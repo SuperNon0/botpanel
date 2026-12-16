@@ -22,7 +22,7 @@ Hébergé dans un conteneur LXC Proxmox.
 - **Texte dynamique via l'API** : variables `{var:nom}` (avec valeur par défaut `{var:nom|défaut}`) remplies par n'importe quel projet — voir [docs/API.md](docs/API.md)
 - **Images** : miniature (petite) et **grande image** (affiche), toutes deux compatibles avec les variables — idéal pour une affiche de film/série envoyée dynamiquement (Sonarr, Radarr…)
 - **Autocomplétion live** des entités HA, services HA et channels Discord dans tous les formulaires
-- **Panel de la Passerelle** (version 2.0.2) : BotPanel embarque le kit commun des sites de Noë. La page **Paramètres** (`/parametres`) montre les sections communes (Mise à jour, Mes données, Claude, Apparence, Mon compte, Sur le téléphone…) et celles de BotPanel (Général, Couleurs, Channels Discord, Intégrations) — voir [Panel de la Passerelle](#panel-de-la-passerelle)
+- **Panel de la Passerelle** (version 2.1.0) : BotPanel embarque le kit commun des sites de Noë. La page **Paramètres** (`/parametres`) montre les sections communes (Mise à jour, Mes données, Claude, Apparence, Mon compte, Sur le téléphone…) et celles de BotPanel (Général, Couleurs, Channels Discord, Intégrations) — voir [Panel de la Passerelle](#panel-de-la-passerelle)
 - **Clés par appareil** : chaque machine (Passerelle, Home Assistant, Proxmox…) a sa propre clé `bp_…`, avec ses droits, son journal d'appels et une limite de 120 appels par minute ; révocable à tout moment dans **Paramètres → Intégrations → Appareils connectés** — voir [Clés par appareil](#clés-par-appareil)
 - **Page Historique** : logs de tous les envois et clics de boutons, avec **origine de l'envoi** (Home Assistant / Proxmox / API / Manuel / Test), filtre et purge
 - **Intégration Home Assistant native** : composant HA (1.3.0 : boutons par notification, action `botpanel.envoyer`, capteurs d'état, capteur « Clé BotPanel »), avec sa propre clé d'appareil ; une clé refusée déclenche « Reconfigurer » dans HA
@@ -32,7 +32,7 @@ Hébergé dans un conteneur LXC Proxmox.
 - **Aperçu live avec vraies valeurs HA** : l'éditeur de notification résout `{state:...}`/`{attr:...}`/Jinja avec les valeurs réelles récupérées en direct
 - **Connexion par la passerelle Authentik** de super-nono.cc : pas de page de connexion ni de mot de passe dans BotPanel, un compte par e-mail créé à la première visite, réservé au groupe « authentik Admins »
 - **Appli sur l'écran d'accueil** (manifeste et icônes servis par le kit) + interface animée (respecte « réduire les animations »), squelettes de chargement, états vides illustrés
-- **Interface commune de la Passerelle** (thème Encre servi par `/commun/v1/commun.css` et `commun.js`, sans Verre) : barre du bas de la Passerelle sur mobile, menu à gauche sur ordinateur, recherche rapide Ctrl K, listes en tuiles avec recherche, éditeurs avec aperçu Discord collant et barre Enregistrer toujours visible
+- **Interface commune de la Passerelle** (thème Encre servi par `/commun/v1/commun.css` et `commun.js`, sans Verre) : **barre commune dessinée par le hub** (menu à gauche sur ordinateur, onglets et « Plus » sur téléphone ; BotPanel déclare seulement ses pages), listes en tuiles avec recherche, éditeurs avec aperçu Discord collant et barre Enregistrer toujours visible
 
 ## Le site web
 
@@ -50,9 +50,10 @@ Le site est l'interface d'administration du bot, accessible sur `http://IP_LXC:8
 
 > **Interface commune** : chaque page charge `/commun/v1/commun.css` et `/commun/v1/commun.js` (le thème Encre, servis par le kit à partir de la copie de l'agent de la Passerelle ; sans agent, le kit la prend lui-même sur le hub (`/commun/v1/`, chaque fichier vérifié par SHA-256, gardée dans `data/commun-secours/`, revérifiée toutes les 6 h) ; aucune copie d'Encre dans le dépôt). `static/css/botpanel.css` habille seulement les briques propres au panel avec les mêmes jetons : il ne redéfinit **aucun** élément commun (barre du bas, menu, pages, boutons, jetons, flou), donc une modification faite sur le hub change aussi BotPanel (point B17 de la Vérification de la Passerelle). **Pas de style « Verre »**. Ce qu'elle apporte :
 > - **Thème clair / sombre** automatique (suit l'appareil, le script du `<head>` pose toujours `data-theme`) ou forcé, et **couleur d'accent au choix** dans **Paramètres → Apparence** (section commune du kit).
-> - **Téléphone et tablette** : barre du haut + **barre du bas** de la Passerelle, telle que le hub la dessine (Accueil, Notifs, Commandes, Suivi, **Plus** → Historique, Paramètres, Aide, Apparence, déconnexion). Elle se cache quand une feuille est ouverte.
-> - **Ordinateur** (1000 px et plus) : **menu à gauche** avec le compte et la déconnexion en bas ; le contenu prend **toute la largeur** de l'écran (plus de colonnes de tuiles sur grand écran, aperçu des éditeurs élargi).
-> - **Recherche rapide** : `Ctrl K` (⌘ K), la loupe de la barre du haut ou « Rechercher » du menu, pour aller à une page ou créer une notification / commande / bloc. Sur une liste, `/` place le curseur dans la recherche de la liste.
+> - **Barre commune (depuis la 2.1.0)** : **toute la barre est dessinée par le hub** (`Commun.barre` de l'interface commune), comme sur tous les sites de la Passerelle. BotPanel déclare seulement ses pages avec `kit.menu` dans `app/kit.py` : Accueil, Notifications, Commandes (les 3 onglets du téléphone), Monitoring, Historique, Aide. Les gabarits n'ont plus que le squelette `.app` > `.main` > `main.pages` et `<body data-page>` qui allume le bon menu.
+> - **Ordinateur** (1000 px et plus) : **menu à gauche** (logo Passerelle qui ouvre « Mes sites », les pages, puis en bas la personne, **Paramètres**, **Aide** (la page `/aide` de BotPanel) et **Se déconnecter**) ; le contenu prend **toute la largeur** de l'écran.
+> - **Téléphone et tablette** : barre du haut (logo et nom) + **3 onglets** (Accueil, Notifications, Commandes) et **Plus** (Monitoring, Historique, Paramètres, Apparence, Aide, Se déconnecter). Mon compte et Apparence restent aussi dans Paramètres.
+> - **Pas de recherche Ctrl K** dans BotPanel (choix de Noë du 15/12/2026 : la recherche reste sur le hub). Sur une liste, `/` place toujours le curseur dans la recherche de la liste.
 > - **Feuilles** à la place des fenêtres : l'aide « ? », les confirmations et les questions (nom d'un preset de couleur…) montent du bas sur téléphone et s'ouvrent au centre sur ordinateur ; le **bouton retour du téléphone** les referme. Plus aucune boîte grise du navigateur (`alert`, `confirm`, `prompt`).
 > - **Messages** (« Enregistré », erreurs) posés au-dessus de la barre du bas.
 > - **Polices servies par le site** (DM Serif Display, Archivo, DM Mono : plus d'appel à Google Fonts), **icônes au trait** à la place des emojis de l'interface, champs en 16 px (pas de zoom automatique sur iPhone), zoom autorisé, contraste vérifié.
@@ -107,7 +108,7 @@ Le bot crée le message épinglé au premier cycle et ne fait que l'éditer ensu
 `/parametres` est la **page commune du kit** de la Passerelle (`/settings` et `/reglages` y redirigent). Chaque réglage n'affiche qu'**une phrase courte** ; les explications sont derrière le bouton **« ? »**, les actions secondaires dans le menu **« ⋯ »**.
 
 - **Sections communes (kit)** : Mise à jour (par l'agent de la Passerelle, sauvegarde avant et retour tout seul si ça ne redémarre pas), Mes données (export / import au format `botpanel-export/1`, les anciens fichiers d'export sont encore lus), Claude (MCP), Apparence, Mon compte, Sur le téléphone, Journal et erreurs.
-- **Général** : adresse ouverte par le logo depuis l'accueil (réglage `page_accueil`).
+- **Général** : adresse de la page d'accueil (réglage `page_accueil`, lue et changée aussi par les outils Claude). Depuis la 2.1.0, elle ne sert plus à la barre : le logo de la barre commune ouvre toujours « Mes sites ».
 - **Couleurs** : presets de couleurs nommés, affichés en **pastilles** dans tous les éditeurs ; on peut aussi en créer un depuis un éditeur (pastille **＋**).
 - **Channels Discord** : **channels favoris**, channels texte et forum détectés par le bot, **threads / posts actifs** (« ⋯ » → Réinitialiser).
 - **Intégrations** : **Appareils connectés** (une clé par appareil, voir [Clés par appareil](#clés-par-appareil)), **salon par défaut de la Passerelle** (pour les notifications créées par les sites), **secret des boutons webhook** (« ⋯ » → Copier / Régénérer), Home Assistant joignable.
@@ -376,7 +377,7 @@ version dans `nouveautes.json`) :
 | `DELETE` | `/api/settings/threads/{id}` | Réinitialise un thread (recréé au prochain envoi) |
 | `GET` | `/api/logs` | Historique des envois et clics (filtres : `limit`, `kind`, `notification_id`) |
 | `DELETE` | `/api/logs/older/{days}` | Purge les logs de plus de N jours |
-| `GET` | `/api/settings/home-url` | Adresse ouverte par le logo (réglage commun `page_accueil`) |
+| `GET` | `/api/settings/home-url` | Adresse de la page d'accueil (réglage `page_accueil` ; ne change plus le logo de la barre) |
 | `GET` | `/api/settings/integration` | HA joignable, version, salon par défaut de la Passerelle |
 | `PUT` | `/api/settings/passerelle-salon` | Choisit le salon par défaut de la Passerelle |
 | `GET` | `/api/cles` | Appareils connectés (clés : nom, début, droits, dernier appel, révoquée) |

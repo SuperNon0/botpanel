@@ -82,16 +82,21 @@ pour toute contribution.
 
 ## Design (interface commune de la Passerelle)
 1. Chaque page met dans son `<head>` (`_tete.html`) `/commun/v1/commun.css?v=…` et
-   `/commun/v1/commun.js?v=…` (thème Encre servi par le kit), puis `botpanel.css`.
+   `/commun/v1/commun.js?v=…` (thème Encre et barre commune servis par le kit), puis `botpanel.css`.
    Sans copie de l'agent, le kit prend l'interface sur le hub (`PASSERELLE_HUB_URL`,
    sinon déduite de `PASSERELLE_URL_SITE`) et la garde dans `data/commun-secours/`.
    **Aucune copie maison** du style dans le dépôt (ni `encre.css` ni `design-encre/`).
    Ce qui est propre à BotPanel va dans
    `app/web/static/css/botpanel.css`.
 2. **Pas de style « Verre »**, pas de vert ajouté : le thème Encre tel quel.
-3. Toutes les pages étendent `base.html` : menu de gauche sur ordinateur, barre
-   du bas `.tabbar` sur téléphone (placée et stylée par Encre, pas par BotPanel),
-   feuille « Plus », recherche rapide. Couleurs **uniquement** par les jetons de
+3. **La barre est dessinée par le hub** (depuis la 2.1.0) : menu de gauche, barre
+   du haut, onglets du téléphone, « Plus », bas de barre (Paramètres, Aide, Se
+   déconnecter). BotPanel déclare ses pages avec `kit.menu` dans `app/kit.py` (voir
+   `passerelle/docs/barre-commune.md` de SuperNon0/site) ; `page` = l'`active_page`
+   de `<body data-page>`. **Ne jamais redessiner de barre** : `base.html` garde
+   seulement le squelette `.app` > `.main` > `main.pages.bp-pages`. Ni Paramètres ni
+   Se déconnecter dans `kit.menu`, pas de recherche Ctrl K dans le site. Nouvelle page
+   de menu → un `kit.menu` de plus, rien dans les gabarits. Couleurs **uniquement** par les jetons de
    `:root`, jamais d'`alert()`, `confirm()` ou `prompt()` (`Encre.toast` /
    `Encre.confirmer` / `Encre.demander`). Pas d'emoji dans l'interface du site
    (permis dans les messages Discord).

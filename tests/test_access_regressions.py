@@ -125,6 +125,11 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
     async def test_common_pages_are_served_by_the_kit(self):
         r = await self.client.get("/api/commun/contrat", headers=personne())
         self.assertEqual(r.status_code, 200)
+        # Barre commune : BotPanel déclare ses 6 pages, le hub dessine la barre.
+        menus = r.json()["menus"]
+        self.assertEqual([m["nom"] for m in menus],
+                         ["Accueil", "Notifications", "Commandes", "Monitoring", "Historique", "Aide"])
+        self.assertEqual([m["nom"] for m in menus if m.get("onglet")], ["Accueil", "Notifications", "Commandes"])
         r = await self.client.get("/reglages", headers=personne())
         self.assertIn(r.status_code, (301, 308))
         self.assertTrue(r.headers["location"].endswith("/parametres"))
