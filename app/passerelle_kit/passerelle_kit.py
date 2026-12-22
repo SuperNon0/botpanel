@@ -55,7 +55,7 @@ from werkzeug.exceptions import HTTPException
 
 import passerelle_auth as pa
 
-VERSION_KIT = "1.1.1"  # même numéro que le kit Node : 1.1.1 = site ouvert même sans agent
+VERSION_KIT = "1.2.1"  # même numéro que le kit Node : 1.2.1 = code de Claude à usage unique entre processus
 VERSIONS_COMMUNES = ("v1",)
 TYPES = ("texte", "nombre", "interrupteur", "liste")
 
@@ -479,6 +479,7 @@ class Kit:
         self.app, self.id, self.nom = app, id, nom
         self.identite_defaut = identite
         self.dossier = Path(os.environ.get("PASSERELLE_DONNEES") or donnees).resolve()
+        self._icones_essai: dict[str, float] = {}
         self.dossier.mkdir(parents=True, exist_ok=True)
         racine = Path(app.root_path)
         self.fichier_nouveautes = (racine / nouveautes) if not os.path.isabs(nouveautes) else Path(nouveautes)
@@ -1398,6 +1399,10 @@ class Kit:
         regle("/manifest.webmanifest", "manifeste", manifeste)
 
         def icone(nom):
+            # Le logo dessiné par le hub (site.json « icone »), sinon les icônes du site lui-même.
+            p = kit.icone_du_hub(nom)
+            if p is not None:
+                return send_from_directory(p.parent, p.name, mimetype="image/png", max_age=3600)
             r = send_from_directory(kit.dossier_icones, nom, max_age=86400)
             return r
         for nom in ("icone-192.png", "icone-512.png", "icone-maskable.png", "apple-touch-icon.png"):
@@ -1622,6 +1627,9 @@ class Kit:
             return flask_(pa.jeton(kit.base_publique(), form, request.headers.get("Authorization", "")))
 
         def deconnecter():
+            # En-tête posé par nos pages : le formulaire d'un autre site ne peut pas l'envoyer.
+            if not (request.headers.get("X-Site") or request.headers.get("X-Hub")):
+                return jsonify({"ok": False, "erreur": "Demande refusée : recharge la page."}), 403
             if not (kit._hub() or kit.est_admin()):
                 return jsonify({"ok": False, "erreur": "Réservé aux administrateurs."}), 403
             return jsonify({"ok": True, "generation": pa.tout_deconnecter()})
@@ -1651,6 +1659,48 @@ class Kit:
 
     def _dossier_commun(self) -> Path:
         return Path(os.environ.get("PASSERELLE_SITE_JSON", "/var/lib/passerelle-agent/site.json")).parent / "commun"
+
+    # ---------------------------------------------------------------- logo dessiné par le hub (module logos)
+    # site.json « icone » : {"empreinte": "…", "fichiers": {"icone-192.png": "https://hub/marque/site-3-192.png?v=…"}}.
+    # Le kit prend chaque image une fois sur le hub (adresse ouverte sans connexion), la garde dans
+    # PASSERELLE_DONNEES/icones-hub/<empreinte>/ et la sert lui-même. Hub injoignable : les icônes du site.
+    ICONES_HUB = ("icone-192.png", "icone-512.png", "icone-maskable.png", "apple-touch-icon.png")
+
+    def icone_du_hub(self, nom: str) -> Path | None:
+        sj = self.site_json() or {}
+        ic = sj.get("icone")
+        if nom not in self.ICONES_HUB or not isinstance(ic, dict):
+            return None
+        e = str(ic.get("empreinte") or "")
+        url = str((ic.get("fichiers") or {}).get(nom) or "") if isinstance(ic.get("fichiers"), dict) else ""
+        hub = str(sj.get("hub") or "").rstrip("/")
+        if not re.fullmatch(r"[0-9a-f]{10}", e) or not hub or not url.startswith(hub + "/marque/"):
+            return None
+        p = self.dossier / "icones-hub" / e / nom
+        if p.exists():
+            return p
+        cle = f"{e}/{nom}"
+        if time.time() - self._icones_essai.get(cle, 0) < 60:
+            return None                                   # dernier essai raté il y a moins d'une minute
+        self._icones_essai[cle] = time.time()
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "passerelle-kit"})
+            with urllib.request.urlopen(req, timeout=5) as r:   # noqa: S310 (adresse du hub, de site.json)
+                b = r.read((1 << 20) + 1)
+            if len(b) > 1 << 20 or not b.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError("ce n'est pas une image PNG")
+            p.parent.mkdir(parents=True, exist_ok=True)
+            tmp = p.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_bytes(b)
+            os.replace(tmp, p)
+            # Les anciens logos (autre couleur, autre symbole) ne servent plus.
+            for vieux in (self.dossier / "icones-hub").iterdir():
+                if vieux.name != e and vieux.is_dir():
+                    shutil.rmtree(vieux, ignore_errors=True)
+            return p
+        except Exception as ex:  # noqa: BLE001 : le site garde ses propres icônes
+            self.noter_erreur(f"Logo du hub : {ex}", chemin="/" + nom)
+            return None
 
     # ---------------------------------------------------------------- interface commune : copie de secours
     # Sans agent (site pas encore branché au panel), le site s'affiche quand même : le kit prend lui-même

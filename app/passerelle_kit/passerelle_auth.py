@@ -43,6 +43,7 @@ Variables d'environnement lues :
 from __future__ import annotations
 
 import base64
+import glob
 import hashlib
 import hmac
 import ipaddress
@@ -622,6 +623,32 @@ def autoriser_post(base: str, form: Mapping, u: Utilisateur | None) -> Reponse:
 _codes_utilises: dict[str, int] = {}
 
 
+def _code_deja_servi(j: str, exp: int) -> bool:
+    """Un code ne sert qu'une fois, même quand plusieurs processus servent le site : un petit fichier par code,
+    à côté de celui de la génération (créé d'un coup, jamais deux fois). Dossier en lecture seule : la mémoire."""
+    maintenant = _maintenant()
+    with _verrou:
+        for k in [k for k, e in _codes_utilises.items() if e < maintenant]:
+            del _codes_utilises[k]
+        if j in _codes_utilises:
+            return True
+        _codes_utilises[j] = exp
+    base = _fichier_generation() + ".code-"
+    try:
+        for f in glob.glob(glob.escape(base) + "*"):
+            if os.path.getmtime(f) < time.time() - 2 * DUREE_CODE:
+                os.unlink(f)
+    except OSError:
+        pass                    # déjà effacé par l'autre processus
+    try:
+        os.close(os.open(base + hashlib.sha256(j.encode()).hexdigest()[:32], os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    except FileExistsError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
 def _pkce_ok(verif: str, defi: str) -> bool:
     if not re.fullmatch(r"[A-Za-z0-9\-._~]{43,128}", verif or ""):
         return False
@@ -653,13 +680,8 @@ def jeton(base: str, form: Mapping, autorisation: str = "") -> Reponse:
             return _json({"error": "invalid_grant"}, 400)
         if not _pkce_ok(str(form.get("code_verifier") or ""), v["ch"]):
             return _json({"error": "invalid_grant"}, 400)
-        with _verrou:
-            maintenant = _maintenant()
-            for k in [k for k, e in _codes_utilises.items() if e < maintenant]:
-                del _codes_utilises[k]
-            if v["j"] in _codes_utilises:
-                return _json({"error": "invalid_grant"}, 400)
-            _codes_utilises[v["j"]] = v["exp"]
+        if _code_deja_servi(v["j"], v["exp"]):
+            return _json({"error": "invalid_grant"}, 400)
     elif genre == "refresh_token":
         v = desceller(base, form.get("refresh_token"), "rr_", "rt")
         if not v or v["c"] != client_id:
@@ -776,6 +798,9 @@ else:
             return _flask(jeton(_base(), form, request.headers.get("Authorization", "")))
 
         def deconnecter():
+            # En-tête posé par nos pages : le formulaire d'un autre site ne peut pas l'envoyer.
+            if not (request.headers.get("X-Site") or request.headers.get("X-Hub")):
+                return jsonify({"erreur": "Demande refusée : recharge la page."}), 403
             u = utilisateur()
             if u is None or not u.admin:
                 return jsonify({"erreur": "Réservé aux administrateurs."}), 403

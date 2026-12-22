@@ -129,7 +129,7 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         menus = r.json()["menus"]
         self.assertEqual([m["nom"] for m in menus],
                          ["Accueil", "Notifications", "Commandes", "Monitoring", "Historique", "Aide"])
-        self.assertEqual([m["nom"] for m in menus if m.get("onglet")], ["Accueil", "Notifications", "Commandes"])
+        self.assertEqual([m["nom"] for m in menus if m.get("onglet")], ["Accueil", "Notifications", "Commandes", "Monitoring"])
         r = await self.client.get("/reglages", headers=personne())
         self.assertIn(r.status_code, (301, 308))
         self.assertTrue(r.headers["location"].endswith("/parametres"))
@@ -185,7 +185,9 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r.status_code, 401)
         # 7. « Déconnecter Claude » (admins) : le jeton ne vaut plus rien.
         self.assertIn((await self.client.post("/api/mcp/oauth/deconnecter", headers=personne(cle=None))).status_code, (401, 403))
-        r = await self.client.post("/api/mcp/oauth/deconnecter", headers=personne())
+        # Kit 1.2 : sans l'en-tête X-Site posé par nos pages (formulaire d'un autre site) → refusé.
+        self.assertEqual((await self.client.post("/api/mcp/oauth/deconnecter", headers=personne())).status_code, 403)
+        r = await self.client.post("/api/mcp/oauth/deconnecter", headers={**personne(), "X-Site": "1"})
         self.assertEqual(r.status_code, 200)
         r = await self.client.post("/api/mcp", json={"jsonrpc": "2.0", "id": 3, "method": "ping"}, headers=auth)
         self.assertEqual(r.status_code, 401)

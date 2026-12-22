@@ -1,4 +1,9 @@
 [
+  {"version": "2.2.1", "date": "2026-12-22", "titre": "Quatre onglets sur le téléphone",
+   "points": [
+     "Monitoring revient dans la barre du bas du téléphone : Accueil, Notifications, Commandes, Monitoring, puis « Plus ».",
+     "Kit de la Passerelle 1.2.1 : BotPanel reçoit le logo dessiné par le hub pour l'écran d'accueil et l'onglet du navigateur."
+   ]},
   {"version": "2.2.0", "date": "2026-12-22", "titre": "Coller une configuration, créer un salon",
    "points": [
      "« Coller une config » remplit tout l'éditeur de notification depuis un JSON (format botpanel-notification/1).",
