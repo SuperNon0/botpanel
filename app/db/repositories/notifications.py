@@ -167,23 +167,63 @@ class NotificationRepository:
         ]
 
     async def _replace_buttons(self, db, notif_id: int, buttons: list[NotificationButton]) -> None:
-        await db.execute(
-            "DELETE FROM notification_buttons WHERE notification_id = ?", (notif_id,)
+        """Enregistre les boutons en GARDANT leurs ids.
+
+        Les messages deja envoyes sur Discord portent l'id de chaque bouton
+        (`bp:btn:<notif>:<bouton>`) : si on recreait les lignes, tous les
+        boutons des anciens messages repondraient « Bouton introuvable » apres
+        la moindre modification de la notification. On reprend donc l'id donne
+        s'il appartient a cette notification, sinon l'id du bouton a la meme
+        place ; seuls les boutons en trop sont supprimes.
+        """
+        cursor = await db.execute(
+            "SELECT id FROM notification_buttons WHERE notification_id = ? ORDER BY position, id",
+            (notif_id,),
         )
+        existants = [row[0] for row in await cursor.fetchall()]
+        libres = set(existants)
+        cibles: list[int | None] = [None] * len(buttons)
+        for idx, btn in enumerate(buttons):          # 1) id explicite de cette notif
+            if btn.id is not None and btn.id in libres:
+                cibles[idx] = btn.id
+                libres.discard(btn.id)
+        for idx in range(len(buttons)):              # 2) sinon, l'id a la meme place
+            if cibles[idx] is None and idx < len(existants) and existants[idx] in libres:
+                cibles[idx] = existants[idx]
+                libres.discard(existants[idx])
+        for idx in range(len(buttons)):              # 3) sinon, n'importe quel id libre
+            if cibles[idx] is None and libres:
+                cibles[idx] = min(libres)
+                libres.discard(cibles[idx])
+
+        for bid in libres:
+            await db.execute("DELETE FROM notification_buttons WHERE id = ?", (bid,))
         for idx, btn in enumerate(buttons):
-            await db.execute(
-                """
-                INSERT INTO notification_buttons (
-                    notification_id, position, label, style, emoji,
-                    ha_service, ha_entity_id, ha_data_json, action, url
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    notif_id, btn.position or idx, btn.label, btn.style, btn.emoji,
-                    btn.ha_service or "", btn.ha_entity_id, btn.ha_data_json,
-                    btn.action, btn.url,
-                ),
+            valeurs = (
+                btn.position or idx, btn.label, btn.style, btn.emoji,
+                btn.ha_service or "", btn.ha_entity_id, btn.ha_data_json,
+                btn.action, btn.url,
             )
+            if cibles[idx] is not None:
+                await db.execute(
+                    """
+                    UPDATE notification_buttons SET
+                        position = ?, label = ?, style = ?, emoji = ?,
+                        ha_service = ?, ha_entity_id = ?, ha_data_json = ?, action = ?, url = ?
+                    WHERE id = ?
+                    """,
+                    (*valeurs, cibles[idx]),
+                )
+            else:
+                await db.execute(
+                    """
+                    INSERT INTO notification_buttons (
+                        notification_id, position, label, style, emoji,
+                        ha_service, ha_entity_id, ha_data_json, action, url
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (notif_id, *valeurs),
+                )
 
     async def _replace_fields(self, db, notif_id: int, fields: list[NotificationField]) -> None:
         await db.execute(

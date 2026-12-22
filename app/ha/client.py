@@ -7,6 +7,7 @@ Le token longue duree provient de la config.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Optional
 
 import httpx
@@ -37,6 +38,20 @@ class HomeAssistantClient:
             },
             timeout=timeout,
         )
+        # Petit cache memoire pour les lectures lourdes ou tres frequentes :
+        # l'autocompletion (Discord et site) relisait toutes les entites a chaque
+        # lettre tapee, et l'apercu de l'editeur faisait un ping a chaque frappe.
+        self._cache: dict[str, tuple[float, Any]] = {}
+
+    def _cache_get(self, key: str) -> Any:
+        hit = self._cache.get(key)
+        if hit is not None and hit[0] > time.monotonic():
+            return hit[1]
+        return None
+
+    def _cache_set(self, key: str, value: Any, ttl: float) -> Any:
+        self._cache[key] = (time.monotonic() + ttl, value)
+        return value
 
     # ---------- cycle de vie ----------
     async def close(self) -> None:
@@ -75,12 +90,16 @@ class HomeAssistantClient:
 
     # ---------- endpoints haut niveau ----------
     async def ping(self) -> bool:
-        """Verifie que l'API HA repond (GET /api/)."""
+        """Verifie que l'API HA repond (GET /api/). Resultat garde 10 s."""
+        cached = self._cache_get("ping")
+        if cached is not None:
+            return cached
         try:
             await self._request("GET", "/api/")
-            return True
+            ok = True
         except HomeAssistantError:
-            return False
+            ok = False
+        return self._cache_set("ping", ok, 10)
 
     async def get_states(self) -> list[dict[str, Any]]:
         """Retourne l'etat de toutes les entites."""
@@ -95,9 +114,12 @@ class HomeAssistantClient:
             return None
 
     async def get_services(self) -> list[dict[str, Any]]:
-        """Retourne la liste des domaines/services disponibles."""
+        """Retourne la liste des domaines/services disponibles (gardee 5 min)."""
+        cached = self._cache_get("services")
+        if cached is not None:
+            return cached
         result = await self._request("GET", "/api/services")
-        return result or []
+        return self._cache_set("services", result or [], 300)
 
     async def call_service(
         self,
@@ -151,7 +173,11 @@ class HomeAssistantClient:
             domain_filter: si fourni, ne garde que les entites de ce domaine
                 (ex: "light" pour ne renvoyer que les lumieres).
         """
-        states = await self.get_states()
+        # Liste gardee 30 s : l'autocompletion appelle ceci a chaque lettre tapee.
+        cached = self._cache_get("entities")
+        if cached is None:
+            cached = self._cache_set("entities", await self.get_states(), 30)
+        states = cached
         result: list[dict[str, str]] = []
         for state in states:
             entity_id: str = state.get("entity_id", "")

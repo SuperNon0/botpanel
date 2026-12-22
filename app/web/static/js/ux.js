@@ -4,7 +4,8 @@
 //  - recherche         : <div class="list-search"><input data-search="#groups-root"></div>
 //  - Ctrl/Cmd+S        : enregistre le formulaire d'édition de la page
 //  - modifs non enregistrées : <form data-dirty-guard>, prévient avant de quitter
-//    (appeler markSaved() après un enregistrement réussi).
+//    (appeler markSaved() après un enregistrement réussi, markDirty() après un
+//    remplissage par l'utilisateur hors du formulaire).
 
 // ---------- Confirmation ----------
 // Remplace confirm() : renvoie une Promise<boolean>. Utilise la confirmation
@@ -110,6 +111,12 @@ let formDirty = false;
 function markSaved() {
   formDirty = false;
   if (editForm) editForm.classList.remove("is-dirty");
+}
+// Formulaire rempli par une action de l'utilisateur hors du formulaire (ex. collage).
+function markDirty() {
+  if (!editForm) return;
+  formDirty = true;
+  editForm.classList.add("is-dirty");
 }
 if (editForm) {
   // Les champs sont remplis par script au chargement : on ne compte les

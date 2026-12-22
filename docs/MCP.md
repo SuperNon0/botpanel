@@ -90,7 +90,8 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 | `preview_notification` | Aperçu d'une notification avec les vraies valeurs HA, **sans l'envoyer** |
 | `duplicate_command` | Duplique une commande (copie `<nom>-copie`, créée désactivée) |
 | `duplicate_monitoring` | Duplique un bloc (copie créée inactive) |
-| `list_channels` | Liste les salons Discord (texte, `kind=forum`, ou `kind=thread` pour les fils / posts actifs) avec leur id |
+| `list_channels` | Liste les salons Discord (texte, `kind=forum`, `kind=thread` pour les fils / posts actifs, ou `kind=category` pour les catégories et leurs salons dans l'ordre) avec leur id |
+| `create_channel` | Crée un salon texte, annonces ou forum (`kind`), dans une catégorie (`category_id`) ou une nouvelle (`new_category`), placé avec `position` (`start`, `end` ou l'id du salon après lequel). Le bot doit avoir « Gérer les salons » |
 | `list_forum_posts` | Liste les posts actifs d'un salon forum |
 | `list_favorite_channels` / `set_favorite_channel` / `delete_favorite_channel` | Gère les salons favoris |
 | `list_threads` / `delete_thread` | Liste les fils Discord des groupes / en oublie un (le prochain envoi recrée un fil) |
@@ -99,7 +100,6 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 | `get_system_info` | Version (celle de `nouveautes.json`), commit, branche et dossier du site |
 | `get_home_url` / `set_home_url` | Lit / change l'URL d'accueil des Paramètres |
 | `list_devices` | Liste les appareils connectés (nom, droits, dernier appel, révoquée) — **jamais la clé** |
-| `get_passerelle_channel` / `set_passerelle_channel` | Lit / change le salon par défaut des notifications créées par la Passerelle |
 | `site` (outil commun du kit) | `etat`, `journal`, `verifier`, `comptes`, `mettre_a_jour`, `revenir` — la mise à jour passe par l'agent de la Passerelle, après ton accord |
 
 ### Destination (salon, fil, forum)

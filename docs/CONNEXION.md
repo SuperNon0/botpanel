@@ -43,7 +43,7 @@ Assistant et Proxmox ont chacun la leur.
 | Chemin | Droit demandé |
 |---|---|
 | `POST /api/notify` | notifications |
-| `GET`/`POST /api/integration/notifications` | notifications |
+| `GET /api/integration/notifications` | notifications |
 | `/api/integration/monitoring…` | monitoring |
 | `/api/integration/state`, `/trigger`, `/proxmox/…` | integration |
 | `/api/integration/ping` | toute clé valable (rend son nom et ses droits) |
@@ -81,7 +81,7 @@ vérifie chaque fichier (SHA-256) et la garde dans `data/commun-secours/`. Adres
 du hub : `PASSERELLE_HUB_URL`, sinon déduite de `PASSERELLE_URL_SITE`. Le service
 doit pouvoir écrire dans `data/` (c'est le cas avec `install_lxc.sh`).
 
-**Hub** : il appelle `/api/notify` et `/api/integration/notifications` en direct
+**Hub** : il appelle `/api/notify` (envoi) et `GET /api/integration/notifications` (liste) en direct
 (`http://192.168.0.170:8080`) avec **la clé de l'appareil « Passerelle »** à créer
 dans Appareils connectés.
 

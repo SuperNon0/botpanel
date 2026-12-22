@@ -1,4 +1,24 @@
 [
+  {"version": "2.2.0", "date": "2026-12-22", "titre": "Coller une configuration, créer un salon",
+   "points": [
+     "« Coller une config » remplit tout l'éditeur de notification depuis un JSON (format botpanel-notification/1).",
+     "« Copier le modèle pour un autre site » donne le format à un site ou à un assistant, qui te renvoie la notification prête à coller.",
+     "Le salon peut être donné par son nom : BotPanel trouve le salon ou le forum.",
+     "« Copier la configuration » d'une notification existante, pour la réutiliser comme exemple de style.",
+     "« + Nouveau salon… » au bas de la liste des salons : texte, annonces ou forum, dans la catégorie et à la place voulues, choisi tout de suite.",
+     "« + Nouveau forum… » en mode Forum ; aussi dans Paramètres → Channels Discord et pour Claude (create_channel).",
+     "Le bot a besoin de la permission Discord « Gérer les salons »."
+   ]},
+  {"version": "2.1.1", "date": "2026-12-22", "titre": "Relecture : boutons, forums et monitoring plus fiables",
+   "points": [
+     "Modifier une notification ne casse plus les boutons des messages déjà envoyés.",
+     "Tester une notification dans un forum marche (post « Tests BotPanel ») ; un forum qui exige une étiquette est accepté.",
+     "Plus de post ou de fil en double : les posts archivés sont retrouvés par leur nom.",
+     "Le Snooze renvoie la notification avec les mêmes valeurs.",
+     "Monitoring : plus de second message épinglé après une panne de Discord, un seul appel Discord par mise à jour.",
+     "Home Assistant interrogé moins souvent et plus vite ; historique du monitoring gardé 7 jours.",
+     "Le réglage « Salon de la Passerelle » est retiré : les sites et le hub envoient les notifications, ils ne les créent plus."
+   ]},
   {"version": "2.1.0", "date": "2026-12-16", "titre": "La barre vient de la Passerelle",
    "points": [
      "Toute la barre (menu de gauche, onglets du téléphone, « Plus », bas de barre) est dessinée par le hub : BotPanel donne seulement la liste de ses pages.",

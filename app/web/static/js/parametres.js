@@ -3,7 +3,7 @@
    dans la page commune (Commun.section, interface commune de la Passerelle).
      - couleurs      : couleurs préconfigurées
      - discord       : salons favoris, salons du bot, forums, fils
-     - integrations  : appareils connectés (clés API), salon de la Passerelle,
+     - integrations  : appareils connectés (clés API),
                        secret des webhooks, Home Assistant
    Règles : un titre, un état court, un « ? » pour le détail ; un bouton principal
    au plus, le reste dans le menu « ⋯ » (Encre.menu). Jamais alert/confirm/prompt.
@@ -83,7 +83,9 @@
         <div style="display:flex;gap:8px;justify-content:space-between;margin:12px 0 18px">
           <button type="button" class="btn sm gh" data-ajout>${ic("plus", "s16")}Ajouter un ID</button>
           <button type="button" class="btn pri" data-garder>Enregistrer</button></div>
-        <div class="lbl-mono">Salons du bot ${q("Salons du bot", "Les salons texte que le bot voit sur le serveur. L'étoile en fait un favori.")}</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="lbl-mono" style="flex:1">Salons du bot ${q("Salons du bot", "Les salons texte que le bot voit sur le serveur. L'étoile en fait un favori. « Nouveau salon » le crée sur Discord (le bot a besoin de la permission Gérer les salons).")}</div>
+          <button type="button" class="btn sm gh" data-nouveau>${ic("plus", "s16")}Nouveau salon</button></div>
         <div>${salons.length ? salons.map((s) => `
           <div class="reg-l"><div class="tx"><b># ${esc(s.name)}</b><span class="mono">${s.category ? esc(s.category) + " · " : ""}${esc(s.id)}</span></div>
             ${ids.has(String(s.id)) ? `<span class="statut">Favori</span>` : `<button type="button" class="ib" data-fav="${esc(s.id)}" data-nom="${esc(s.name)}" aria-label="Mettre en favori">${ic("star", "s18")}</button>`}</div>`).join("")
@@ -113,6 +115,16 @@
         if (b.hasAttribute("data-del")) { favoris.splice(+b.closest("[data-i]").dataset.i, 1); dessiner(); }
         else if (b.hasAttribute("data-ajout")) { favoris.push({ name: "", channel_id: "" }); dessiner(); }
         else if (b.hasAttribute("data-garder")) await garder();
+        else if (b.hasAttribute("data-nouveau")) {
+          const salon = await ouvrirNouveauSalon({ genres: ["text", "announcement", "forum"] });
+          if (salon) {
+            const [s1, s2] = await Promise.all([API.get("/discord/channels"), API.get("/discord/forum-channels")]);
+            salons = s1; forums = s2;
+            if (salon.kind === "forum" && !forums.some((f) => f.id === salon.id)) forums.push(salon);
+            if (salon.kind !== "forum" && !salons.some((x) => x.id === salon.id)) salons.push(salon);
+            dessiner();
+          }
+        }
         else if (b.dataset.fav) { favoris.push({ name: b.dataset.nom, channel_id: b.dataset.fav }); await garder(); }
         else if (b.dataset.menuFil) {
           E.menu(b, [{ icone: "refresh", texte: "Réinitialiser", danger: true, action: async () => {
@@ -132,17 +144,13 @@
 
   /* ------------------------------------------------------------ Intégrations */
   C.section("integrations", async (el) => {
-    let data = { cles: [], droits: [], limite: 120 }, integ = {}, salons = [];
+    let data = { cles: [], droits: [], limite: 120 }, integ = {};
 
     const etat = (k) => k.revoquee ? "Révoquée" : (k.dernier_appel ? `Utilisée ${ilYa(k.dernier_appel)}` : "Jamais utilisée");
     const nomsDroits = (k) => k.droits.length
       ? k.droits.map((d) => (data.droits.find((x) => x.id === d) || { titre: d }).titre).join(", ") : "aucun";
 
     const dessiner = () => {
-      const options = [`<option value="">Aucun</option>`].concat(salons.map((s) =>
-        `<option value="${esc(s.id)}"${String(s.id) === String(integ.salon_passerelle || "") ? " selected" : ""}># ${esc(s.name)}${s.category ? " · " + esc(s.category) : ""}</option>`));
-      if (integ.salon_passerelle && !salons.some((s) => String(s.id) === String(integ.salon_passerelle)))
-        options.push(`<option value="${esc(integ.salon_passerelle)}" selected>${esc(integ.salon_passerelle)}</option>`);
       el.innerHTML = `
         <div class="sec-h" style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
           <div class="lbl-mono" style="flex:1">Appareils connectés ${q("Appareils connectés", "La Passerelle a sa propre clé : c'est par elle que passent tous les sites. Home Assistant et Proxmox ont chacun la leur.")}</div>
@@ -155,11 +163,7 @@
             <button type="button" class="ib" data-menu="${k.id}" aria-label="Actions">${ic("dots", "s18")}</button>
           </div>`).join("") : `<div class="vide">${ic("key")}<b>Aucun appareil</b><span>Sans clé, aucune machine n'entre dans BotPanel.</span></div>`}</div>
 
-        <div class="reg-l bp-champ" style="margin-top:12px">
-          <div class="tx"><b>Salon de la Passerelle ${q("Salon de la Passerelle", "Les notifications créées par la Passerelle (« Créer dans BotPanel ») y sont postées quand elles ne donnent pas de salon.")}</b></div>
-          <select class="select" data-salon aria-label="Salon de la Passerelle">${options.join("")}</select>
-        </div>
-        <div class="reg-l">
+        <div class="reg-l" style="margin-top:12px">
           <div class="tx"><b>Secret des webhooks ${q("Secret des webhooks", "Signe les appels des boutons et des commandes webhook (en-tête X-BotPanel-Signature) : le site appelé vérifie ainsi qu'ils viennent bien de BotPanel. La Passerelle le connaît déjà.")}</b><span>Masqué</span></div>
           <button type="button" class="ib" data-menu-secret aria-label="Actions">${ic("dots", "s18")}</button>
         </div>
@@ -258,17 +262,11 @@
       else if (b.dataset.menu) menuCle(+b.dataset.menu, b);
       else if (b.hasAttribute("data-menu-secret")) menuSecret(b);
     }, true);
-    el.addEventListener("change", async (e) => {
-      if (!e.target.matches("[data-salon]")) return;
-      try { integ = { ...integ, ...(await API.put("/settings/passerelle-salon", { channel_id: e.target.value })) };
-        integ.salon_passerelle = e.target.value; toast("Salon enregistré."); }
-      catch (err) { erreur(err); }
-    });
 
     el.innerHTML = `<p class="statut">Chargement…</p>`;
-    const [a, b, c] = await Promise.allSettled([API.get("/cles"), API.get("/settings/integration"), API.get("/discord/channels")]);
+    const [a, b] = await Promise.allSettled([API.get("/cles"), API.get("/settings/integration")]);
     if (a.value) data = a.value; else if (a.reason) erreur(a.reason);
-    integ = b.value || {}; salons = c.value || [];
+    integ = b.value || {};
     dessiner();
   });
 })();

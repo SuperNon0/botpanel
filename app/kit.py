@@ -197,6 +197,7 @@ TITRES_OUTILS: dict[str, tuple[str, str]] = {
     "delete_color": ("supprimer", "Supprimer une couleur"),
     "list_channels": ("lire", "Lister les salons Discord"),
     "list_forum_posts": ("lire", "Lister les posts d'un forum"),
+    "create_channel": ("modifier", "Créer un salon Discord"),
     "list_favorite_channels": ("lire", "Lister les salons favoris"),
     "set_favorite_channel": ("modifier", "Ajouter ou changer un salon favori"),
     "delete_favorite_channel": ("supprimer", "Retirer un salon favori"),
@@ -205,8 +206,6 @@ TITRES_OUTILS: dict[str, tuple[str, str]] = {
     "get_home_url": ("lire", "Lire l'adresse de la page d'accueil"),
     "set_home_url": ("modifier", "Changer l'adresse de la page d'accueil"),
     "list_devices": ("lire", "Voir les appareils connectés"),
-    "get_passerelle_channel": ("lire", "Lire le salon de la Passerelle"),
-    "set_passerelle_channel": ("modifier", "Changer le salon de la Passerelle"),
 }
 
 

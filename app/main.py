@@ -46,6 +46,28 @@ async def _run_api() -> None:
     await server.serve()
 
 
+# Entretien quotidien : les passages de monitoring (une ligne par bloc a chaque
+# cycle) ne sont gardes que quelques jours, sinon l'historique grossit sans fin.
+MONITORING_JOURS_GARDES = 7
+_ENTRETIEN_ATTENTE = 6 * 3600   # toutes les 6 heures
+
+
+async def _entretien() -> None:
+    from app.db.repositories import LogRepository
+
+    while True:
+        # Attente d'abord : rien a faire au demarrage, et un arret pendant l'attente
+        # ne laisse aucune connexion a la base ouverte.
+        await asyncio.sleep(_ENTRETIEN_ATTENTE)
+        try:
+            n = await LogRepository().purge_kind_older_than("monitoring", MONITORING_JOURS_GARDES)
+            if n:
+                logger.info("Entretien : %d passage(s) de monitoring de plus de %d jours retires.",
+                            n, MONITORING_JOURS_GARDES)
+        except Exception:  # noqa: BLE001 — l'entretien ne doit jamais arreter BotPanel
+            logger.exception("Entretien de l'historique impossible")
+
+
 async def _main() -> None:
     _configure_logging()
     await init_db()
@@ -72,6 +94,7 @@ async def _main() -> None:
 
     api_task = asyncio.create_task(_run_api(), name="api")
     stop_task = asyncio.create_task(stop_event.wait(), name="stop")
+    entretien_task = asyncio.create_task(_entretien(), name="entretien")
     bot_task = asyncio.create_task(run_bot(), name="bot") if settings.is_configured else None
     if bot_task is None:
         logger.warning("Configuration incomplète : assistant disponible sur /setup.")
@@ -84,7 +107,7 @@ async def _main() -> None:
                 raise RuntimeError("Le serveur HTTP s’est arrêté de façon inattendue.")
     finally:
         logger.info("Arrêt des services…")
-        tasks = [api_task, stop_task]
+        tasks = [api_task, stop_task, entretien_task]
         if bot_task is not None:
             tasks.append(bot_task)
         for task in tasks:

@@ -63,13 +63,13 @@ async def set_home_url(payload: dict) -> dict:
 
 
 # ----------------------------------------------------------------------
-# Integration : diagnostic Home Assistant + salon par defaut de la Passerelle
+# Integration : diagnostic Home Assistant
 # ----------------------------------------------------------------------
 @router.get("/integration")
 async def get_integration() -> dict:
-    """Etat de l'integration : HA joignable, version de l'API machine, salon de la Passerelle."""
+    """Etat de l'integration : HA joignable, version de l'API machine."""
     from app.ha import ha_client
-    from app.api.routes.integration import SALON_PASSERELLE, VERSION
+    from app.api.routes.integration import VERSION
 
     try:
         ha_ok = await ha_client.ping()
@@ -78,20 +78,7 @@ async def get_integration() -> dict:
     return {
         "ha_reachable": bool(ha_ok),
         "version": VERSION,
-        "salon_passerelle": str(await repo.get(SALON_PASSERELLE, "") or ""),
     }
-
-
-@router.put("/passerelle-salon")
-async def set_passerelle_channel(payload: dict) -> dict:
-    """Salon des notifications créées par la Passerelle quand elle n'en donne pas."""
-    from app.api.routes.integration import SALON_PASSERELLE
-
-    salon = str(payload.get("channel_id") or "").strip()
-    if salon and not salon.isdigit():
-        raise HTTPException(422, "Choisis un salon dans la liste.")
-    await repo.set(SALON_PASSERELLE, salon)
-    return {"channel_id": salon}
 
 
 # ----------------------------------------------------------------------

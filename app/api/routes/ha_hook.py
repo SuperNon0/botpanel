@@ -45,5 +45,11 @@ async def notify(payload: NotifyPayload, request: Request) -> dict[str, str]:
         logger.info("/api/notify %s appelé par %s", payload.id, cle.nom)
     message = await send_notification(payload.id, payload.vars, source="api")
     if message is None:
-        raise HTTPException(status_code=404, detail=f"Notification '{payload.id}' introuvable ou echec d'envoi")
+        from app.db.repositories import NotificationRepository
+
+        if await NotificationRepository().get_by_slug(payload.id) is None:
+            raise HTTPException(status_code=404, detail=f"Notification '{payload.id}' introuvable")
+        # La notification existe mais Discord a refuse ou le salon a disparu :
+        # 502 (et non plus 404) pour que l'appelant sache que ce n'est pas le nom.
+        raise HTTPException(status_code=502, detail=f"Echec d'envoi de '{payload.id}' (voir Historique de BotPanel)")
     return {"status": "sent", "message_id": str(message.id)}

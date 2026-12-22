@@ -84,6 +84,8 @@ async function loadLogs() {
         manuel:         { label: "Manuel",         cls: "tag-muted"  },
         test:           { label: "Test",           cls: "tag-muted"  },
         commande:       { label: "Commande /",     cls: "tag-orange" },
+        snooze:         { label: "Snooze",         cls: "tag-muted"  },
+        mcp:            { label: "Claude",         cls: "tag-muted"  },
       };
       const src = (l.kind === "send" && l.source && SRC_TAG[l.source])
         ? `&middot; <span class="tag ${SRC_TAG[l.source].cls}">${SRC_TAG[l.source].label}</span>`

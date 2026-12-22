@@ -58,6 +58,14 @@ h3 { font-size: calc(18px * var(--t-scale)); line-height: 1.2; margin-bottom: 8p
 @media (min-width: 1000px) { .page-header h2, .gf-title { font-size: calc(30px * var(--t-scale)); } }
 .page-tools { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
 @media (max-width: 640px) { .page-tools { width: 100%; } }
+.bp-entete-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* Feuille « Coller une configuration » (éditeur de notification) */
+.bp-coller .bp-coller-texte { min-height: 220px; font-family: var(--f-mono); font-size: 13px; }
+.bp-coller-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.bp-coller-avert { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.bp-coller-avert ul { margin: 6px 0 0 18px; }
+.bp-coller-avert li { color: var(--warn); }
 
 /* Zone des pages : Encre la place et laisse la place de la barre du bas.
    Sur ordinateur, un peu plus de place en bas pour le bouton « + Nouveau ». */
@@ -581,11 +589,3 @@ form.is-dirty .savebar .dirty-flag { display: inline; }
 .pwa-steps { flex: 1; min-width: 200px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .pwa-steps .hint { margin: 0; }
 .pwa-steps .i { vertical-align: -0.15em; }
-
-/* Paramètres : ligne avec un champ (salon de la Passerelle) — le champ passe dessous sur téléphone */
-.reg-l.bp-champ { flex-wrap: wrap; row-gap: 10px; }
-.reg-l.bp-champ .tx { min-width: 12rem; }
-.reg-l.bp-champ .select { flex: 0 1 260px; }
-@media (max-width: 560px) {
-  .reg-l.bp-champ .select { flex: 1 1 100%; }
-}

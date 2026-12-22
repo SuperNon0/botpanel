@@ -142,7 +142,7 @@ class RepriseDepuisLaBaseTests(_Base):
         self.assertEqual(r.status_code, 200)
 
 
-class CreationParLaPasserelleTests(_Base):
+class PasserelleLectureSeuleTests(_Base):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.cle, _ = await cles_api.creer("Passerelle", ["notifications"])
@@ -150,34 +150,10 @@ class CreationParLaPasserelleTests(_Base):
     async def _creer(self, corps):
         return await self.client.post("/api/integration/notifications", json=corps, headers=bearer(self.cle))
 
-    async def test_sans_salon_422_puis_creee_puis_existe(self):
-        corps = {"slug": "recette_prete", "title": "Recette prête", "message": "{var:nom} est prête"}
-        r = await self._creer(corps)
-        self.assertEqual(r.status_code, 422)
-        self.assertIn("Choisis le salon par défaut", r.json()["detail"])
-
-        await SettingsRepository().set("passerelle_salon_defaut", "123456")
-        r = await self._creer(corps)
-        self.assertEqual(r.status_code, 201, r.text)
-        notif_id = r.json()["id"]
-        notif = await NotificationRepository().get_by_slug("recette_prete")
-        self.assertEqual((notif.channel_id, notif.list_group), ("123456", "Passerelle"))
-
-        r = await self._creer({**corps, "title": "Autre titre"})
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json(), {"ok": True, "existe": True, "id": notif_id})
-        self.assertEqual((await NotificationRepository().get_by_slug("recette_prete")).title, "Recette prête")
-
-    async def test_salon_donne_dans_le_corps(self):
-        r = await self._creer({"slug": "avec_salon", "title": "T", "message": "M", "channel_id": "999"})
-        self.assertEqual(r.status_code, 201)
-
-    async def test_bouton_webhook_sans_adresse_422(self):
-        await SettingsRepository().set("passerelle_salon_defaut", "123456")
-        r = await self._creer({"slug": "avec_bouton", "title": "T", "message": "M",
-                               "buttons": [{"label": "Ajouter", "action": "webhook"}]})
-        self.assertEqual(r.status_code, 422)
-        self.assertIsNone(await NotificationRepository().get_by_slug("avec_bouton"))
+    async def test_plus_de_creation_par_une_machine(self):
+        r = await self._creer({"slug": "recette_prete", "title": "Recette prête", "message": "M", "channel_id": "123"})
+        self.assertGreaterEqual(r.status_code, 400)
+        self.assertIsNone(await NotificationRepository().get_by_slug("recette_prete"))
 
     async def test_liste_garde_le_droit_notifications(self):
         r = await self.client.get("/api/integration/notifications", headers=bearer(self.cle))

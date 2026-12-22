@@ -141,10 +141,11 @@ class LogRepository:
             return {"slug": row[0], "created_at": row[1], "source": row[2]}
 
     async def count_week(self) -> int:
-        """Compte tous les evenements des 7 derniers jours."""
+        """Compte les evenements des 7 derniers jours (hors passages de monitoring)."""
         async with get_connection() as db:
             cursor = await db.execute(
-                "SELECT COUNT(*) FROM notification_logs WHERE created_at >= datetime('now', '-7 days')"
+                "SELECT COUNT(*) FROM notification_logs "
+                "WHERE created_at >= datetime('now', '-7 days') AND kind != 'monitoring'"
             )
             row = await cursor.fetchone()
             return row[0] or 0
@@ -175,6 +176,16 @@ class LogRepository:
             v = by_day.get(d, {"sent": 0, "errors": 0})
             result.append({"day": d, "sent": v["sent"], "errors": v["errors"]})
         return result
+
+    async def purge_kind_older_than(self, kind: str, days: int) -> int:
+        """Supprime les lignes d'un type plus vieilles que `days` jours."""
+        async with get_connection() as db:
+            cursor = await db.execute(
+                "DELETE FROM notification_logs WHERE kind = ? AND created_at < datetime('now', ?)",
+                (kind, f"-{int(days)} days"),
+            )
+            await db.commit()
+            return cursor.rowcount or 0
 
     async def purge_older_than(self, days: int) -> int:
         async with get_connection() as db:
