@@ -6,7 +6,8 @@
      "Plus de post ou de fil en double : les posts archivés sont retrouvés par leur nom.",
      "Le Snooze renvoie la notification avec les mêmes valeurs.",
      "Monitoring : plus de second message épinglé après une panne de Discord, un seul appel Discord par mise à jour.",
-     "Home Assistant interrogé moins souvent et plus vite ; historique du monitoring gardé 7 jours."
+     "Home Assistant interrogé moins souvent et plus vite ; historique du monitoring gardé 7 jours.",
+     "Le réglage « Salon de la Passerelle » est retiré : les sites et le hub envoient les notifications, ils ne les créent plus."
    ]},
   {"version": "2.1.0", "date": "2026-12-16", "titre": "La barre vient de la Passerelle",
    "points": [

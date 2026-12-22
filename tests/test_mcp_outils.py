@@ -58,12 +58,11 @@ class OutilsTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(cle, texte)
         self.assertNotIn(cle[:10], texte)
 
-    async def test_salon_de_la_passerelle(self):
-        await mcp_outils.HANDLERS["set_passerelle_channel"]({"channel_id": "123"})
-        self.assertIn("123", await mcp_outils.HANDLERS["get_passerelle_channel"]({}))
-        with self.assertRaises(ValueError):
-            await mcp_outils.HANDLERS["set_passerelle_channel"]({"channel_id": "salon"})
-
+    async def test_plus_d_outil_salon_de_la_passerelle(self):
+        noms = {t["name"] for t in mcp_outils.TOOLS}
+        for nom in ("get_passerelle_channel", "set_passerelle_channel"):
+            self.assertNotIn(nom, noms)
+            self.assertNotIn(nom, mcp_outils.HANDLERS)
 
 if __name__ == "__main__":
     unittest.main()
