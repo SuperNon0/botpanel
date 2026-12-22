@@ -216,6 +216,8 @@ CREATE INDEX IF NOT EXISTS idx_logs_notif
     ON notification_logs(notification_id);
 CREATE INDEX IF NOT EXISTS idx_logs_kind_created
     ON notification_logs(kind, created_at);
+CREATE INDEX IF NOT EXISTS idx_logs_created
+    ON notification_logs(created_at);
 
 -- ==========================================================
 -- CLES API PAR APPAREIL (Passerelle, Home Assistant, Proxmox...)
@@ -341,6 +343,12 @@ async def init_db() -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
     async with aiosqlite.connect(db_path) as db:
+        # WAL : lectures et ecritures en meme temps (taches de monitoring, API,
+        # kit de la Passerelle) sans « database is locked ». Reglage garde dans le fichier.
+        try:
+            await db.execute("PRAGMA journal_mode = WAL")
+        except sqlite3.OperationalError as exc:
+            logger.warning("Mode WAL indisponible : %s", exc)
         await db.execute("PRAGMA foreign_keys = ON")
         await db.executescript(SCHEMA)
         await _migrate(db)
@@ -357,7 +365,8 @@ async def init_db() -> None:
 @asynccontextmanager
 async def get_connection() -> AsyncIterator[aiosqlite.Connection]:
     """Context manager qui fournit une connexion SQLite configuree."""
-    async with aiosqlite.connect(settings.database_path) as db:
+    async with aiosqlite.connect(settings.database_path, timeout=10) as db:
         await db.execute("PRAGMA foreign_keys = ON")
+        await db.execute("PRAGMA busy_timeout = 10000")
         db.row_factory = aiosqlite.Row
         yield db

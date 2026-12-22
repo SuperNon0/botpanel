@@ -1,4 +1,13 @@
 [
+  {"version": "2.1.1", "date": "2026-12-22", "titre": "Relecture : boutons, forums et monitoring plus fiables",
+   "points": [
+     "Modifier une notification ne casse plus les boutons des messages déjà envoyés.",
+     "Tester une notification dans un forum marche (post « Tests BotPanel ») ; un forum qui exige une étiquette est accepté.",
+     "Plus de post ou de fil en double : les posts archivés sont retrouvés par leur nom.",
+     "Le Snooze renvoie la notification avec les mêmes valeurs.",
+     "Monitoring : plus de second message épinglé après une panne de Discord, un seul appel Discord par mise à jour.",
+     "Home Assistant interrogé moins souvent et plus vite ; historique du monitoring gardé 7 jours."
+   ]},
   {"version": "2.1.0", "date": "2026-12-16", "titre": "La barre vient de la Passerelle",
    "points": [
      "Toute la barre (menu de gauche, onglets du téléphone, « Plus », bas de barre) est dessinée par le hub : BotPanel donne seulement la liste de ses pages.",

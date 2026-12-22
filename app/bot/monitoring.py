@@ -224,18 +224,15 @@ async def _build_view(block: MonitoringBlock) -> discord.ui.View | None:
 
 
 # -------------------------------------------------------------------
-# Resolution du message a editer (creation si absent)
+# Message a editer (creation si absent)
 # -------------------------------------------------------------------
-async def _ensure_message(
-    bot_: discord.Client, block: MonitoringBlock
-) -> Optional[discord.Message]:
+async def _block_channel(bot_: discord.Client, block: MonitoringBlock):
     channel_id = block.channel_id or str(settings.discord_monitoring_channel_id)
     try:
         cid = int(channel_id)
     except (TypeError, ValueError):
         logger.error("channel_id invalide bloc=%s : %r", block.id, channel_id)
         return None
-
     channel = bot_.get_channel(cid)
     if channel is None:
         try:
@@ -243,55 +240,66 @@ async def _ensure_message(
         except discord.HTTPException as exc:
             logger.error("Impossible de fetch le channel %s : %s", cid, exc)
             return None
+    return channel
 
-    repo = MonitoringRepository()
 
-    # On tente de recuperer le message existant
-    if block.message_id:
-        try:
-            return await channel.fetch_message(int(block.message_id))  # type: ignore[union-attr]
-        except (discord.NotFound, discord.HTTPException):
-            logger.info("Message monitoring introuvable pour bloc %s, recreation.", block.id)
-
-    # Creation d'un nouveau message
-    embed = await _build_embed(block)
-    view = await _build_view(block)
+async def _post_new_message(
+    channel, block: MonitoringBlock, embed: discord.Embed, view
+) -> tuple[Optional[discord.Message], Optional[str]]:
+    """Poste (et epingle) un nouveau message pour le bloc. Renvoie (message, erreur)."""
     try:
         if view is not None:
-            message = await channel.send(embed=embed, view=view)  # type: ignore[union-attr]
+            message = await channel.send(embed=embed, view=view)
         else:
-            message = await channel.send(embed=embed)  # type: ignore[union-attr]
+            message = await channel.send(embed=embed)
     except discord.HTTPException as exc:
         logger.error("Echec envoi message monitoring %s : %s", block.id, exc)
-        return None
-
+        return None, f"Envoi Discord : {exc}"[:300]
     try:
         await message.pin(reason="BotPanel monitoring")
     except discord.HTTPException:
         logger.warning("Impossible d'epingler le message (permission manquante ?)")
-
-    await repo.set_message_id(block.id, str(message.id))
-    return message
+    await MonitoringRepository().set_message_id(block.id, str(message.id))
+    return message, None
 
 
 async def _update_block_message(
     bot_: discord.Client, block: MonitoringBlock
 ) -> tuple[Optional[discord.Message], bool, Optional[str]]:
-    """Re-rend le bloc et edite son message. Renvoie (message, ok, detail)."""
-    message = await _ensure_message(bot_, block)
-    if message is None:
-        return None, False, "Channel/message introuvable"
+    """Re-rend le bloc et edite son message. Renvoie (message, ok, detail).
+
+    - Le message est edite directement par son id (un appel Discord par cycle
+      au lieu de deux : plus de lecture du message avant chaque edition).
+    - Il n'est recree QUE s'il a vraiment disparu (supprime a la main). Une
+      panne passagere de Discord ne cree plus de second message epingle.
+    """
+    channel = await _block_channel(bot_, block)
+    if channel is None:
+        return None, False, "Channel introuvable"
+    if not hasattr(channel, "send"):
+        return None, False, "Ce salon n'accepte pas de message (forum ou categorie) : choisis un salon texte ou un fil."
+
     try:
         embed = await _build_embed(block)
-        # view=None retire d'eventuels anciens boutons supprimes dans l'editeur.
-        await message.edit(embed=embed, view=await _build_view(block))
-        return message, True, None
-    except discord.HTTPException as exc:
-        logger.error("Edit du message monitoring %s echoue : %s", block.id, exc)
-        return message, False, f"Edit Discord : {exc}"[:300]
+        view = await _build_view(block)
     except HomeAssistantError as exc:
         logger.warning("HA indisponible pour bloc %s : %s", block.id, exc)
-        return message, False, f"HA indisponible : {exc}"[:300]
+        return None, False, f"HA indisponible : {exc}"[:300]
+
+    if block.message_id and hasattr(channel, "get_partial_message"):
+        try:
+            partial = channel.get_partial_message(int(block.message_id))
+            # view=None retire d'eventuels anciens boutons supprimes dans l'editeur.
+            message = await partial.edit(embed=embed, view=view)
+            return message, True, None
+        except discord.NotFound:
+            logger.info("Message monitoring introuvable pour bloc %s, recreation.", block.id)
+        except discord.HTTPException as exc:
+            logger.error("Edit du message monitoring %s echoue : %s", block.id, exc)
+            return None, False, f"Edit Discord : {exc}"[:300]
+
+    message, erreur = await _post_new_message(channel, block, embed, view)
+    return message, message is not None, erreur
 
 
 async def refresh_block_now(bot_: discord.Client, block_id: int) -> bool:
@@ -311,20 +319,34 @@ async def _block_loop(bot_: discord.Client, block_id: int) -> None:
     log_repo = LogRepository()
     logger.info("Demarrage task monitoring bloc=%s", block_id)
     while True:
-        block = await repo.get_by_id(block_id)
+        try:
+            block = await repo.get_by_id(block_id)
+        except Exception:  # noqa: BLE001 — base occupee : on reessaie au prochain tour
+            logger.exception("Lecture du bloc %s impossible", block_id)
+            await asyncio.sleep(60)
+            continue
         if block is None or not block.enabled:
             logger.info("Arret task monitoring bloc=%s (desactive ou supprime).", block_id)
             return
 
-        message, ok, detail = await _update_block_message(bot_, block)
-        await log_repo.add(
-            kind="monitoring",
-            notification_slug=block.name,
-            channel_id=block.channel_id,
-            message_id=str(message.id) if message else None,
-            detail=detail,
-            success=ok,
-        )
+        try:
+            message, ok, detail = await _update_block_message(bot_, block)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 — la boucle ne doit jamais mourir en silence
+            logger.exception("Cycle de monitoring en erreur (bloc %s)", block_id)
+            message, ok, detail = None, False, f"Erreur : {exc}"[:300]
+        try:
+            await log_repo.add(
+                kind="monitoring",
+                notification_slug=block.name,
+                channel_id=block.channel_id,
+                message_id=str(message.id) if message else None,
+                detail=detail,
+                success=ok,
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("Historique du bloc %s impossible", block_id)
 
         await asyncio.sleep(max(30, block.interval_seconds))
 

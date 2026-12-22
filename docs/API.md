@@ -50,7 +50,8 @@ noté (le « ? » de l'appareil montre les 10 derniers).
 | `200` | Notification envoyée. Corps : `{"status": "sent", "message_id": "..."}` |
 | `401` | Pas de clé, clé fausse ou révoquée |
 | `403` | La clé n'a pas le droit « notifications » |
-| `404` | Slug inconnu ou échec d'envoi (channel introuvable, etc.) |
+| `404` | Slug inconnu |
+| `502` | La notification existe mais l'envoi a échoué (channel introuvable, Discord a refusé…) : détail dans l'Historique |
 | `422` | Corps JSON invalide (champ `id` manquant) |
 | `429` | Plus de 120 appels par minute pour cette clé : réessaie dans une minute |
 
@@ -221,6 +222,8 @@ qu'une seule modification.
 
 - **`404`** : vérifie que le slug existe bien dans BotPanel (page Notifications) et
   qu'il est écrit exactement pareil (minuscules, underscores).
+- **`502`** : la notification existe mais Discord a refusé l'envoi ou le salon a
+  disparu : le détail est dans l'Historique de BotPanel.
 - **Connexion refusée / timeout** : le projet n'atteint pas BotPanel — vérifie
   l'adresse, le port, et que les deux sont sur le même réseau (ou le tunnel).
 - **Rien n'arrive sur Discord alors que la réponse est `200`** : le bot n'est

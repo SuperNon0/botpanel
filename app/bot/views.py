@@ -37,6 +37,9 @@ logger = logging.getLogger(__name__)
 # -----------------------------------------------------------------
 CUSTOM_ID_PREFIX = "bp"
 
+# Re-envois « Snooze » en attente (references gardees jusqu'a la fin de la tache).
+_snooze_tasks: set[asyncio.Task] = set()
+
 
 def _cid_delete(notif_id: int) -> str:
     return f"{CUSTOM_ID_PREFIX}:del:{notif_id}"
@@ -210,6 +213,9 @@ async def _handle_delete(interaction: discord.Interaction, notif_id: int) -> Non
     if interaction.message is None:
         await interaction.response.send_message("Message introuvable.", ephemeral=True)
         return
+    # Accuse le clic tout de suite : sans reponse, Discord affichait
+    # « Echec de l'interaction » meme quand le message etait bien supprime.
+    await interaction.response.defer()
     try:
         await interaction.message.delete()
         await _log_click(interaction, notif_id=notif_id, kind="delete", button_label="Supprimer")
@@ -219,9 +225,7 @@ async def _handle_delete(interaction: discord.Interaction, notif_id: int) -> Non
             interaction, notif_id=notif_id, kind="delete",
             button_label="Supprimer", detail=str(exc)[:200], success=False,
         )
-        await interaction.response.send_message(
-            "Impossible de supprimer le message.", ephemeral=True
-        )
+        await interaction.followup.send("Impossible de supprimer le message.", ephemeral=True)
 
 
 async def _handle_snooze(interaction: discord.Interaction, notif_id: int) -> None:
@@ -234,6 +238,8 @@ async def _handle_snooze(interaction: discord.Interaction, notif_id: int) -> Non
         return
 
     delay = max(1, notif.snooze_minutes) * 60
+    # Les {var:...} du message d'origine (ex. nom du film, VM) : le re-envoi les reprend.
+    variables = await load_message_vars(str(interaction.message.id)) if interaction.message else {}
 
     # On supprime la notif courante et on la re-envoie apres le delai.
     try:
@@ -255,9 +261,12 @@ async def _handle_snooze(interaction: discord.Interaction, notif_id: int) -> Non
     async def _resend() -> None:
         await asyncio.sleep(delay)
         from app.bot.notifications import send_notification  # import tardif
-        await send_notification(notif.slug)
+        await send_notification(notif.slug, variables or None, source="snooze")
 
-    asyncio.create_task(_resend())
+    # On garde une reference a la tache (sinon Python peut l'oublier en route).
+    task = asyncio.create_task(_resend(), name=f"snooze:{notif.slug}")
+    _snooze_tasks.add(task)
+    task.add_done_callback(_snooze_tasks.discard)
 
 
 async def _handle_custom_button(
