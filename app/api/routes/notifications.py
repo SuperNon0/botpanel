@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from app import notif_config
 
 from app.db.models import Notification, NotificationIn
 from app.db.repositories import NotificationRepository
@@ -62,6 +66,50 @@ async def resolve_preview(payload: ResolvePreviewIn) -> dict:
             for f in payload.fields
         ],
     }
+
+
+# ----------------------------------------------------------------------
+# Configuration à copier-coller (format botpanel-notification/1, app/notif_config.py)
+# Coller ne crée rien : la route renvoie de quoi remplir l'éditeur, la personne
+# relit puis enregistre.
+# ----------------------------------------------------------------------
+class ConfigCollee(BaseModel):
+    texte: str = Field(..., max_length=100_000)
+    notif_id: Optional[int] = None  # édition : son propre slug n'est pas « pris »
+
+
+async def _salons_discord() -> tuple[list[dict], list[dict]]:
+    from app.api.routes.discord import list_forum_channels, list_text_channels
+
+    try:
+        return await list_text_channels(), await list_forum_channels()
+    except Exception:  # noqa: BLE001 — bot hors ligne : on lit quand même la config
+        return [], []
+
+
+@router.post("/config/lire")
+async def lire_configuration(payload: ConfigCollee) -> dict:
+    salons, forums = await _salons_discord()
+    slugs = {n.slug for n in await repo.list_all() if n.id != payload.notif_id}
+    try:
+        return notif_config.lire_config(payload.texte, salons, forums, slugs)
+    except notif_config.ConfigInvalide as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.get("/config/modele")
+async def modele_configuration() -> dict:
+    return {"format": notif_config.FORMAT, "texte": notif_config.MODELE}
+
+
+@router.get("/{notif_id}/config")
+async def exporter_configuration(notif_id: int) -> dict:
+    n = await repo.get_by_id(notif_id)
+    if n is None:
+        raise HTTPException(status_code=404, detail="Notification introuvable")
+    salons, forums = await _salons_discord()
+    nom = next((s["name"] for s in salons + forums if s["id"] == n.channel_id), "")
+    return notif_config.exporter_config(n, nom)
 
 
 @router.get("", response_model=list[Notification])

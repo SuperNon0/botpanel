@@ -1,0 +1,108 @@
+# Configuration de notification à copier-coller (`botpanel-notification/1`)
+
+But : faire écrire une notification complète par un autre site ou un assistant,
+puis la coller dans BotPanel (Notifications → **Coller une config**). Tout
+l'éditeur se remplit ; on relit et on clique **Enregistrer**.
+
+## Où c'est dans BotPanel
+
+- **Liste des notifications** → « Coller une config » : ouvre une nouvelle
+  notification avec la feuille de collage.
+- **Éditeur** → « Coller une config » : feuille avec
+  - la zone de collage + **Remplir le formulaire** ;
+  - **Copier le modèle pour un autre site** : le texte ci-dessous, à donner tel quel ;
+  - en modification, **Copier la configuration de cette notification** : la
+    notification au même format, pour servir d'exemple de style.
+
+## Règles de lecture
+
+- Le JSON peut être nu, dans un bloc ```` ```json ```` ou entouré de texte. Une
+  virgule finale et les guillemets typographiques sont tolérés. Un objet
+  `{"notification": {...}}` est aussi accepté.
+- `channel` = nom du salon : comparé sans `#`, emoji, accents ni casse (nom exact,
+  sinon un seul salon qui le contient). Si le nom est celui d'un **forum**, le mode
+  passe en Forum. `channel_id` (id Discord) et `thread_id` (fil / post existant)
+  restent possibles.
+- Pas de slug : il est tiré du titre. Slug déjà pris : suffixe `_2`, `_3`…
+  En modification d'une notification, son slug actuel est **gardé** (Home
+  Assistant et les sites l'appellent déjà).
+- Les clés internes de l'API sont aussi lues (`thread_mode`, `group_name`,
+  `value_template`, `ha_data_json`, couleur en entier).
+- Bouton incomplet (ex. action `ha` sans `ha_service`) : écarté. Salon introuvable,
+  titre manquant… : la feuille liste les points « à vérifier ».
+- Rien n'est enregistré par le collage (`POST /api/notifications/config/lire`
+  ne fait que lire).
+
+## Modèle donné à l'autre site
+
+C'est le texte copié par « Copier le modèle pour un autre site »
+(`app/notif_config.py`, `MODELE`) :
+
+````text
+Écris la configuration d'une notification Discord pour BotPanel, au format JSON « botpanel-notification/1 » ci-dessous. Réponds uniquement avec le JSON (un seul objet).
+
+Clés (seuls title et message sont obligatoires) :
+- slug : identifiant unique, minuscules, chiffres et _ (c'est lui qu'on appelle pour l'envoyer).
+- title (256 car. max), message (4000 car. max, markdown Discord : **gras**, *italique*, `code`).
+- color : couleur hex "#rrggbb" de la barre de l'embed.
+- channel : nom du salon Discord (ou channel_id si tu connais l'id).
+- destination : "channel" (directement dans le salon), "thread" (dans un fil du salon texte) ou "forum" (dans un post d'un salon forum) ; thread_name = nom du fil ou du post (obligatoire pour thread et forum, le post est créé s'il n'existe pas).
+- mention : "@everyone", "@here", "<@&ID_ROLE>" ou "<@ID_USER>" (facultatif).
+- footer, show_timestamp (true/false), icon_url (petite image), image_url (grande image), list_group (rangement dans BotPanel).
+- fields : liste de {name, value, inline} affichés en grille.
+- delete_button, snooze_button (true/false), snooze_minutes.
+- buttons : liste de boutons {label, action, style, emoji} ; action = "link" (url à ouvrir), "webhook" (url appelée en POST au clic) ou "ha" (ha_service, ha_entity_id, ha_data = objet) ; style = primary, secondary, success ou danger.
+
+Variables dans les textes :
+- {var:nom} : valeur envoyée au moment du déclenchement (POST /api/notify avec {"id": "<slug>", "variables": {"nom": "..."}}).
+- {state:entite|repli}, {attr:entite:attribut}, {unit:entite} : valeurs Home Assistant.
+
+Exemple :
+{
+  "format": "botpanel-notification/1",
+  "slug": "sauvegarde_terminee",
+  "title": "Sauvegarde terminée",
+  "message": "La sauvegarde de **{var:nom}** est finie en {var:duree}.",
+  "color": "#3ba55d",
+  "channel": "sauvegardes",
+  "destination": "forum",
+  "thread_name": "Sauvegardes nocturnes",
+  "mention": "",
+  "footer": "Mon site",
+  "show_timestamp": true,
+  "fields": [
+    {
+      "name": "Taille",
+      "value": "{var:taille}",
+      "inline": true
+    },
+    {
+      "name": "Température NAS",
+      "value": "{state:sensor.nas_temperature|--} °C",
+      "inline": true
+    }
+  ],
+  "delete_button": true,
+  "snooze_button": false,
+  "buttons": [
+    {
+      "label": "Ouvrir le site",
+      "action": "link",
+      "url": "https://exemple.fr/sauvegardes"
+    },
+    {
+      "label": "Relancer",
+      "action": "webhook",
+      "style": "primary",
+      "url": "https://exemple.fr/api/relancer"
+    },
+    {
+      "label": "Éteindre le NAS",
+      "action": "ha",
+      "style": "danger",
+      "ha_service": "switch.turn_off",
+      "ha_entity_id": "switch.nas"
+    }
+  ]
+}
+````
