@@ -83,7 +83,9 @@
         <div style="display:flex;gap:8px;justify-content:space-between;margin:12px 0 18px">
           <button type="button" class="btn sm gh" data-ajout>${ic("plus", "s16")}Ajouter un ID</button>
           <button type="button" class="btn pri" data-garder>Enregistrer</button></div>
-        <div class="lbl-mono">Salons du bot ${q("Salons du bot", "Les salons texte que le bot voit sur le serveur. L'étoile en fait un favori.")}</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="lbl-mono" style="flex:1">Salons du bot ${q("Salons du bot", "Les salons texte que le bot voit sur le serveur. L'étoile en fait un favori. « Nouveau salon » le crée sur Discord (le bot a besoin de la permission Gérer les salons).")}</div>
+          <button type="button" class="btn sm gh" data-nouveau>${ic("plus", "s16")}Nouveau salon</button></div>
         <div>${salons.length ? salons.map((s) => `
           <div class="reg-l"><div class="tx"><b># ${esc(s.name)}</b><span class="mono">${s.category ? esc(s.category) + " · " : ""}${esc(s.id)}</span></div>
             ${ids.has(String(s.id)) ? `<span class="statut">Favori</span>` : `<button type="button" class="ib" data-fav="${esc(s.id)}" data-nom="${esc(s.name)}" aria-label="Mettre en favori">${ic("star", "s18")}</button>`}</div>`).join("")
@@ -113,6 +115,16 @@
         if (b.hasAttribute("data-del")) { favoris.splice(+b.closest("[data-i]").dataset.i, 1); dessiner(); }
         else if (b.hasAttribute("data-ajout")) { favoris.push({ name: "", channel_id: "" }); dessiner(); }
         else if (b.hasAttribute("data-garder")) await garder();
+        else if (b.hasAttribute("data-nouveau")) {
+          const salon = await ouvrirNouveauSalon({ genres: ["text", "announcement", "forum"] });
+          if (salon) {
+            const [s1, s2] = await Promise.all([API.get("/discord/channels"), API.get("/discord/forum-channels")]);
+            salons = s1; forums = s2;
+            if (salon.kind === "forum" && !forums.some((f) => f.id === salon.id)) forums.push(salon);
+            if (salon.kind !== "forum" && !salons.some((x) => x.id === salon.id)) salons.push(salon);
+            dessiner();
+          }
+        }
         else if (b.dataset.fav) { favoris.push({ name: b.dataset.nom, channel_id: b.dataset.fav }); await garder(); }
         else if (b.dataset.menuFil) {
           E.menu(b, [{ icone: "refresh", texte: "Réinitialiser", danger: true, action: async () => {

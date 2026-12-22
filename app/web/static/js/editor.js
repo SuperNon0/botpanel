@@ -312,36 +312,135 @@ async function bindColorPresets(colorInput, container) {
 // ============================================================
 // Channels Discord : favoris (Parametres) + channels detectes par le bot
 // ============================================================
-async function bindChannelSelect(sel, idInput, emptyLabel) {
+const NOUVEAU_SALON = "__nouveau_salon__";
+const GENRES_SALON = { text: "Texte", announcement: "Annonces", forum: "Forum" };
+
+// Liste déroulante des salons : favoris, salons vus par le bot, puis
+// « + Nouveau salon… » qui crée le salon sur Discord sans quitter l'éditeur.
+//   opts.genres  : genres proposés à la création (défaut texte + annonces)
+//   opts.onForum : appelé avec le salon si on crée un forum depuis ce menu
+async function bindChannelSelect(sel, idInput, emptyLabel, opts = {}) {
   const [presets, botCh] = await Promise.all([
     API.get("/settings/channels").catch(() => []),
     API.get("/discord/channels").catch(() => []),
   ]);
-  const opts = [`<option value="">${esc(emptyLabel || "— choisir —")}</option>`];
-  if (presets.length) {
-    opts.push('<optgroup label="★ Favoris">');
-    presets.forEach(p => opts.push(
-      `<option value="${esc(p.channel_id)}">★ ${esc(p.name)}</option>`
-    ));
-    opts.push('</optgroup>');
-  }
-  if (botCh.length) {
-    opts.push('<optgroup label="Détectés par le bot">');
-    botCh.forEach(c => opts.push(
-      `<option value="${esc(c.id)}"># ${esc(c.name)}${c.category ? " — " + esc(c.category) : ""}</option>`
-    ));
-    opts.push('</optgroup>');
-  }
-  sel.innerHTML = opts.join("");
-  sel.addEventListener("change", () => {
+  const opt = (c) => `<option value="${esc(c.id)}"># ${esc(c.name)}${c.category ? " — " + esc(c.category) : ""}</option>`;
+  const dessiner = () => {
+    const out = [`<option value="">${esc(emptyLabel || "— choisir —")}</option>`];
+    if (presets.length) {
+      out.push('<optgroup label="★ Favoris">');
+      presets.forEach(p => out.push(`<option value="${esc(p.channel_id)}">★ ${esc(p.name)}</option>`));
+      out.push('</optgroup>');
+    }
+    if (botCh.length) {
+      out.push('<optgroup label="Détectés par le bot">');
+      botCh.forEach(c => out.push(opt(c)));
+      out.push('</optgroup>');
+    }
+    out.push(`<option value="${NOUVEAU_SALON}">+ Nouveau salon…</option>`);
+    sel.innerHTML = out.join("");
+  };
+  dessiner();
+  const syncSel = () => {
+    const v = idInput.value.trim();
+    sel.value = v && [...sel.options].some(o => o.value === v) ? v : "";
+  };
+  sel.addEventListener("change", async () => {
+    if (sel.value === NOUVEAU_SALON) {
+      const courant = idInput.value.trim();
+      syncSel();
+      const salon = await ouvrirNouveauSalon({ genres: opts.genres, pres: courant });
+      if (!salon) return;
+      if (salon.kind === "forum" && opts.onForum) { opts.onForum(salon); return; }
+      botCh.push({ id: salon.id, name: salon.name, category: salon.category });
+      dessiner();
+      sel.value = salon.id;
+    }
     if (sel.value) idInput.value = sel.value;
     idInput.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  idInput.addEventListener("input", () => {
-    const v = idInput.value.trim();
-    sel.value = [...sel.options].some(o => o.value === v) ? v : "";
-  });
+  idInput.addEventListener("input", syncSel);
   if (idInput.value) sel.value = idInput.value;
+}
+
+// Fenêtre « Nouveau salon » : nom, genre, catégorie (ou nouvelle), place.
+//   genres : liste parmi text / announcement / forum
+//   pres   : id d'un salon existant, pour proposer sa catégorie et la place juste après
+//   genre  : genre choisi au départ
+// Renvoie le salon créé ({id, name, kind, category_id, category}) ou null.
+async function ouvrirNouveauSalon({ genres, pres, genre } = {}) {
+  genres = (genres && genres.length) ? genres : ["text", "announcement"];
+  genre = genres.includes(genre) ? genre : genres[0];
+  let cats = [];
+  try { cats = await API.get("/discord/categories"); }
+  catch (err) { toast(err.message, "error"); return null; }
+  if (!cats.length) { toast("Bot Discord hors ligne.", "error"); return null; }
+  const catPres = pres ? cats.find(c => c.channels.some(ch => ch.id === pres)) : null;
+
+  return new Promise((resolve) => {
+    let fini = false;
+    const finir = (v) => { if (!fini) { fini = true; resolve(v); } };
+    const f = Encre.feuille({ titre: "Nouveau salon", html: `
+      <form class="form" autocomplete="off">
+        <label class="lbl" for="bp-ns-nom">Nom</label>
+        <input class="input" id="bp-ns-nom" maxlength="100" placeholder="alertes-maison" required>
+        ${genres.length > 1 ? `
+        <label class="lbl" for="bp-ns-genre">Type <button type="button" class="q" data-t="Type de salon" data-d="Texte : salon classique. Annonces : salon que les autres serveurs peuvent suivre (serveur Communauté). Forum : chaque notification va dans un post (serveur Communauté).">?</button></label>
+        <select class="select" id="bp-ns-genre">${genres.map(g =>
+          `<option value="${g}"${g === genre ? " selected" : ""}>${GENRES_SALON[g]}</option>`).join("")}</select>` : ""}
+        <label class="lbl" for="bp-ns-cat">Catégorie</label>
+        <select class="select" id="bp-ns-cat">
+          ${cats.map(c => `<option value="${esc(c.id)}"${catPres && catPres.id === c.id ? " selected" : ""}>${c.id ? esc(c.name) : "Sans catégorie"}</option>`).join("")}
+          <option value="${NOUVEAU_SALON}">+ Nouvelle catégorie…</option>
+        </select>
+        <input class="input" id="bp-ns-newcat" maxlength="100" placeholder="Nom de la catégorie" hidden>
+        <label class="lbl" for="bp-ns-place">Place</label>
+        <select class="select" id="bp-ns-place"></select>
+        <div class="conf"><div class="bts"><button type="button" class="btn" data-non>Annuler</button>
+        <button type="submit" class="btn pri">Créer le salon</button></div></div>
+      </form>` });
+    const $ = (s) => f.el.querySelector(s);
+    const catSel = $("#bp-ns-cat"), placeSel = $("#bp-ns-place"), newCat = $("#bp-ns-newcat");
+    const dessinerPlaces = () => {
+      const nouvelle = catSel.value === NOUVEAU_SALON;
+      newCat.hidden = !nouvelle;
+      newCat.required = nouvelle;
+      const cat = cats.find(c => c.id === catSel.value);
+      const chans = nouvelle || !cat ? [] : cat.channels;
+      placeSel.innerHTML = `<option value="end">À la fin</option><option value="start">Au début</option>` +
+        chans.map(ch => `<option value="${esc(ch.id)}">Après #${esc(ch.name)}</option>`).join("");
+      if (pres && chans.some(ch => ch.id === pres)) placeSel.value = pres;
+    };
+    catSel.addEventListener("change", () => { dessinerPlaces(); if (!newCat.hidden) newCat.focus(); });
+    dessinerPlaces();
+    $("[data-non]").addEventListener("click", () => { finir(null); f.fermer(); });
+    $("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const nouvelle = catSel.value === NOUVEAU_SALON;
+      const corps = {
+        name: $("#bp-ns-nom").value.trim(),
+        kind: $("#bp-ns-genre") ? $("#bp-ns-genre").value : genre,
+        category_id: nouvelle ? null : (catSel.value || null),
+        new_category: nouvelle ? newCat.value.trim() : null,
+        position: placeSel.value,
+      };
+      if (!corps.name) return;
+      const bouton = $('button[type="submit"]');
+      bouton.disabled = true;
+      try {
+        const salon = await API.post("/discord/channels", corps);
+        toast(`Salon #${salon.name} créé`);
+        finir(salon);
+        f.fermer();
+      } catch (err) {
+        toast(err.message, "error");
+        bouton.disabled = false;
+      }
+    });
+    // Fermée autrement (croix, voile, retour du téléphone) : rien de créé.
+    const surveiller = setInterval(() => { if (f.ferme) { clearInterval(surveiller); finir(null); } }, 300);
+    setTimeout(() => $("#bp-ns-nom").focus(), 50);
+  });
 }
 
 // ============================================================

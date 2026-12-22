@@ -197,6 +197,7 @@ TITRES_OUTILS: dict[str, tuple[str, str]] = {
     "delete_color": ("supprimer", "Supprimer une couleur"),
     "list_channels": ("lire", "Lister les salons Discord"),
     "list_forum_posts": ("lire", "Lister les posts d'un forum"),
+    "create_channel": ("modifier", "Créer un salon Discord"),
     "list_favorite_channels": ("lire", "Lister les salons favoris"),
     "set_favorite_channel": ("modifier", "Ajouter ou changer un salon favori"),
     "delete_favorite_channel": ("supprimer", "Retirer un salon favori"),

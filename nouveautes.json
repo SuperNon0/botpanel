@@ -1,4 +1,10 @@
 [
+  {"version": "2.2.0", "date": "2026-12-22", "titre": "Créer un salon sans quitter BotPanel",
+   "points": [
+     "« + Nouveau salon… » au bas de la liste des salons : texte, annonces ou forum, dans la catégorie et à la place voulues, choisi tout de suite.",
+     "« + Nouveau forum… » en mode Forum ; aussi dans Paramètres → Channels Discord et pour Claude (create_channel).",
+     "Le bot a besoin de la permission Discord « Gérer les salons »."
+   ]},
   {"version": "2.1.0", "date": "2026-12-16", "titre": "La barre vient de la Passerelle",
    "points": [
      "Toute la barre (menu de gauche, onglets du téléphone, « Plus », bas de barre) est dessinée par le hub : BotPanel donne seulement la liste de ses pages.",
