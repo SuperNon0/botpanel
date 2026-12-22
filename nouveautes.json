@@ -1,4 +1,11 @@
 [
+  {"version": "2.2.0", "date": "2026-12-22", "titre": "Coller une configuration de notification",
+   "points": [
+     "« Coller une config » remplit tout l'éditeur de notification depuis un JSON (format botpanel-notification/1).",
+     "« Copier le modèle pour un autre site » donne le format à un site ou à un assistant, qui te renvoie la notification prête à coller.",
+     "Le salon peut être donné par son nom : BotPanel trouve le salon ou le forum.",
+     "« Copier la configuration » d'une notification existante, pour la réutiliser comme exemple de style."
+   ]},
   {"version": "2.1.0", "date": "2026-12-16", "titre": "La barre vient de la Passerelle",
    "points": [
      "Toute la barre (menu de gauche, onglets du téléphone, « Plus », bas de barre) est dessinée par le hub : BotPanel donne seulement la liste de ses pages.",

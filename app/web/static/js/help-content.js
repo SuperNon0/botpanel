@@ -170,6 +170,19 @@ window.BP_HELP["notif_intro"] = {
     '<div class="hbox hbox-tip">Modes d\'envoi, placeholders, groupes… tout est détaillé sur la <a href="/aide">page Aide</a>.</div>',
 };
 
+window.BP_HELP["coller_config"] = {
+  title: "Coller une configuration",
+  html:
+    '<p>Remplit <b>tout</b> le formulaire depuis un JSON au format <code>botpanel-notification/1</code> (le même que l\'outil Claude <code>create_notification</code>). Rien n\'est enregistré tant que tu n\'appuies pas sur <b>Enregistrer</b>.</p>' +
+    '<div class="hbox hbox-tip"><b>1.</b> « Copier le modèle pour un autre site » et donne-le au site ou à l\'assistant.<br>' +
+    '<b>2.</b> Il te répond avec le JSON : colle-le ici, puis <b>Remplir le formulaire</b>.</div>' +
+    '<p class="help-label">Bon à savoir</p>' +
+    '<ul><li><code>channel</code> peut être le <b>nom</b> du salon (sans #, emoji ni accents) : BotPanel trouve l\'id. Un nom de forum passe en mode Forum.</li>' +
+    '<li>Le JSON peut être dans un bloc de code ou entouré de texte.</li>' +
+    '<li>Slug déjà pris : un suffixe <code>_2</code> est proposé. En modification, le slug actuel est gardé.</li>' +
+    '<li>« Copier la configuration de cette notification » sert d\'exemple de style à donner au site.</li></ul>',
+};
+
 /* ---------- Paramètres ---------- */
 window.BP_HELP["ha_integration"] = {
   title: "Intégration Home Assistant",

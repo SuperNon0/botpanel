@@ -73,6 +73,8 @@ Le formulaire d'édition permet de configurer :
 
 Un **aperçu live** du rendu Discord est affiché pendant l'édition. Un bouton "Tester" envoie la notification dans Discord sans sauvegarder.
 
+> **Coller une configuration (2.2.0)** : le bouton **« Coller une config »** (en haut de l'éditeur, ou sur la liste pour une nouvelle notification) ouvre une feuille où l'on colle un JSON au format `botpanel-notification/1` : **tout le formulaire se remplit** (salon, mode d'envoi, fil / post forum, texte, couleur, images, champs, boutons, mention). Rien n'est enregistré avant « Enregistrer ». Le format est celui de l'outil MCP `create_notification`, plus `channel` = **nom du salon** (sans #, emoji, accents ni casse ; un nom de forum passe en mode Forum). Le JSON peut être dans un bloc de code ou entouré de texte ; un slug déjà pris reçoit `_2` ; en modification le slug actuel est gardé ; les boutons incomplets sont écartés et listés dans « à vérifier ». Dans la même feuille : **« Copier le modèle pour un autre site »** (consignes + exemple à donner à un site ou un assistant) et, en modification, **« Copier la configuration de cette notification »** (exemple de style). Format complet : [docs/CONFIG-NOTIFICATION.md](docs/CONFIG-NOTIFICATION.md).
+
 > **Aperçu avec vraies valeurs Home Assistant** : l'aperçu résout en direct les placeholders HA (`{state:...}`, `{attr:...}`, `{unit:...}`, Jinja HA) avec les **valeurs réelles** récupérées depuis Home Assistant (endpoint `POST /api/notifications/resolve-preview`, sans rien envoyer sur Discord). Un voyant indique l'état (point vert : valeurs en direct / point rouge : HA injoignable) et un bouton **« Valeurs HA »** rafraîchit. Les `{var:...}` (remplis au déclenchement) restent affichés tels quels. Le bouton **« + entité »** de la barre d'outils ouvre un sélecteur d'entités **groupé par domaine** (💡 Lumières, 🔌 Interrupteurs, 📊 Capteurs, 🌡️ Chauffage/clim…) avec des **puces de filtre** par domaine, une **recherche** par nom/`entity_id`, et l'**état/valeur en direct** affiché à droite de chaque entité (ex. `21.4 °C`, `on`) ; l'entité choisie est insérée sous forme `{state:...|--}` à l'endroit du curseur. Les domaines de **moins de 5 entités** sont automatiquement regroupés dans un fourre-tout **« 🗃️ Divers »** pour garder la barre lisible.
 
 ### Commandes (`/commands`)
@@ -345,6 +347,9 @@ version dans `nouveautes.json`) :
 | `POST` | `/api/notifications/{id}/duplicate` | Duplique (slug `<original>_copy`) |
 | `POST` | `/api/notifications/preview` | Prévisualise sans sauvegarder |
 | `POST` | `/api/notifications/resolve-preview` | Résout les placeholders HA d'un brouillon (valeurs réelles, sans envoi) |
+| `POST` | `/api/notifications/config/lire` | Lit une configuration collée (`{"texte": "...", "notif_id": null}`) et renvoie `{notification, avertissements}`, sans rien enregistrer |
+| `GET` | `/api/notifications/config/modele` | Modèle `botpanel-notification/1` à donner à un autre site |
+| `GET` | `/api/notifications/{id}/config` | Configuration d'une notification, au même format (« Copier la configuration ») |
 | `GET` | `/api/commands` | Liste les commandes slash |
 | `POST` | `/api/commands` | Crée une commande slash |
 | `PUT` | `/api/commands/{id}` | Modifie une commande slash |
