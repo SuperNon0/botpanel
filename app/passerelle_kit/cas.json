@@ -2,7 +2,7 @@
   "LISEZMOI": "Une seule liste de cas, passée sur le kit Python ET le kit Node (via les deux sites d'essai) : python3 kits/tester.py python|node. qui : admin, membre, hub (jeton du site), faux (mauvaise clé), aucun. site_json : ce qui change dans site.json pour ce cas (le reste est la base). attendu.json : valeurs à des chemins pointés ; attendu.json_liste : chemin → valeur qui doit être dans la liste ; attendu.contient / absent : texte de la réponse ; attendu.entetes : en-tête → texte qu'il contient.",
   "cas": [
     {"nom": "sante sans connexion", "requete": {"chemin": "/sante", "qui": "aucun"}, "attendu": {"statut": 200, "contient": "ok"}},
-    {"nom": "statut sans connexion", "requete": {"chemin": "/statut", "qui": "aucun"}, "attendu": {"statut": 200, "json": {"ok": true, "version": "0.6.0"}}},
+    {"nom": "statut sans connexion", "requete": {"chemin": "/statut", "qui": "aucun"}, "attendu": {"statut": 200, "json": {"ok": true, "version": "0.6.1"}}},
     {"nom": "agent coupé sans clé commune : le statut le dit", "site_json": {"cles": []}, "requete": {"chemin": "/statut", "qui": "aucun"}, "attendu": {"statut": 200, "json": {"ok": false}, "contient": "personne n'entre"}},
     {"nom": "accueil sans en-têtes : refusé", "requete": {"chemin": "/", "qui": "aucun"}, "attendu": {"statut": 401}},
     {"nom": "accueil avec une mauvaise clé : refusé (A3)", "requete": {"chemin": "/", "qui": "faux"}, "attendu": {"statut": 401}},
@@ -10,7 +10,7 @@
     {"nom": "accueil avec la clé du site", "requete": {"chemin": "/", "qui": "admin"}, "attendu": {"statut": 200, "contient": "<h1 class=\"page-t\">Bonjour</h1>"}},
     {"nom": "page Paramètres", "requete": {"chemin": "/parametres", "qui": "membre"}, "attendu": {"statut": 200, "contient": "data-commun-parametres"}},
     {"nom": "/reglages renvoie sur /parametres (C1)", "requete": {"chemin": "/reglages", "qui": "membre"}, "attendu": {"statut": 301, "entetes": {"Location": "/parametres"}}},
-    {"nom": "contrat pour un admin", "requete": {"chemin": "/api/commun/contrat", "qui": "admin"}, "attendu": {"statut": 200, "json": {"site.nom": "Essai", "site.version": "0.6.0", "moi.email": "noe@exemple.fr", "moi.admin": true, "identite.mode": "plusieurs", "valeurs.essai_titre": "Bonjour", "modules.mcp.actif": true}, "json_liste": {"sections[].id": "essai"}}},
+    {"nom": "contrat pour un admin", "requete": {"chemin": "/api/commun/contrat", "qui": "admin"}, "attendu": {"statut": 200, "json": {"site.nom": "Essai", "site.version": "0.6.1", "moi.email": "noe@exemple.fr", "moi.admin": true, "identite.mode": "plusieurs", "valeurs.essai_titre": "Bonjour", "modules.mcp.actif": true}, "json_liste": {"sections[].id": "essai"}}},
     {"nom": "barre commune : les pages déclarées par le site (charte 24)", "requete": {"chemin": "/api/commun/contrat", "qui": "membre"}, "attendu": {"statut": 200, "json": {"menus[0].nom": "Accueil", "menus[0].adresse": "/", "menus[0].icone": "home", "menus[0].page": "accueil", "menus[1].page": "exemple", "menus[1].pastille": 2, "menus[2].groupe": "Outils", "menus[3].page": "essai-note"}, "json_liste": {"menus[].nom": "Une page outil"}}},
     {"nom": "contrat pour un membre : pas les réglages admin", "requete": {"chemin": "/api/commun/contrat", "qui": "membre"}, "attendu": {"statut": 200, "json": {"moi.admin": false, "sections": []}}},
     {"nom": "contrat pour le hub (jeton)", "requete": {"chemin": "/api/commun/contrat", "qui": "hub"}, "attendu": {"statut": 200, "json": {"moi": null}, "json_liste": {"sections[].id": "dessin"}}},
@@ -30,8 +30,8 @@
     {"nom": "interface commune servie depuis la copie de l'agent", "requete": {"chemin": "/commun/v1/commun.css", "qui": "aucun"}, "attendu": {"statut": 200, "contient": "--essai", "entetes": {"Cache-Control": "no-cache"}}},
     {"nom": "interface commune : version inconnue", "requete": {"chemin": "/commun/v9/commun.css", "qui": "aucun"}, "attendu": {"statut": 404}},
     {"nom": "interface commune : chemin interdit", "requete": {"chemin": "/commun/v1/.cache", "qui": "aucun"}, "attendu": {"statut": 404}},
-    {"nom": "version et empreinte de l'interface copiée", "requete": {"chemin": "/api/commun/version", "qui": "membre"}, "attendu": {"statut": 200, "json": {"version": "0.6.0", "commun.v1": "abc"}, "contient": "\"etat\""}},
-    {"nom": "nouveautés", "requete": {"chemin": "/api/commun/nouveautes", "qui": "hub"}, "attendu": {"statut": 200, "json": {"nouveautes[0].version": "0.6.0"}}},
+    {"nom": "version et empreinte de l'interface copiée", "requete": {"chemin": "/api/commun/version", "qui": "membre"}, "attendu": {"statut": 200, "json": {"version": "0.6.1", "commun.v1": "abc"}, "contient": "\"etat\""}},
+    {"nom": "nouveautés", "requete": {"chemin": "/api/commun/nouveautes", "qui": "hub"}, "attendu": {"statut": 200, "json": {"nouveautes[0].version": "0.6.1"}}},
     {"nom": "export Mes données (admin)", "requete": {"chemin": "/api/commun/donnees/export", "qui": "admin"}, "attendu": {"statut": 200, "json": {"format": "essai-export/1", "site": "essai"}}},
     {"nom": "export Mes données refusé à un membre", "requete": {"chemin": "/api/commun/donnees/export", "qui": "membre"}, "attendu": {"statut": 403}},
     {"nom": "import : mauvais fichier", "requete": {"methode": "POST", "chemin": "/api/commun/donnees/import", "qui": "admin", "x_site": true, "corps": {"donnees": {"format": "autre/1"}}}, "attendu": {"statut": 422}},
@@ -42,6 +42,7 @@
     {"nom": "MCP : fiche de la ressource", "requete": {"chemin": "/.well-known/oauth-protected-resource/api/mcp", "qui": "aucun"}, "attendu": {"statut": 200, "json": {"resource": "https://essai.super-nono.cc/api/mcp", "authorization_servers[0]": "https://essai.super-nono.cc"}}},
     {"nom": "MCP : fiche du serveur", "requete": {"chemin": "/.well-known/oauth-authorization-server", "qui": "aucun"}, "attendu": {"statut": 200, "json": {"token_endpoint": "https://essai.super-nono.cc/api/mcp/oauth/jeton"}}},
     {"nom": "MCP : autoriser reste derrière la connexion", "requete": {"chemin": "/api/mcp/oauth/autoriser", "qui": "aucun"}, "attendu": {"statut": 401}},
+    {"nom": "MCP : déconnecter sans X-Site est refusé", "requete": {"methode": "POST", "chemin": "/api/mcp/oauth/deconnecter", "qui": "admin", "corps": {}}, "attendu": {"statut": 403}},
     {"nom": "MCP : outils (jeton de Claude)", "requete": {"methode": "POST", "chemin": "/api/mcp", "qui": "claude", "corps": {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}}, "attendu": {"statut": 200, "json": {"result.tools[0].name": "site"}, "json_liste": {"result.tools[].name": "essai_bonjour"}}},
     {"nom": "MCP : outil du site", "requete": {"methode": "POST", "chemin": "/api/mcp", "qui": "claude", "corps": {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "essai_bonjour", "arguments": {"nom": "Léa"}}}}, "attendu": {"statut": 200, "json": {"result.isError": false}, "contient": "Bonjour L"}},
     {"nom": "MCP : outil site, verifier", "requete": {"methode": "POST", "chemin": "/api/mcp", "qui": "claude", "corps": {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "site", "arguments": {"action": "verifier"}}}}, "attendu": {"statut": 200, "contient": "tout est OK"}},
@@ -90,6 +91,7 @@
     {"nom": "mise à jour : l'état vient de la Passerelle", "requete": {"chemin": "/api/commun/maj", "qui": "admin"}, "attendu": {"statut": 502, "json": {"ok": false}}},
     {"nom": "mise à jour : action inconnue", "requete": {"methode": "POST", "chemin": "/api/commun/maj/effacer", "qui": "admin", "corps": {}, "x_site": true}, "attendu": {"statut": 404}},
     {"nom": "mise à jour : lancer passe par la Passerelle", "requete": {"methode": "POST", "chemin": "/api/commun/maj/mettre_a_jour", "qui": "admin", "corps": {}, "x_site": true}, "attendu": {"statut": 502, "json": {"ok": false}}},
-    {"nom": "mise à jour : lancer réservé aux admins", "requete": {"methode": "POST", "chemin": "/api/commun/maj/mettre_a_jour", "qui": "membre", "corps": {}, "x_site": true}, "attendu": {"statut": 403}}
+    {"nom": "mise à jour : lancer réservé aux admins", "requete": {"methode": "POST", "chemin": "/api/commun/maj/mettre_a_jour", "qui": "membre", "corps": {}, "x_site": true}, "attendu": {"statut": 403}},
+    {"nom": "logo du hub injoignable : le site garde ses icônes (D2)", "site_json": {"hub": "http://127.0.0.1:9", "icone": {"empreinte": "0123456789", "fichiers": {"icone-192.png": "http://127.0.0.1:9/marque/site-1-192.png?v=0123456789"}}}, "requete": {"chemin": "/icone-192.png", "qui": "aucun"}, "attendu": {"statut": 200, "entetes": {"Content-Type": "image/png"}}}
   ]
 }
