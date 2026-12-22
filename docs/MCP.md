@@ -90,7 +90,8 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 | `preview_notification` | Aperçu d'une notification avec les vraies valeurs HA, **sans l'envoyer** |
 | `duplicate_command` | Duplique une commande (copie `<nom>-copie`, créée désactivée) |
 | `duplicate_monitoring` | Duplique un bloc (copie créée inactive) |
-| `list_channels` | Liste les salons Discord (texte, `kind=forum`, ou `kind=thread` pour les fils / posts actifs) avec leur id |
+| `list_channels` | Liste les salons Discord (texte, `kind=forum`, `kind=thread` pour les fils / posts actifs, ou `kind=category` pour les catégories et leurs salons dans l'ordre) avec leur id |
+| `create_channel` | Crée un salon texte, annonces ou forum (`kind`), dans une catégorie (`category_id`) ou une nouvelle (`new_category`), placé avec `position` (`start`, `end` ou l'id du salon après lequel). Le bot doit avoir « Gérer les salons » |
 | `list_forum_posts` | Liste les posts actifs d'un salon forum |
 | `list_favorite_channels` / `set_favorite_channel` / `delete_favorite_channel` | Gère les salons favoris |
 | `list_threads` / `delete_thread` | Liste les fils Discord des groupes / en oublie un (le prochain envoi recrée un fil) |

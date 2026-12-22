@@ -1297,9 +1297,10 @@ TOOLS.extend([
             "properties": {
                 "kind": {
                     "type": "string",
-                    "enum": ["text", "forum", "thread"],
+                    "enum": ["text", "forum", "thread", "category"],
                     "description": "text = salons texte (défaut), forum = salons forum, thread = fils et posts "
-                    "actifs (leur id sert de thread_id).",
+                    "actifs (leur id sert de thread_id), category = catégories et leurs salons dans l'ordre "
+                    "(pour create_channel).",
                 }
             },
         },
@@ -1487,6 +1488,15 @@ async def _tool_list_channels(args: dict) -> str:
 
     if not bot.is_ready():
         raise RuntimeError("Bot Discord hors ligne : impossible de lister les salons.")
+    if args.get("kind") == "category":
+        from app.api.routes.discord import list_categories
+
+        blocs = []
+        for c in await list_categories():
+            titre = f"📁 {c['name']} — id {c['id']}" if c["id"] else "📁 (sans catégorie)"
+            salons = [f"  {i + 1}. #{ch['name']} ({ch['kind']}) — id {ch['id']}" for i, ch in enumerate(c["channels"])]
+            blocs.append("\n".join([titre, *(salons or ["  (vide)"])]))
+        return "\n".join(blocs) or "Aucune catégorie."
     if args.get("kind") == "thread":
         from app.api.routes.discord import list_active_threads
 
@@ -1701,3 +1711,55 @@ async def _tool_list_devices(args: dict) -> str:
 HANDLERS.update({
     "list_devices": _tool_list_devices,
 })
+
+
+# ============================================================
+# Création de salons Discord
+# ============================================================
+TOOLS.extend([
+    {
+        "name": "create_channel",
+        "description": "Crée un salon Discord (texte, annonces ou forum) rangé dans une catégorie, à la place "
+                       "voulue. Voir list_channels kind=category pour les ids. Les fils et posts de forum n'ont "
+                       "pas besoin d'être créés : une notification avec destination thread / forum et "
+                       "thread_name les crée au premier envoi. Le bot doit avoir « Gérer les salons ».",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Nom du salon (Discord le met en minuscules avec des tirets pour un salon texte)."},
+                "kind": {"type": "string", "enum": ["text", "announcement", "forum"],
+                         "description": "text (défaut), announcement (salon d'annonces) ou forum. "
+                                        "Annonces et forum demandent un serveur Communauté."},
+                "category_id": {"type": "string", "description": "Id de la catégorie (vide = sans catégorie)."},
+                "new_category": {"type": "string", "description": "Nom d'une catégorie à créer pour ce salon "
+                                                                 "(remplace category_id)."},
+                "position": {"type": "string", "description": "start, end (défaut) ou l'id du salon de la même "
+                                                              "catégorie après lequel placer le nouveau."},
+                "topic": {"type": "string", "description": "Sujet du salon / consignes du forum (optionnel)."},
+            },
+            "required": ["name"],
+        },
+    },
+])
+
+
+async def _tool_create_channel(args: dict) -> str:
+    from app.api.routes.discord import NouveauSalon, SalonErreur, creer_salon
+
+    try:
+        data = NouveauSalon(
+            name=str(args.get("name") or ""),
+            kind=args.get("kind") or "text",
+            category_id=str(args.get("category_id") or "") or None,
+            new_category=args.get("new_category") or None,
+            position=str(args.get("position") or "end"),
+            topic=args.get("topic") or None,
+        )
+        salon = await creer_salon(data)
+    except SalonErreur as exc:
+        raise RuntimeError(str(exc)) from None
+    ou = f" dans « {salon['category']} »" if salon["category"] else ""
+    return f"✅ Salon #{salon['name']} ({salon['kind']}) créé{ou} — id {salon['id']}."
+
+
+HANDLERS.update({"create_channel": _tool_create_channel})

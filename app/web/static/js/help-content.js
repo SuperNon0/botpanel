@@ -227,7 +227,7 @@ window.BP_HELP["discord_token"] = {
   html:
     '<p>Crée une application sur le <b>Discord Developer Portal</b> → onglet <b>Bot</b> → <b>Reset Token</b> → <b>Copy</b>.</p>' +
     '<div class="hbox hbox-warn">Garde ce token <b>secret</b>. Aucun « intent privilégié » n\'est nécessaire.</div>' +
-    '<p>Invite le bot via <b>OAuth2 → URL Generator</b> (scopes <code>bot</code> + <code>applications.commands</code>), permissions : Send Messages, Embed Links, Manage Messages, Read Message History, Create/Send/Manage Threads.</p>',
+    '<p>Invite le bot via <b>OAuth2 → URL Generator</b> (scopes <code>bot</code> + <code>applications.commands</code>), permissions : Send Messages, Embed Links, Manage Messages, Read Message History, Create/Send/Manage Threads, Manage Channels (création de salons depuis le panel).</p>',
 };
 
 window.BP_HELP["discord_ids"] = {

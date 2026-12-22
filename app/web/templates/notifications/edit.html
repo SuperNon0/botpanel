@@ -803,13 +803,29 @@ document.getElementById("f-thread-mode").addEventListener("change", function() {
   updateThreadModeUI(this.value);
 });
 
-async function loadForumChannels() {
+let forumsConnus = [];
+function dessinerForums() {
   const sel = document.getElementById("forum-channel-select");
-  const forums = await API.get("/discord/forum-channels").catch(() => []);
   sel.innerHTML = '<option value="">— choisir un forum —</option>' +
-    forums.map(f =>
+    forumsConnus.map(f =>
       `<option value="${esc(f.id)}">${f.category ? esc(f.category) + " / " : ""}#${esc(f.name)}</option>`
-    ).join("");
+    ).join("") + `<option value="${NOUVEAU_SALON}">+ Nouveau forum…</option>`;
+}
+
+async function loadForumChannels() {
+  forumsConnus = await API.get("/discord/forum-channels").catch(() => []);
+  dessinerForums();
+}
+
+// Un forum vient d'être créé (depuis l'un ou l'autre menu) : on passe en mode Forum dessus.
+async function choisirNouveauForum(salon) {
+  forumsConnus.push({ id: salon.id, name: salon.name, category: salon.category });
+  dessinerForums();
+  document.getElementById("f-thread-mode").value = "forum";
+  updateThreadModeUI("forum");
+  document.getElementById("forum-channel-select").value = salon.id;
+  document.getElementById("f-channel-id").value = salon.id;
+  await loadForumPosts(salon.id);
 }
 
 async function loadForumPosts(channelId) {
@@ -840,6 +856,13 @@ function updateNewPostWrap() {
 }
 
 document.getElementById("forum-channel-select").addEventListener("change", async function() {
+  if (this.value === NOUVEAU_SALON) {
+    const courant = document.getElementById("f-channel-id").value.trim();
+    this.value = forumsConnus.some(f => f.id === courant) ? courant : "";
+    const salon = await ouvrirNouveauSalon({ genres: ["forum"], pres: courant });
+    if (salon) await choisirNouveauForum(salon);
+    return;
+  }
   document.getElementById("f-channel-id").value = this.value;
   await loadForumPosts(this.value);
 });
@@ -970,7 +993,8 @@ async function boot() {
   bindResolve();
   updateThreadModeUI(document.getElementById("f-thread-mode").value);
   await Promise.all([
-    bindChannelSelect(document.getElementById("channel-select"), document.getElementById("f-channel-id")),
+    bindChannelSelect(document.getElementById("channel-select"), document.getElementById("f-channel-id"), null,
+      { genres: ["text", "announcement", "forum"], onForum: choisirNouveauForum }),
     bindGroupDatalist(), loadForumChannels(),
   ]);
   await loadExisting();
