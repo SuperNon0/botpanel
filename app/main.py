@@ -19,6 +19,7 @@ from app.bot.client import start_bot, stop_bot
 from app.config import settings
 from app.db.database import init_db
 from app.ha import ha_client
+from app.surveillance_passerelle import surveiller
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +97,8 @@ async def _main() -> None:
     stop_task = asyncio.create_task(stop_event.wait(), name="stop")
     entretien_task = asyncio.create_task(_entretien(), name="entretien")
     bot_task = asyncio.create_task(run_bot(), name="bot") if settings.is_configured else None
+    garde_task = (asyncio.create_task(surveiller(), name="surveillance-passerelle")
+                  if settings.is_configured else None)
     if bot_task is None:
         logger.warning("Configuration incomplète : assistant disponible sur /setup.")
 
@@ -110,6 +113,8 @@ async def _main() -> None:
         tasks = [api_task, stop_task, entretien_task]
         if bot_task is not None:
             tasks.append(bot_task)
+        if garde_task is not None:
+            tasks.append(garde_task)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
