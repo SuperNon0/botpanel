@@ -1,4 +1,11 @@
 [
+  {"version": "2.3.0", "date": "2026-12-23", "titre": "BotPanel prévient quand la Passerelle tombe",
+   "points": [
+     "Chaque minute, BotPanel vérifie que la Passerelle répond (https://super-nono.cc/sante, par Internet).",
+     "Après 5 minutes de panne : notification « passerelle_en_panne », une seule fois ; au retour : « passerelle_retablie » avec la durée.",
+     "Le hub reçoit l'heure de début et de fin de la panne.",
+     "Si Discord ne répond pas non plus, c'est Internet qui est coupé : rien n'est compté."
+   ]},
   {"version": "2.2.1", "date": "2026-12-22", "titre": "Quatre onglets sur le téléphone",
    "points": [
      "Monitoring revient dans la barre du bas du téléphone : Accueil, Notifications, Commandes, Monitoring, puis « Plus ».",
