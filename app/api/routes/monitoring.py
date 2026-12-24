@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException
 
 from app.db.models import MonitoringBlock, MonitoringBlockIn
 from app.db.repositories import MonitoringRepository
@@ -17,6 +17,17 @@ async def _refresh_task(block_id: int) -> None:
     from app.bot.monitoring import refresh_block_task
     if bot.is_ready():
         await refresh_block_task(bot, block_id)
+
+
+async def retirer_message(block: MonitoringBlock) -> bool | None:
+    """Efface le message Discord d'un bloc dont la task est arretee.
+    None : il n'en a pas. False : Discord a refuse, ou le bot est hors ligne."""
+    from app.bot.client import bot
+    from app.bot.monitoring import retirer_message_du_bloc
+
+    if not block.message_id:
+        return None
+    return bot.is_ready() and await retirer_message_du_bloc(bot, block)
 
 
 @router.get("", response_model=list[MonitoringBlock])
@@ -65,11 +76,19 @@ async def create_block(payload: MonitoringBlockIn) -> MonitoringBlock:
 
 
 @router.put("/{block_id}", response_model=MonitoringBlock)
-async def update_block(block_id: int, payload: MonitoringBlockIn) -> MonitoringBlock:
+async def update_block(
+    block_id: int, payload: MonitoringBlockIn, effacer_message: bool = False
+) -> MonitoringBlock:
+    """`effacer_message` : retire aussi le message Discord d'un bloc qu'on arrete.
+    S'il n'a pas pu l'etre, `message_id` reste rempli dans la reponse."""
     block = await repo.update(block_id, payload)
     if block is None:
         raise HTTPException(404, "Bloc introuvable")
     await _refresh_task(block_id)
+    if effacer_message and not block.enabled:
+        # Relu : un passage en cours pendant l'arret a pu poster le message.
+        await retirer_message(await repo.get_by_id(block_id) or block)
+        block = await repo.get_by_id(block_id) or block
     return block
 
 
@@ -105,17 +124,17 @@ async def duplicate_block(block_id: int) -> MonitoringBlock:
     return await repo.create(payload)
 
 
-@router.delete("/{block_id}", status_code=204, response_class=Response)
-async def delete_block(block_id: int):
-    # Stoppe la task avant suppression (on ignore les erreurs)
-    try:
-        from app.bot.client import bot
-        from app.bot.monitoring import stop_block_task
-        if bot.is_ready():
-            await stop_block_task(block_id)
-    except Exception:
-        pass
-    ok = await repo.delete(block_id)
-    if not ok:
+@router.delete("/{block_id}")
+async def delete_block(block_id: int, effacer_message: bool = False) -> dict:
+    """Supprime le bloc. `effacer_message` : son message Discord aussi.
+    `message_efface` : true, false (Discord a refuse) ou null (rien a effacer)."""
+    from app.bot.monitoring import stop_block_task
+
+    await stop_block_task(block_id)
+    block = await repo.get_by_id(block_id)
+    if block is None:
         raise HTTPException(404, "Bloc introuvable")
-    return Response(status_code=204)
+    efface = await retirer_message(block) if effacer_message else None
+    if not await repo.delete(block_id):
+        raise HTTPException(404, "Bloc introuvable")
+    return {"message_efface": efface}

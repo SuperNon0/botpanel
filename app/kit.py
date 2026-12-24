@@ -89,12 +89,18 @@ def executer(coro, timeout: float = 20):
 
 # ----------------------------------------------------------------- Paramètres : sections de BotPanel
 kit.section(
-    "general", "Général", icone="home", sous="Page d'accueil",
+    "general", "Général", icone="home", sous="Page d'accueil, alertes de panne",
     intro="Les réglages de BotPanel lui-même.",
     reglages=[Reglage(
         "page_accueil", "texte", "", "Adresse de la page d'accueil",
         aide="Gardée pour les outils Claude (get/set_home_url). Depuis la 2.1.0, la barre vient du hub : "
              "son logo ouvre toujours « Mes sites », cette adresse ne change plus la barre.",
+    ), Reglage(
+        "alerte_panne", "interrupteur", True, "Prévenir en cas de panne",
+        aide="Un message sur Discord quand Home Assistant ou un bloc de monitoring ne répond plus depuis "
+             "5 minutes, et un autre au retour, avec la durée. Il part dans le salon par défaut. Pour choisir "
+             "le salon ou le texte, crée une notification nommée ha_en_panne, ha_retabli, monitoring_en_panne "
+             "ou monitoring_retabli : BotPanel l'utilise à la place.",
     )],
 )
 kit.section(

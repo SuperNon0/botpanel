@@ -274,16 +274,29 @@ async def _post_new_message(
     return message, None
 
 
-async def _retirer_ancien_message(bot_: discord.Client, salon_id: str, message_id: str) -> None:
-    """Le bloc a change de salon : son ancien message (poste par le bot) resterait
-    epingle et fige. On le retire une fois le nouveau en place."""
+async def _retirer_message(bot_: discord.Client, salon_id: str, message_id: str) -> bool:
+    """Efface un message de monitoring poste par le bot (il resterait epingle et fige).
+    True s'il n'est plus la, meme s'il avait deja ete efface a la main."""
     try:
-        ancien = await _get_channel(bot_, int(salon_id))
-        await ancien.get_partial_message(int(message_id)).delete()
+        salon = await _get_channel(bot_, int(salon_id))
+        await salon.get_partial_message(int(message_id)).delete()
     except discord.NotFound:
         pass
-    except (discord.HTTPException, AttributeError, ValueError) as exc:
-        logger.warning("Ancien message de monitoring non retiré (salon %s) : %s", salon_id, exc)
+    except (discord.HTTPException, AttributeError, TypeError, ValueError) as exc:
+        logger.warning("Message de monitoring non retiré (salon %s) : %s", salon_id, exc)
+        return False
+    return True
+
+
+async def retirer_message_du_bloc(bot_: discord.Client, block: MonitoringBlock) -> bool:
+    """Bloc arrete ou sur le point d'etre supprime : efface son message Discord.
+    Sa tache doit deja etre arretee (sinon elle en reposterait un)."""
+    if not block.message_id:
+        return True
+    if not await _retirer_message(bot_, block.message_channel_id or _salon_du_bloc(block), block.message_id):
+        return False
+    await MonitoringRepository().set_message_id(block.id, None)
+    return True
 
 
 async def _update_block_message(
@@ -333,12 +346,13 @@ async def _update_block_message(
 
     message, erreur = await _post_new_message(channel, block, embed, view)
     if message is not None and a_demenage:
-        await _retirer_ancien_message(bot_, block.message_channel_id, block.message_id)
+        await _retirer_message(bot_, block.message_channel_id, block.message_id)
     return message, message is not None, erreur
 
 
-# Dernier passage de chaque bloc (en memoire) : {block_id: {"ok", "quand", "detail"}}.
-# Affiche dans la liste du site ; l'historique ne note que les changements.
+# Dernier passage de chaque bloc (en memoire) : {block_id: {"ok", "quand", "detail",
+# "depuis"}} ; "depuis" = premier echec d'une serie, sinon None. Affiche dans la liste
+# du site et lu par app/surveillance_ha.py ; l'historique ne note que les changements.
 _etats: dict[int, dict[str, Any]] = {}
 
 
@@ -355,9 +369,11 @@ async def _noter_passage(
     envois et les vraies erreurs etaient noyes.
     """
     avant = _etats.get(block.id)
+    maintenant = dt.datetime.now(dt.timezone.utc)
+    depuis = None if ok else (avant or {}).get("depuis") or maintenant.isoformat(timespec="seconds")
     _etats[block.id] = {
-        "ok": ok, "detail": detail,
-        "quand": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+        "ok": ok, "detail": detail, "depuis": depuis,
+        "quand": maintenant.strftime("%Y-%m-%d %H:%M:%S"),
     }
     if ok:
         if avant is None or avant["ok"]:
@@ -408,6 +424,20 @@ async def refresh_block_now(bot_: discord.Client, block_id: int) -> tuple[bool, 
 # -------------------------------------------------------------------
 # Boucle d'un bloc
 # -------------------------------------------------------------------
+# Apres un echec, nouvel essai toutes les minutes pendant ce temps-la, puis au rythme
+# habituel : un bloc mis a jour toutes les heures ne reste pas une heure sur un raté.
+_ESSAIS_RAPPROCHES = dt.timedelta(minutes=10)
+
+
+def _attente(block: MonitoringBlock) -> int:
+    """Secondes avant le prochain passage."""
+    normale = max(30, block.interval_seconds)
+    depuis = (_etats.get(block.id) or {}).get("depuis")
+    if depuis and dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(depuis) < _ESSAIS_RAPPROCHES:
+        return min(normale, 60)
+    return normale
+
+
 async def _block_loop(bot_: discord.Client, block_id: int) -> None:
     logger.info("Demarrage task monitoring bloc=%s", block_id)
     while True:
@@ -420,7 +450,7 @@ async def _block_loop(bot_: discord.Client, block_id: int) -> None:
         if block is None:
             logger.info("Arret task monitoring bloc=%s (desactive ou supprime).", block_id)
             return
-        await asyncio.sleep(max(30, block.interval_seconds))
+        await asyncio.sleep(_attente(block))
 
 
 # -------------------------------------------------------------------

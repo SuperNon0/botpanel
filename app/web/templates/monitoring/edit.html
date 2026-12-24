@@ -426,6 +426,8 @@ document.getElementById("desc-entity").addEventListener("click", () =>
 // ============================================================
 // Chargement / enregistrement
 // ============================================================
+let surDiscord = false;   // le bloc tourne et son message est sur Discord
+
 async function loadExisting() {
   if (!BLOCK_ID) {
     fields = [newField()];
@@ -442,6 +444,7 @@ async function loadExisting() {
     form.elements["footer"].value = b.footer || "";
     form.elements["list_group"].value = b.list_group || "";
     form.elements["enabled"].checked = !!b.enabled;
+    surDiscord = b.enabled && !!b.message_id;
     let cfg = {};
     try { cfg = JSON.parse(b.config_json || "{}"); } catch { cfg = {}; }
     fields = (cfg.fields || []).map(f => ({ ...newField(), ...f, decimals: f.decimals ?? "" }));
@@ -476,9 +479,17 @@ form.addEventListener("submit", (e) => {
   if (!boutonsPrets(buttons, document.getElementById("btn-builder"))) return;
   const payload = buildPayload();
   occupe(document.getElementById("btn-save"), async () => {
-    const b = BLOCK_ID ? await API.put(`/monitoring/${BLOCK_ID}`, payload) : await API.post("/monitoring", payload);
+    let effacer = false;
+    if (surDiscord && !payload.enabled) {
+      const rep = await effacerAussiLeMessage("Enregistrer et arrêter ce bloc ?", { ok: "Enregistrer" });
+      if (!rep) return;
+      effacer = rep.coche;
+    }
+    const b = BLOCK_ID ? await API.put(`/monitoring/${BLOCK_ID}?effacer_message=${effacer}`, payload)
+      : await API.post("/monitoring", payload);
     markSaved();
-    allerAvec(payload.enabled ? "Bloc enregistré : le message Discord se met à jour." : "Bloc enregistré (arrêté).",
+    allerAvec(payload.enabled ? "Bloc enregistré : le message Discord se met à jour."
+      : effacer && b.message_id ? "Bloc arrêté, mais son message n'a pas pu être effacé." : "Bloc enregistré (arrêté).",
       `/monitoring#r-${b.id}`);
   });
 });

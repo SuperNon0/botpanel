@@ -29,6 +29,8 @@ class _ButtonActionMixin(BaseModel):
     ha_service: Optional[str] = Field(default=None, description="Ex: light.turn_on")
     ha_entity_id: Optional[str] = None
     ha_data_json: Optional[str] = None
+    # Au clic, demander « Tu es sur ? » avant d'agir (sans objet pour un lien).
+    confirm: bool = False
 
     @model_validator(mode="after")
     def _check_action(self):
@@ -43,6 +45,8 @@ class _ButtonActionMixin(BaseModel):
             if not url.startswith("{") and not url.lower().startswith(("http://", "https://")):
                 raise ValueError("url doit commencer par http:// ou https://")
             self.url = url
+        if self.action == "link":   # Discord ouvre l'adresse lui-meme
+            self.confirm = False
         return self
 
 
@@ -69,6 +73,14 @@ class NotificationField(BaseModel):
     inline: bool = True
 
 
+# Comment le message arrive :
+#   discret   -> sans son ni alerte sur le telephone (message « silencieux » de Discord)
+#   normal    -> selon les reglages Discord du salon
+#   important -> la personne est mentionnee (le champ `mention`, sinon le
+#                proprietaire du serveur) : ca sonne meme si le salon est en sourdine
+Importance = Literal["discret", "normal", "important"]
+
+
 class NotificationIn(BaseModel):
     """Payload de creation/modification d'une notification."""
 
@@ -90,6 +102,7 @@ class NotificationIn(BaseModel):
     list_group: Optional[str] = Field(default=None, max_length=64)
     thread_mode: Literal["none", "thread", "forum"] = "none"
     mention: Optional[str] = Field(default=None, max_length=128)
+    importance: Importance = "normal"
     buttons: list[NotificationButton] = Field(default_factory=list)
     fields: list[NotificationField] = Field(default_factory=list)
 
@@ -103,6 +116,19 @@ class NotificationIn(BaseModel):
 
 class Notification(NotificationIn):
     id: int
+
+
+class NotificationStats(BaseModel):
+    """La vie d'une notification (envois d'essai non comptes). Dates en UTC."""
+
+    envois: int = 0
+    echecs: int = 0
+    clics: int = 0
+    dernier_envoi: Optional[str] = None
+    dernier_echec: Optional[str] = None
+    dernier_clic: Optional[str] = None
+    # Rien n'est parti depuis 3 mois (et elle existe depuis plus longtemps que ca).
+    endormie: bool = False
 
 
 # ==========================================================

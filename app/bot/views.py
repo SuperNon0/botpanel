@@ -38,6 +38,9 @@ logger = logging.getLogger(__name__)
 #       messages d'avant la 2.4.0)
 #   Les boutons « lien » n'ont pas de custom_id : Discord ouvre l'URL lui-meme.
 #     - bp:mref:<block_id>            -> « Actualiser » un bloc de monitoring
+#     - bp:oui:<message_id>:<suite>   -> « Oui » a la question « Tu es sur ? » ; suite =
+#       l'identifiant du bouton d'origine, sans « bp: » (btn:12:34, cbtn:3:0:ab12cd34…)
+#     - bp:non:0                      -> « Annuler » a cette question
 # -----------------------------------------------------------------
 CUSTOM_ID_PREFIX = "bp"
 
@@ -141,6 +144,57 @@ class PersistentDispatcher(View):
         super().__init__(timeout=None)
 
 
+class Clic:
+    """Un clic sur un bouton d'action, avec ou sans la question « Tu es sur ? ».
+
+    Sans question, on repond par un message que seule la personne voit. Avec, sa
+    reponse « Oui » arrive depuis CE message-la : on le reecrit au lieu d'en ajouter
+    un, et le message de la notification est celui note dans l'identifiant.
+    """
+
+    def __init__(self, interaction: discord.Interaction, custom_id: str, message_id: str | None = None) -> None:
+        self.interaction = interaction
+        self.custom_id = custom_id
+        self.confirme = message_id is not None
+        if message_id is None and interaction.message:
+            message_id = str(interaction.message.id)
+        self.message_id = message_id
+
+    async def refuser(self, texte: str) -> None:
+        """Repond sans rien faire (bouton disparu...)."""
+        if self.confirme:
+            await self.interaction.response.edit_message(content=texte, view=None)
+        else:
+            await self.interaction.response.send_message(texte, ephemeral=True)
+
+    async def commencer(self, button: HaButton | NotificationButton | None) -> bool:
+        """Accuse le clic (Discord n'attend que 3 secondes). False : la question
+        vient d'etre posee, il n'y a rien a executer pour l'instant."""
+        if self.confirme:
+            await self.interaction.response.edit_message(content="C'est parti…", view=None)
+            return True
+        if button is None or not button.confirm:
+            await self.interaction.response.defer(ephemeral=True, thinking=True)
+            return True
+        view = View(timeout=None)
+        view.add_item(Button(
+            style=discord.ButtonStyle.danger if button.style == "danger" else discord.ButtonStyle.primary,
+            label="Oui", custom_id=f"{CUSTOM_ID_PREFIX}:oui:{self.message_id or 0}:{self.custom_id[3:]}",
+        ))
+        view.add_item(Button(style=discord.ButtonStyle.secondary, label="Annuler",
+                             custom_id=f"{CUSTOM_ID_PREFIX}:non:0"))
+        await self.interaction.response.send_message(
+            f"Tu es sûr ? « {button.label} » va être lancé.", view=view, ephemeral=True,
+        )
+        return False
+
+    async def repondre(self, texte: str) -> None:
+        if self.confirme:
+            await self.interaction.edit_original_response(content=texte, view=None)
+        else:
+            await self.interaction.followup.send(texte, ephemeral=True)
+
+
 async def run_button_action(
     interaction: discord.Interaction,
     button: HaButton | NotificationButton,
@@ -148,13 +202,14 @@ async def run_button_action(
     source: str,
     source_id: int,
     source_name: str,
+    message_id: str | None = None,
 ) -> tuple[bool, str, str]:
     """Execute l'action d'un bouton cliquable (HA ou webhook).
 
+    `message_id` : le message Discord qui porte le bouton.
     Renvoie (succes, detail pour l'historique, reponse ephemere pour Discord).
     """
     if button.action == "webhook":
-        message_id = str(interaction.message.id) if interaction.message else None
         user = interaction.user
         context = {
             "source": source,
@@ -200,6 +255,7 @@ async def _log_click(
     slug: str | None = None,
     detail: str | None = None,
     success: bool = True,
+    message_id: str | None = None,
 ) -> None:
     user = interaction.user
     if slug is None:
@@ -210,7 +266,7 @@ async def _log_click(
         notification_id=notif_id,
         notification_slug=slug,
         channel_id=str(interaction.channel_id) if interaction.channel_id else None,
-        message_id=str(interaction.message.id) if interaction.message else None,
+        message_id=message_id or (str(interaction.message.id) if interaction.message else None),
         user_id=str(user.id) if user else None,
         user_name=str(user) if user else None,
         button_label=button_label,
@@ -279,54 +335,50 @@ async def _handle_snooze(interaction: discord.Interaction, notif_id: int) -> Non
     )
 
 
-async def _handle_custom_button(
-    interaction: discord.Interaction, notif_id: int, button_id: int
-) -> None:
+async def _handle_custom_button(clic: Clic, notif_id: int, button_id: int) -> None:
     repo = NotificationRepository()
     notif = await repo.get_by_id(notif_id)
     if notif is None:
-        await interaction.response.send_message(
-            "Notification introuvable.", ephemeral=True
-        )
+        await clic.refuser("Notification introuvable.")
         return
 
     target: NotificationButton | None = next(
         (b for b in notif.buttons if b.id == button_id), None
     )
     if target is None:
-        await interaction.response.send_message(
-            "Ce bouton n'existe plus : la notification a été modifiée depuis.", ephemeral=True
-        )
+        await clic.refuser("Ce bouton n'existe plus : la notification a été modifiée depuis.")
         return
 
-    await interaction.response.defer(ephemeral=True, thinking=True)
+    if not await clic.commencer(target):
+        return
     ok, detail, reply = await run_button_action(
-        interaction, target, source="notification", source_id=notif_id, source_name=notif.slug,
+        clic.interaction, target, source="notification", source_id=notif_id, source_name=notif.slug,
+        message_id=clic.message_id,
     )
     await _log_click(
-        interaction, notif_id=notif_id, slug=notif.slug, kind="button",
-        button_label=target.label, detail=detail[:300], success=ok,
+        clic.interaction, notif_id=notif_id, slug=notif.slug, kind="button",
+        button_label=target.label, detail=detail[:300], success=ok, message_id=clic.message_id,
     )
-    await interaction.followup.send(reply, ephemeral=True)
+    await clic.repondre(reply)
 
 
-async def _handle_command_button(
-    interaction: discord.Interaction, cmd_id: int, idx: int, empreinte: str | None = None
-) -> None:
+async def _handle_command_button(clic: Clic, cmd_id: int, idx: int, empreinte: str | None = None) -> None:
     """Bouton d'action sous la reponse d'une commande slash."""
     from app.db.repositories import SlashCommandRepository
+
+    interaction = clic.interaction
 
     cmd = await SlashCommandRepository().get_by_id(cmd_id)
     target = retrouver_bouton(cmd.buttons, idx, empreinte) if cmd else None
     if target is None:
-        await interaction.response.send_message(
-            "Ce bouton n'existe plus : relance la commande.", ephemeral=True
-        )
+        await clic.refuser("Ce bouton n'existe plus : relance la commande.")
         return
 
-    await interaction.response.defer(ephemeral=True, thinking=True)
+    if not await clic.commencer(target):
+        return
     ok, detail, reply = await run_button_action(
         interaction, target, source="command", source_id=cmd_id, source_name=cmd.name,
+        message_id=clic.message_id,
     )
     await LogRepository().add(
         kind="button", notification_slug=f"/{cmd.name}",
@@ -335,11 +387,11 @@ async def _handle_command_button(
         user_name=str(interaction.user) if interaction.user else None,
         button_label=target.label, detail=detail[:300], success=ok,
     )
-    await interaction.followup.send(reply, ephemeral=True)
+    await clic.repondre(reply)
 
 
 async def _handle_monitoring_button(
-    interaction: discord.Interaction, block_id: int, idx: int | None, empreinte: str | None = None
+    clic: Clic, block_id: int, idx: int | None, empreinte: str | None = None
 ) -> None:
     """Bouton sous un bloc de monitoring : action HA (idx) ou « Actualiser » (None).
 
@@ -349,12 +401,18 @@ async def _handle_monitoring_button(
     from app.bot.monitoring import block_buttons, refresh_block_now
     from app.db.repositories import MonitoringRepository
 
+    interaction = clic.interaction
     block = await MonitoringRepository().get_by_id(block_id)
     if block is None:
-        await interaction.response.send_message("Bloc introuvable.", ephemeral=True)
+        await clic.refuser("Bloc introuvable.")
+        return
+    target = retrouver_bouton(block_buttons(block), idx, empreinte) if idx is not None else None
+    if idx is not None and target is None:
+        await clic.refuser("Ce bouton n'existe plus : le bloc a été modifié depuis.")
         return
 
-    await interaction.response.defer(ephemeral=True, thinking=True)
+    if not await clic.commencer(target):
+        return
 
     async def noter(label: str, detail: str, ok: bool) -> None:
         await LogRepository().add(
@@ -366,20 +424,15 @@ async def _handle_monitoring_button(
         )
 
     label, detail = "Actualiser", "monitoring"
-    if idx is not None:
-        target = retrouver_bouton(block_buttons(block), idx, empreinte)
-        if target is None:
-            await interaction.followup.send(
-                "Ce bouton n'existe plus : le bloc a été modifié depuis.", ephemeral=True
-            )
-            return
+    if target is not None:
         label = target.label
         ok, detail, reply = await run_button_action(
             interaction, target, source="monitoring", source_id=block_id, source_name=block.name,
+            message_id=clic.message_id,
         )
         if not ok:
             await noter(label, detail, False)
-            await interaction.followup.send(reply, ephemeral=True)
+            await clic.repondre(reply)
             return
         # Laisse a HA le temps d'appliquer le changement avant de relire l'etat.
         await asyncio.sleep(1.5)
@@ -393,7 +446,7 @@ async def _handle_monitoring_button(
         texte = f"\u2705 {label} : c'est fait. \u26a0\ufe0f Mais le bloc n'a pas pu être mis à jour."
     else:
         texte = "\u26a0\ufe0f Le bloc n'a pas pu être mis à jour (voir l'historique)."
-    await interaction.followup.send(texte, ephemeral=True)
+    await clic.repondre(texte)
 
 
 async def dispatch_interaction(interaction: discord.Interaction) -> bool:
@@ -409,8 +462,18 @@ async def dispatch_interaction(interaction: discord.Interaction) -> bool:
 
     parts = custom_id.split(":")
     # parts: ["bp", action, notif_id, (button_id)?]
+    message_id = None
+    if parts[1] == "oui" and len(parts) > 4:   # « Oui » : bp:oui:<message>:<bouton d'origine>
+        message_id, parts = parts[2], ["bp", *parts[3:]]
+        custom_id = ":".join(parts)
+        if parts[1] not in ("btn", "cbtn", "mbtn"):
+            return False
     if len(parts) < 3:
         return False
+    if parts[1] == "non":
+        await interaction.response.edit_message(content="Annulé, rien n'a été lancé.", view=None)
+        return True
+    clic = Clic(interaction, custom_id, message_id)
     action = parts[1]
     try:
         notif_id = int(parts[2])
@@ -434,7 +497,7 @@ async def dispatch_interaction(interaction: discord.Interaction) -> bool:
             button_id = int(parts[3])
         except ValueError:
             return False
-        await _handle_custom_button(interaction, notif_id, button_id)
+        await _handle_custom_button(clic, notif_id, button_id)
         return True
     if action in ("cbtn", "mbtn") and len(parts) in (4, 5):
         try:
@@ -443,12 +506,12 @@ async def dispatch_interaction(interaction: discord.Interaction) -> bool:
             return False
         empreinte = parts[4] if len(parts) == 5 else None
         if action == "cbtn":
-            await _handle_command_button(interaction, notif_id, idx, empreinte)
+            await _handle_command_button(clic, notif_id, idx, empreinte)
         else:
-            await _handle_monitoring_button(interaction, notif_id, idx, empreinte)
+            await _handle_monitoring_button(clic, notif_id, idx, empreinte)
         return True
     if action == "mref":
-        await _handle_monitoring_button(interaction, notif_id, None)
+        await _handle_monitoring_button(clic, notif_id, None)
         return True
     return False
 

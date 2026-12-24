@@ -49,7 +49,7 @@ TITRES = {
     "settings": "réglage(s)",
 }
 # Réglages propres à cette instance : ni exportés, ni remplacés par un import.
-_REGLAGES_GARDES = ("cles_api_reprise_faite", "surveillance_passerelle")
+_REGLAGES_GARDES = ("cles_api_reprise_faite", "surveillance_passerelle", "surveillance_ha")
 # Le secret des webhooks est connu des autres sites : un fichier qui l'a le remet en
 # place (restauration), un fichier qui ne l'a pas ne doit pas l'effacer.
 _SECRET_WEBHOOK = "webhook_secret"
@@ -100,6 +100,10 @@ async def importer_tables(tables: dict) -> dict[str, int]:
                 "SELECT id, channel_id, message_id, message_channel_id FROM monitoring_blocks "
                 "WHERE message_id IS NOT NULL")
         }
+        # Les compteurs de chaque notification partent avec elle : remis après l'import
+        # pour celles qui reviennent (même id, même slug).
+        compteurs = [dict(r) for r in await db.execute_fetchall(
+            "SELECT s.*, n.slug FROM notification_stats s JOIN notifications n ON n.id = s.notification_id")]
         try:
             for table in reversed(EXPORT_TABLES):
                 if table == "settings":
@@ -134,6 +138,13 @@ async def importer_tables(tables: dict) -> dict[str, int]:
                     )
                     count += 1
                 imported[table] = count
+            for c in compteurs:
+                await db.execute(
+                    """
+                    INSERT INTO notification_stats
+                    SELECT id, :envois, :echecs, :clics, :dernier_envoi, :dernier_echec, :dernier_clic
+                    FROM notifications WHERE id = :notification_id AND slug = :slug
+                    """, c)
             await db.commit()
         except Exception:
             await db.rollback()

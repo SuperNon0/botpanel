@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     list_group      TEXT,                             -- rangement sur la liste du site (independant de Discord)
     thread_mode     TEXT DEFAULT 'none',              -- none / thread / forum
     mention         TEXT,                             -- mention Discord envoyee avec la notif
+    importance      TEXT NOT NULL DEFAULT 'normal',   -- discret / normal / important
     created_at      TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -58,6 +59,7 @@ CREATE TABLE IF NOT EXISTS notification_buttons (
     ha_data_json    TEXT,                             -- payload extra JSON
     action          TEXT NOT NULL DEFAULT 'ha',       -- ha / link / webhook
     url             TEXT,                             -- lien ou webhook ({var:...} acceptes)
+    confirm         INTEGER NOT NULL DEFAULT 0,       -- 1 = « Tu es sur ? » avant d'agir
     FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE CASCADE
 );
 
@@ -222,6 +224,22 @@ CREATE INDEX IF NOT EXISTS idx_logs_created
     ON notification_logs(created_at);
 
 -- ==========================================================
+-- LA VIE DE CHAQUE NOTIFICATION
+-- Compteurs tenus a chaque ligne d'historique (repositories/logs.py), a part de
+-- l'historique : le vider ne les remet pas a zero. Envois d'essai non comptes.
+-- ==========================================================
+CREATE TABLE IF NOT EXISTS notification_stats (
+    notification_id INTEGER PRIMARY KEY,
+    envois          INTEGER NOT NULL DEFAULT 0,
+    echecs          INTEGER NOT NULL DEFAULT 0,
+    clics           INTEGER NOT NULL DEFAULT 0,
+    dernier_envoi   TEXT,
+    dernier_echec   TEXT,
+    dernier_clic    TEXT,
+    FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE CASCADE
+);
+
+-- ==========================================================
 -- CLES API PAR APPAREIL (Passerelle, Home Assistant, Proxmox...)
 -- Seule l'empreinte SHA-256 de la cle est gardee : la cle n'est montree
 -- qu'une fois, a la creation ou a la regeneration.
@@ -294,7 +312,29 @@ _MIGRATIONS_ALTER: list[str] = [
     "ALTER TABLE notification_buttons ADD COLUMN url TEXT",
     "ALTER TABLE slash_commands ADD COLUMN url TEXT",
     "ALTER TABLE monitoring_blocks ADD COLUMN message_channel_id TEXT",
+    "ALTER TABLE notifications ADD COLUMN importance TEXT NOT NULL DEFAULT 'normal'",
+    "ALTER TABLE notification_buttons ADD COLUMN confirm INTEGER NOT NULL DEFAULT 0",
 ]
+
+# Compteurs repris de l'historique deja en base. Une seule fois : ensuite chaque ligne
+# d'historique les met a jour. L'historique d'avant porte parfois le slug sans l'id.
+_REPRISE_STATS = """
+INSERT INTO notification_stats (
+    notification_id, envois, echecs, clics, dernier_envoi, dernier_echec, dernier_clic
+)
+SELECT n.id,
+       SUM(l.kind = 'send' AND l.success = 1),
+       SUM(l.kind = 'send' AND l.success = 0),
+       SUM(l.kind IN ('button', 'snooze', 'delete')),
+       MAX(CASE WHEN l.kind = 'send' AND l.success = 1 THEN l.created_at END),
+       MAX(CASE WHEN l.kind = 'send' AND l.success = 0 THEN l.created_at END),
+       MAX(CASE WHEN l.kind IN ('button', 'snooze', 'delete') THEN l.created_at END)
+FROM notifications n
+JOIN notification_logs l
+  ON l.notification_id = n.id OR (l.notification_id IS NULL AND l.notification_slug = n.slug)
+WHERE l.kind IN ('send', 'button', 'snooze', 'delete') AND COALESCE(l.source, '') != 'test'
+GROUP BY n.id
+"""
 
 
 async def _migrate(db: aiosqlite.Connection) -> None:
@@ -376,8 +416,13 @@ async def init_db() -> None:
         except sqlite3.OperationalError as exc:
             logger.warning("Mode WAL indisponible : %s", exc)
         await db.execute("PRAGMA foreign_keys = ON")
+        cursor = await db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'notification_stats'")
+        reprendre = await cursor.fetchone() is None
         await db.executescript(SCHEMA)
         await _migrate(db)
+        if reprendre:
+            await db.execute(_REPRISE_STATS)
         await db.commit()
 
     logger.info("Base SQLite initialisee : %s", db_path)

@@ -480,6 +480,31 @@ async function ouvrirNouveauSalon({ genres, pres, genre } = {}) {
 }
 
 // ============================================================
+// Choix parmi quelques valeurs, tout visible (segments « encre »).
+//   el : <div class="seg"><button data-v="…">…</button>…</div>
+// Renvoie { lire(), mettre(valeur) }. `surChoix(valeur)` : après un clic et après mettre().
+// ============================================================
+function segments(el, surChoix) {
+  const boutons = [...el.querySelectorAll("[data-v]")];
+  el.setAttribute("role", "group");
+  let valeur = "";
+  const mettre = (v) => {
+    valeur = v;
+    boutons.forEach(b => {
+      b.classList.toggle("on", b.dataset.v === v);
+      b.setAttribute("aria-pressed", String(b.dataset.v === v));
+    });
+    if (surChoix) surChoix(v);
+  };
+  boutons.forEach(b => b.addEventListener("click", () => {
+    if (b.dataset.v === valeur) return;
+    mettre(b.dataset.v);
+    b.dispatchEvent(new Event("input", { bubbles: true }));   // « modifications non enregistrées »
+  }));
+  return { lire: () => valeur, mettre };
+}
+
+// ============================================================
 // Constructeur de boutons d'action (Home Assistant, lien, webhook)
 //   list     : tableau d'objets {label, style, emoji, action, url,
 //              ha_service, ha_entity_id, ha_data_json}
@@ -556,6 +581,7 @@ function createHaButtonsBuilder(container, getList, onChange) {
           <input class="form-input" data-bk="ha_data_json" value="${esc(b.ha_data_json || "")}" placeholder='${act === "ha" ? '{"brightness": 255}' : '{"recette": "{var:id}"}'}'>
         </details>`}
         <div class="ha-btn-tools">
+          ${act === "link" ? "" : `<label class="form-checkbox bp-question"><input type="checkbox" data-bconfirm ${b.confirm ? "checked" : ""}> Demander « Tu es sûr ? »</label>`}
           <button type="button" class="md-btn" data-bup ${i === 0 ? "disabled" : ""} title="Monter">↑</button>
           <button type="button" class="md-btn" data-bdown ${i === list.length - 1 ? "disabled" : ""} title="Descendre">↓</button>
           <button type="button" class="btn btn-danger btn-small" data-bdel>Retirer</button>
@@ -571,6 +597,8 @@ function createHaButtonsBuilder(container, getList, onChange) {
         inp.addEventListener("input", sync);
         inp.addEventListener("change", sync);
       });
+      const question = row.querySelector("[data-bconfirm]");
+      if (question) question.addEventListener("change", () => { item().confirm = question.checked; changed(); });
       row.querySelectorAll("[data-bact]").forEach(btn => btn.addEventListener("click", () => {
         if ((item().action || "ha") === btn.dataset.bact) return;
         item().action = btn.dataset.bact;
@@ -668,6 +696,7 @@ function cleanHaButton(b) {
     emoji: (b.emoji || "").trim() || null,
     action,
     url: null, ha_service: null, ha_entity_id: null, ha_data_json: null,
+    confirm: action !== "link" && !!b.confirm,
   };
   if (action === "ha") {
     out.ha_service = b.ha_service.trim();

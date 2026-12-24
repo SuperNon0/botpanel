@@ -58,9 +58,14 @@ async def list_forum_channels() -> list[dict[str, str]]:
     return result
 
 
+# Posts ranges relus au plus : 3 appels a Discord, les plus recents d'abord.
+_POSTS_RANGES_MAX = 300
+
+
 @router.get("/forum-posts")
 async def list_forum_posts(channel_id: str = Query(...)) -> list[dict]:
-    """Liste les posts actifs (non archives) d'un channel forum."""
+    """Les posts d'un forum, y compris ceux que Discord a ranges (`archived`) faute de
+    message recent : un envoi les rouvre, inutile d'en creer un du meme nom."""
     if not bot.is_ready():
         return []
     try:
@@ -71,12 +76,17 @@ async def list_forum_posts(channel_id: str = Query(...)) -> list[dict]:
         return []
     if not isinstance(channel, discord.ForumChannel):
         return []
+    fils = {t.id: t for t in channel.threads}
+    try:
+        async for t in channel.archived_threads(limit=_POSTS_RANGES_MAX):
+            fils.setdefault(t.id, t)
+    except discord.HTTPException as exc:   # permission « Voir les anciens messages » absente
+        logger.warning("Posts ranges du forum %s illisibles : %s", channel_id, exc)
     posts = [
-        {"id": str(t.id), "name": t.name, "message_count": t.message_count or 0}
-        for t in channel.threads
-        if not t.archived
+        {"id": str(t.id), "name": t.name, "message_count": t.message_count or 0, "archived": bool(t.archived)}
+        for t in fils.values()
     ]
-    posts.sort(key=lambda p: p["name"])
+    posts.sort(key=lambda p: (p["archived"], p["name"].lower()))
     return posts
 
 

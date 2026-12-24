@@ -440,6 +440,21 @@ async def _send_to_thread(
     raise AssertionError("inatteignable")
 
 
+def _mention(notif: Notification, channel) -> str | None:
+    """Texte au-dessus de l'embed. Une notification « importante » sans mention choisie
+    mentionne le proprietaire du serveur : ca sonne meme si le salon est en sourdine."""
+    if notif.mention:
+        return notif.mention
+    if notif.importance != "important":
+        return None
+    proprietaire = getattr(getattr(channel, "guild", None), "owner_id", None)
+    if not proprietaire:
+        logger.warning("Notification '%s' importante : proprietaire du serveur inconnu, "
+                       "personne n'est mentionne.", notif.slug)
+        return None
+    return f"<@{proprietaire}>"
+
+
 def _forum_tags(forum: discord.ForumChannel) -> list:
     """Un forum peut exiger une etiquette : on met alors la premiere disponible
     (sinon Discord refuse la creation du post)."""
@@ -465,12 +480,14 @@ async def _send_to_forum(
         async with _verrou_fil(forum.id, group_name):
             thread = await _find_thread(forum, group_name, neuf=neuf)
             if thread is None:
-                kwargs = {}
+                # `silent` n'existe pas ici dans discord.py 2.4 : l'ouverture d'un post suit
+                # donc les reglages Discord du forum (les messages suivants sont silencieux).
+                kwargs = {k: v for k, v in envoi.items() if k != "silent"}
                 tags = _forum_tags(forum)
                 if tags:
                     kwargs["applied_tags"] = tags
                 result = await avec_essais(lambda: forum.create_thread(
-                    name=group_name[:100], auto_archive_duration=10080, **envoi, **kwargs,
+                    name=group_name[:100], auto_archive_duration=10080, **kwargs,
                 ))
                 await ThreadRepository().upsert(group_name, str(forum.id), str(result.thread.id))
                 logger.info("Post forum '%s' cree (id=%s) dans #%s", group_name, result.thread.id, forum.id)
@@ -517,7 +534,9 @@ async def send_notification_object(
             build_embed(notif, variables),
             build_notification_view(notif, variables),
         )
-        envoi = {"content": notif.mention or None, "embed": embed, "view": view}
+        envoi = {"content": _mention(notif, channel), "embed": embed, "view": view}
+        if notif.importance == "discret":
+            envoi["silent"] = True   # arrive sans son ni alerte sur le telephone
 
         if isinstance(channel, discord.ForumChannel):
             # Un forum n'accepte que des posts. Sans nom de post : les tests vont

@@ -26,6 +26,7 @@ from app.db.models import (
     NotificationButton,
     NotificationField,
     NotificationIn,
+    NotificationStats,
     SlashCommandIn,
 )
 from app.db.repositories import (
@@ -70,6 +71,8 @@ _BUTTONS_SCHEMA = {
             "ha_service": {"type": "string", "description": "Service HA (action ha), ex. light.turn_on, lock.lock, script.xxx."},
             "ha_entity_id": {"type": "string", "description": "Entité ciblée (action ha), ex. light.salon (optionnel)."},
             "ha_data": {"type": "object", "description": "Données du service HA, ou données envoyées au webhook (optionnel)."},
+            "confirm": {"type": "boolean", "description": "Au clic, demander « Tu es sûr ? » avant d'agir "
+                        "(garage, alarme, redémarrage…). Sans effet sur un lien."},
         },
         "required": ["label"],
     },
@@ -89,6 +92,7 @@ def _button_kwargs(b: dict) -> dict:
         "ha_service": b.get("ha_service") or None,
         "ha_entity_id": b.get("ha_entity_id") or None,
         "ha_data_json": (json.dumps(data, ensure_ascii=False) if isinstance(data, dict) else None),
+        "confirm": bool(b.get("confirm")),
     }
 
 
@@ -96,9 +100,10 @@ def _button_summary(b) -> str:
     action = getattr(b, "action", "ha") or "ha"
     if action == "link":
         return f"« {b.label} » (lien {b.url})"
+    question = ", avec confirmation" if b.confirm else ""
     if action == "webhook":
-        return f"« {b.label} » (webhook {b.url})"
-    return f"« {b.label} » ({b.ha_service})"
+        return f"« {b.label} » (webhook {b.url}{question})"
+    return f"« {b.label} » ({b.ha_service}{question})"
 
 
 
@@ -205,7 +210,15 @@ _FIELDS_SCHEMA = {
     },
 }
 
+_IMPORTANCE_PROP = {
+    "type": "string",
+    "enum": ["discret", "normal", "important"],
+    "description": "discret = arrive sans sonner ; normal = selon les réglages Discord du salon (défaut) ; "
+    "important = mentionne la personne (mention si elle est donnée, sinon le propriétaire du serveur).",
+}
+
 _NOTIF_EXTRA_PROPS = {
+    "importance": _IMPORTANCE_PROP,
     "show_timestamp": {"type": "boolean", "description": "Affiche la date/heure d'envoi en pied de l'embed."},
     "snooze_minutes": {"type": "integer", "minimum": 1, "description": "Durée du bouton Snooze en minutes (défaut 15)."},
 }
@@ -215,7 +228,7 @@ TOOLS = [
     {
         "name": "list_notifications",
         "description": "Liste toutes les notifications enregistrées dans BotPanel "
-        "(slug, titre, groupe). Utile avant d'en déclencher une.",
+        "(slug, titre, groupe, nombre d'envois et dernier envoi). Utile avant d'en déclencher une.",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
@@ -283,6 +296,7 @@ TOOLS = [
                 "icon_url": {"type": "string", "description": "Miniature en haut à droite (URL, optionnel)."},
                 "footer": {"type": "string", "description": "Pied de page (optionnel)."},
                 "fields": _FIELDS_SCHEMA,
+                "importance": _IMPORTANCE_PROP,
                 **_DEST_PROPS,
                 "buttons": {
                     **_BUTTONS_SCHEMA,
@@ -388,14 +402,29 @@ def _default_channel() -> str:
 #  Implémentations des outils (renvoient un texte lisible)
 # ======================================================================
 async def _tool_list_notifications(args: dict) -> str:
-    notifs = await NotificationRepository().list_all()
+    repo = NotificationRepository()
+    notifs, stats = await asyncio.gather(repo.list_all(), repo.stats())
     if not notifs:
         return "Aucune notification enregistrée."
     lines = [
         f"- {n.slug} — « {n.title} »" + (f"  [{n.list_group}]" if n.list_group else "")
+        + (f" · {n.importance}" if n.importance != "normal" else "") + f" · {_vie(stats.get(n.id))}"
         for n in notifs
     ]
     return f"{len(notifs)} notification(s) :\n" + "\n".join(lines)
+
+
+def _vie(s: NotificationStats | None) -> str:
+    """« 12 envoi(s), dernier le 22/12 à 09:12, 1 échec(s), 3 clic(s) »."""
+    s = s or NotificationStats()
+    morceaux = [f"{s.envois} envoi(s), dernier le {locale(s.dernier_envoi)}" if s.envois else "aucun envoi noté"]
+    if s.echecs:
+        morceaux.append(f"{s.echecs} échec(s)")
+    if s.clics:
+        morceaux.append(f"{s.clics} clic(s)")
+    if s.endormie:
+        morceaux.append("rien depuis 3 mois")
+    return ", ".join(morceaux)
 
 
 async def _tool_send_notification(args: dict) -> str:
@@ -426,6 +455,7 @@ async def _tool_create_notification(args: dict) -> str:
     payload = NotificationIn(
         slug=slug,
         **dest,
+        importance=args.get("importance") or "normal",
         show_timestamp=bool(args.get("show_timestamp")),
         snooze_minutes=int(args.get("snooze_minutes") or 15),
         title=args.get("title", ""),
@@ -473,6 +503,7 @@ async def _tool_send_quick_message(args: dict) -> str:
         id=0,
         slug="_mcp_quick",
         **dest,
+        importance=args.get("importance") or "normal",
         footer=args.get("footer") or None,
         fields=_fields_from_args(args.get("fields")),
         buttons=buttons,
@@ -601,6 +632,8 @@ async def _tool_update_notification(args: dict) -> str:
         data["show_timestamp"] = bool(args["show_timestamp"])
     if args.get("snooze_minutes"):
         data["snooze_minutes"] = int(args["snooze_minutes"])
+    if args.get("importance"):
+        data["importance"] = args["importance"]
     _apply_destination(args, data)
     if "fields" in args:
         data["fields"] = _fields_from_args(args["fields"])
@@ -809,16 +842,24 @@ TOOLS.extend([
         "fields et buttons remplacent toute la liste.",
         "inputSchema": {
             "type": "object",
-            "properties": {"id": {"type": "integer"}, **_MONITORING_PROPS},
+            "properties": {
+                "id": {"type": "integer"}, **_MONITORING_PROPS,
+                "delete_message": {"type": "boolean", "description": "Avec enabled=false : efface aussi son "
+                                   "message sur Discord (défaut false, il reste affiché)."},
+            },
             "required": ["id"],
         },
     },
     {
         "name": "delete_monitoring",
-        "description": "Supprime définitivement un bloc de monitoring (par id).",
+        "description": "Supprime définitivement un bloc de monitoring (par id), et son message sur Discord.",
         "inputSchema": {
             "type": "object",
-            "properties": {"id": {"type": "integer"}},
+            "properties": {
+                "id": {"type": "integer"},
+                "delete_message": {"type": "boolean", "description": "false = laisser le dernier message "
+                                   "sur Discord (défaut true)."},
+            },
             "required": ["id"],
         },
     },
@@ -1104,30 +1145,28 @@ async def _tool_create_monitoring(args: dict) -> str:
     return f"✅ Bloc « {block.name} » créé (id {block.id}), {state}."
 
 
-async def _tool_update_monitoring(args: dict) -> str:
-    from app.api.routes.monitoring import _refresh_task
+_MESSAGE_RESTE = " ⚠️ Son message Discord n'a pas pu être effacé : à retirer à la main."
 
-    repo = MonitoringRepository()
-    block = await _get_block(repo, args)
-    data = block.model_dump(exclude={"id", "message_id"})
+
+async def _tool_update_monitoring(args: dict) -> str:
+    from app.api.routes.monitoring import update_block
+
+    block = await _get_block(MonitoringRepository(), args)
+    data = block.model_dump(exclude={"id", "message_id", "message_channel_id"})
     _apply_monitoring_args(data, args)
-    if await repo.update(block.id, MonitoringBlockIn(**data)) is None:
-        raise RuntimeError("Mise à jour échouée.")
-    await _refresh_task(block.id)
-    return f"✅ Bloc {block.id} (« {data['name']} ») mis à jour."
+    effacer = bool(args.get("delete_message")) and not data["enabled"]
+    apres = await _call_route(update_block(block.id, MonitoringBlockIn(**data), effacer_message=effacer))
+    reste = _MESSAGE_RESTE if effacer and apres.message_id else ""
+    return f"✅ Bloc {block.id} (« {data['name']} ») mis à jour.{reste}"
 
 
 async def _tool_delete_monitoring(args: dict) -> str:
-    repo = MonitoringRepository()
-    block = await _get_block(repo, args)
-    try:
-        from app.bot.monitoring import stop_block_task
-        await stop_block_task(block.id)
-    except Exception:  # noqa: BLE001
-        pass
-    if not await repo.delete(block.id):
-        raise RuntimeError("Suppression échouée.")
-    return f"🗑️ Bloc {block.id} (« {block.name} ») supprimé."
+    from app.api.routes.monitoring import delete_block
+
+    block = await _get_block(MonitoringRepository(), args)
+    fait = await _call_route(delete_block(block.id, effacer_message=args.get("delete_message") is not False))
+    suite = {True: " Son message Discord est effacé.", False: _MESSAGE_RESTE}.get(fait["message_efface"], "")
+    return f"🗑️ Bloc {block.id} (« {block.name} ») supprimé.{suite}"
 
 
 async def _tool_send_monitoring(args: dict) -> str:
@@ -1317,7 +1356,7 @@ TOOLS.extend([
     },
     {
         "name": "list_forum_posts",
-        "description": "Liste les posts actifs d'un salon forum Discord.",
+        "description": "Liste les posts d'un salon forum Discord, actifs puis rangés (archivés).",
         "inputSchema": {
             "type": "object",
             "properties": {"channel_id": {"type": "string", "description": "Id du salon forum."}},
@@ -1422,10 +1461,12 @@ async def _get_notification(repo: NotificationRepository, args: dict):
 
 
 async def _tool_get_notification(args: dict) -> str:
-    notif = await _get_notification(NotificationRepository(), args)
+    repo = NotificationRepository()
+    notif = await _get_notification(repo, args)
     data = notif.model_dump()
     data["color"] = f"#{notif.color:06x}"
-    return json.dumps(data, ensure_ascii=False, indent=2)
+    vie = _vie((await repo.stats(notif.id)).get(notif.id))
+    return json.dumps(data, ensure_ascii=False, indent=2) + f"\n\nVie de la notification (hors essais) : {vie}."
 
 
 async def _tool_duplicate_notification(args: dict) -> str:
@@ -1472,6 +1513,8 @@ async def _tool_preview_notification(args: dict) -> str:
         lines.append("Boutons : " + ", ".join(_button_summary(b) for b in notif.buttons))
     if notif.mention:
         lines.append(f"Mention : {notif.mention}")
+    if notif.importance != "normal":
+        lines.append(f"Importance : {notif.importance}")
     lines.append(f"Destination : {_destination_summary(notif)} · couleur #{notif.color:06x}")
     return "Aperçu (non envoyé) :\n" + "\n".join(lines)
 
@@ -1534,8 +1577,9 @@ async def _tool_list_forum_posts(args: dict) -> str:
         raise RuntimeError("Bot Discord hors ligne.")
     posts = await list_forum_posts(str(args.get("channel_id") or ""))
     if not posts:
-        return "Aucun post actif (ou ce n'est pas un salon forum)."
-    lines = [f"- {p['name']} — id {p['id']} · {p['message_count']} message(s)" for p in posts]
+        return "Aucun post (ou ce n'est pas un salon forum)."
+    lines = [f"- {p['name']} — id {p['id']} · {p['message_count']} message(s)"
+             + (" · rangé (un envoi le rouvre)" if p["archived"] else "") for p in posts]
     return f"{len(posts)} post(s) :\n" + "\n".join(lines)
 
 
