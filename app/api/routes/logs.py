@@ -18,9 +18,14 @@ async def list_logs(
     limit: int = Query(200, ge=1, le=1000),
     kind: Optional[str] = None,
     notification_id: Optional[int] = None,
+    success: Optional[bool] = None,
+    monitoring: bool = Query(True, description="false : sans les passages de monitoring réussis"),
+    avant_id: Optional[int] = None,
 ) -> list[NotificationLog]:
+    """Du plus récent au plus ancien. `created_at` est en UTC."""
     return await repo.list_recent(
-        limit=limit, kind=kind, notification_id=notification_id,
+        limit=limit, kind=kind, notification_id=notification_id, success=success,
+        sauf_monitoring_ok=not monitoring, avant_id=avant_id,
     )
 
 

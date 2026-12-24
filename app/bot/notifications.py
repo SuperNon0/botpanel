@@ -6,7 +6,9 @@ import asyncio
 import datetime as dt
 import logging
 import re
+from typing import Awaitable, Callable
 
+import aiohttp
 import discord
 
 from app.bot.client import bot
@@ -148,18 +150,18 @@ async def _resolve_template(
 # Construction de l'embed
 # ----------------------------------------------------------------------
 _FR_MONTHS = [
-    "janvier", "fevrier", "mars", "avril", "mai", "juin",
-    "juillet", "aout", "septembre", "octobre", "novembre", "decembre",
+    "janvier", "février", "mars", "avril", "mai", "juin",
+    "juillet", "août", "septembre", "octobre", "novembre", "décembre",
 ]
 
 
 def _format_fr_datetime(now: dt.datetime) -> str:
-    """Renvoie une date FR absolue : '28 avril 2026 a 14:05'.
+    """Renvoie une date FR absolue : '28 avril 2026 à 14:05'.
 
     On evite le rendu Discord auto ('aujourd'hui a ...') en n'utilisant
     pas `embed.timestamp` mais en injectant la date directement dans le footer.
     """
-    return f"{now.day} {_FR_MONTHS[now.month - 1]} {now.year} a {now:%H:%M}"
+    return f"{now.day} {_FR_MONTHS[now.month - 1]} {now.year} à {now:%H:%M}"
 
 
 # Limites imposees par l'API Discord sur un embed (au-dela -> 400/500).
@@ -173,6 +175,18 @@ def _clip(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     return text[: max(0, limit - 1)].rstrip() + "…"
+
+
+def _url_image(url: str | None, quoi: str, slug: str) -> str:
+    """Adresse d'image utilisable, ou "" : une adresse invalide (variable vide, texte
+    a la place d'un lien) faisait refuser TOUT le message par Discord."""
+    url = (url or "").strip()
+    if not url:
+        return ""
+    if not url.lower().startswith(("http://", "https://")) or any(c.isspace() for c in url):
+        logger.warning("Notification '%s' : %s ignorée, l'adresse n'est pas un lien : %r", slug, quoi, url[:120])
+        return ""
+    return url
 
 
 async def build_embed(notif: Notification, variables: dict | None = None) -> discord.Embed:
@@ -210,10 +224,10 @@ async def build_embed(notif: Notification, variables: dict | None = None) -> dis
     used = len(title) + len(description)
     # Miniature et grande image : {var:...} et placeholders acceptes
     # (ex. une affiche de film/serie envoyee via l'API).
-    if icon_url and icon_url.strip():
-        embed.set_thumbnail(url=icon_url.strip())
-    if image_url and image_url.strip():
-        embed.set_image(url=image_url.strip())
+    if icon := _url_image(icon_url, "la petite image", notif.slug):
+        embed.set_thumbnail(url=icon)
+    if image := _url_image(image_url, "la grande image", notif.slug):
+        embed.set_image(url=image)
 
     # Footer = footer texte + (optionnel) date absolue.
     footer_parts: list[str] = []
@@ -222,7 +236,9 @@ async def build_embed(notif: Notification, variables: dict | None = None) -> dis
     if notif.show_timestamp:
         footer_parts.append(_format_fr_datetime(dt.datetime.now()))
     if footer_parts:
-        footer_text = _clip(" \u00b7 ".join(footer_parts), _LIM_FOOTER)
+        # Le pied compte aussi dans les 6000 caracteres : titre + message + pied
+        # au maximum depasseraient, et Discord refuserait le message.
+        footer_text = _clip(" \u00b7 ".join(footer_parts), min(_LIM_FOOTER, _LIM_TOTAL - used))
         embed.set_footer(text=footer_text)
         used += len(footer_text)
 
@@ -238,21 +254,77 @@ async def build_embed(notif: Notification, variables: dict | None = None) -> dis
     return embed
 
 
-async def _resolve_channel(channel_id: str) -> discord.abc.Messageable | None:
-    """Recupere un channel Discord par son ID (cache ou fetch)."""
+# ----------------------------------------------------------------------
+# Appels a Discord : nouvel essai et raison lisible
+# ----------------------------------------------------------------------
+class SalonIndisponible(Exception):
+    """Salon supprime, interdit, ou Discord qui ne repond pas (texte pour l'historique)."""
+
+
+# discord.py reessaie seul les erreurs 500, 502 et 504, mais ni la 503 ni une
+# connexion impossible : ces envois etaient perdus. Total sous les 10 s que Home
+# Assistant attend avant d'abandonner.
+_ATTENTES_ESSAI = (1.0, 3.0)
+
+_RAISONS = {
+    10003: "Salon introuvable (supprimé ?)",
+    50001: "Le bot n'a pas accès à ce salon",
+    50013: "Il manque une permission au bot dans ce salon",
+    50035: "Message refusé par Discord",
+    160005: "Ce fil est verrouillé",
+}
+
+
+def raison_discord(exc: BaseException) -> str:
+    """Erreur Discord en une ligne lisible, avec le texte d'origine a la suite."""
+    if isinstance(exc, SalonIndisponible):
+        return str(exc)
+    if isinstance(exc, discord.HTTPException):
+        texte = _RAISONS.get(exc.code)
+        if texte is None and exc.status >= 500:
+            texte = f"Discord ne répond pas ({exc.status})"
+        return (f"{texte} · {exc}" if texte else str(exc))[:300]
+    if isinstance(exc, (aiohttp.ClientError, asyncio.TimeoutError, OSError)):
+        return f"Discord injoignable ({type(exc).__name__})"
+    return f"{type(exc).__name__} : {exc}"[:300]
+
+
+async def avec_essais(appel: Callable[[], Awaitable]):
+    """Execute un appel Discord ; 2 nouveaux essais si Discord est indisponible.
+
+    Seulement quand le message n'est pas arrive (503, connexion impossible) : une
+    reponse perdue en route pourrait, elle, creer un doublon.
+    """
+    for attente in (*_ATTENTES_ESSAI, None):
+        try:
+            return await appel()
+        except discord.DiscordServerError as exc:
+            if exc.status != 503 or attente is None:
+                raise
+        except aiohttp.ClientConnectorError:
+            if attente is None:
+                raise
+        await asyncio.sleep(attente)
+
+
+async def _resolve_channel(channel_id: str) -> discord.abc.Messageable:
+    """Le salon (cache, sinon lu chez Discord). Leve SalonIndisponible avec la raison."""
     try:
         cid = int(channel_id)
     except (TypeError, ValueError):
-        logger.error("channel_id invalide : %r", channel_id)
-        return None
+        raise SalonIndisponible(f"Identifiant de salon invalide : {str(channel_id)[:40]!r}") from None
     channel = bot.get_channel(cid)
-    if channel is None:
-        try:
-            channel = await bot.fetch_channel(cid)
-        except discord.HTTPException as exc:
-            logger.error("Impossible de fetch le channel %s : %s", cid, exc)
-            return None
-    return channel  # type: ignore[return-value]
+    if channel is not None:
+        return channel  # type: ignore[return-value]
+    try:
+        return await avec_essais(lambda: bot.fetch_channel(cid))  # type: ignore[return-value]
+    except discord.NotFound as exc:
+        raise SalonIndisponible(f"Salon {cid} introuvable (supprimé ?)") from exc
+    except (discord.HTTPException, aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
+        raise SalonIndisponible(f"Salon {cid} : {raison_discord(exc)}") from exc
+    except (AttributeError, RuntimeError, discord.DiscordException) as exc:
+        # Bot pas encore connecte : discord.py n'a pas de session HTTP.
+        raise SalonIndisponible("Le bot Discord n'est pas connecté") from exc
 
 
 async def send_notification(
@@ -275,17 +347,32 @@ async def send_notification(
 TEST_POST_NAME = "Tests BotPanel"
 
 
-async def _thread_by_id(stored_id: str | None) -> discord.Thread | None:
-    """Fil / post enregistre (desarchive au besoin), ou None s'il n'existe plus."""
+# Un verrou par (salon, nom du fil) : deux envois au meme moment vers un nouveau
+# groupe creaient chacun leur fil.
+_verrous_fils: dict[tuple[str, str], asyncio.Lock] = {}
+
+
+def _verrou_fil(salon_id: int, nom: str) -> asyncio.Lock:
+    return _verrous_fils.setdefault((str(salon_id), nom), asyncio.Lock())
+
+
+async def _thread_by_id(stored_id: str | None, *, neuf: bool = False) -> discord.Thread | None:
+    """Fil / post enregistre (desarchive au besoin), ou None s'il n'existe plus.
+
+    Les fils actifs sont deja en memoire (discord.py les suit) : on ne demande a
+    Discord que ceux qui n'y sont pas, ou si `neuf`.
+    """
     if not stored_id:
         return None
-    try:
-        existing = await bot.fetch_channel(int(stored_id))
-    except discord.NotFound:
-        return None
-    except discord.HTTPException as exc:
-        logger.warning("Fil %s illisible : %s", stored_id, exc)
-        return None
+    existing = None if neuf else bot.get_channel(int(stored_id))
+    if existing is None:
+        try:
+            existing = await avec_essais(lambda: bot.fetch_channel(int(stored_id)))
+        except discord.NotFound:
+            return None
+        except discord.HTTPException as exc:
+            logger.warning("Fil %s illisible : %s", stored_id, exc)
+            return None
     if not isinstance(existing, discord.Thread):
         return None
     if existing.archived:
@@ -293,12 +380,27 @@ async def _thread_by_id(stored_id: str | None) -> discord.Thread | None:
     return existing
 
 
+async def _find_thread(
+    parent: discord.TextChannel | discord.ForumChannel, name: str, *, neuf: bool = False
+) -> discord.Thread | None:
+    """Le fil / post de ce groupe : celui qu'on a enregistre, sinon un du meme nom."""
+    from app.db.repositories.threads import ThreadRepository
+
+    repo = ThreadRepository()
+    thread = await _thread_by_id(await repo.get_thread_id(name, str(parent.id)), neuf=neuf)
+    if thread is None:
+        thread = await _thread_by_name(parent, name, neuf=neuf)
+        if thread is not None:
+            await repo.upsert(name, str(parent.id), str(thread.id))
+    return thread
+
+
 async def _thread_by_name(
-    parent: discord.TextChannel | discord.ForumChannel, name: str
+    parent: discord.TextChannel | discord.ForumChannel, name: str, *, neuf: bool = False
 ) -> discord.Thread | None:
     """Fil / post deja present avec ce nom, actif OU archive (cree a la main, ou
     oublie) : on le reprend au lieu d'en creer un doublon."""
-    for t in parent.threads:
+    for t in ([] if neuf else parent.threads):   # neuf : le cache vient de se tromper
         if t.name == name:
             if t.archived:
                 await t.edit(archived=False)
@@ -313,29 +415,29 @@ async def _thread_by_name(
     return None
 
 
-async def _get_or_create_thread(
-    channel: discord.TextChannel, group_name: str
-) -> discord.Thread:
-    """Retourne le thread Discord pour ce groupe, ou en cree un nouveau."""
+async def _send_to_thread(
+    channel: discord.TextChannel, group_name: str, envoi: dict
+) -> tuple[discord.Message, str]:
+    """Envoie dans le fil de ce groupe (retrouve ou cree). Renvoie (message, detail)."""
     from app.db.repositories.threads import ThreadRepository
 
-    repo = ThreadRepository()
-    thread = await _thread_by_id(await repo.get_thread_id(group_name, str(channel.id)))
-    if thread is None:
-        thread = await _thread_by_name(channel, group_name)
-        if thread is not None:
-            await repo.upsert(group_name, str(channel.id), str(thread.id))
-    if thread is not None:
-        return thread
-
-    thread = await channel.create_thread(
-        name=group_name,
-        auto_archive_duration=10080,
-        type=discord.ChannelType.public_thread,
-    )
-    await repo.upsert(group_name, str(channel.id), str(thread.id))
-    logger.info("Thread '%s' cree (id=%s) dans #%s", group_name, thread.id, channel.id)
-    return thread
+    for neuf in (False, True):
+        async with _verrou_fil(channel.id, group_name):
+            thread = await _find_thread(channel, group_name, neuf=neuf)
+            if thread is None:
+                thread = await avec_essais(lambda: channel.create_thread(
+                    name=group_name[:100],
+                    auto_archive_duration=10080,
+                    type=discord.ChannelType.public_thread,
+                ))
+                await ThreadRepository().upsert(group_name, str(channel.id), str(thread.id))
+                logger.info("Thread '%s' cree (id=%s) dans #%s", group_name, thread.id, channel.id)
+        try:
+            return await avec_essais(lambda: thread.send(**envoi)), f"thread:{group_name}"
+        except discord.NotFound:   # fil supprime a l'instant, encore en memoire
+            if neuf:
+                raise
+    raise AssertionError("inatteignable")
 
 
 def _forum_tags(forum: discord.ForumChannel) -> list:
@@ -347,11 +449,7 @@ def _forum_tags(forum: discord.ForumChannel) -> list:
 
 
 async def _send_to_forum(
-    forum: discord.ForumChannel,
-    group_name: str,
-    embed: discord.Embed,
-    view,
-    mention: str | None = None,
+    forum: discord.ForumChannel, group_name: str, envoi: dict
 ) -> tuple[discord.Message, str]:
     """Envoie dans un post forum existant ou en cree un nouveau.
 
@@ -359,35 +457,30 @@ async def _send_to_forum(
     - Post existant (DB, actif ou archive) : envoi comme reponse dans le post.
     - Nouveau post : le premier embed est le message d'ouverture du post.
     Une erreur d'ENVOI ne cree jamais un second post (avant : un echec passager
-    de Discord faisait creer un doublon).
+    de Discord faisait creer un doublon), sauf si le post vient d'etre supprime.
     """
     from app.db.repositories.threads import ThreadRepository
 
-    repo = ThreadRepository()
-    thread = await _thread_by_id(await repo.get_thread_id(group_name, str(forum.id)))
-    if thread is None:
-        thread = await _thread_by_name(forum, group_name)
-        if thread is not None:
-            await repo.upsert(group_name, str(forum.id), str(thread.id))
-    if thread is not None:
-        msg = await thread.send(content=mention, embed=embed, view=view)
-        return msg, f"forum:{group_name}"
-
-    kwargs = {}
-    tags = _forum_tags(forum)
-    if tags:
-        kwargs["applied_tags"] = tags
-    result = await forum.create_thread(
-        name=group_name[:100],
-        content=mention,
-        embed=embed,
-        view=view,
-        auto_archive_duration=10080,
-        **kwargs,
-    )
-    await repo.upsert(group_name, str(forum.id), str(result.thread.id))
-    logger.info("Post forum '%s' cree (id=%s) dans #%s", group_name, result.thread.id, forum.id)
-    return result.message, f"forum_new:{group_name}"
+    for neuf in (False, True):
+        async with _verrou_fil(forum.id, group_name):
+            thread = await _find_thread(forum, group_name, neuf=neuf)
+            if thread is None:
+                kwargs = {}
+                tags = _forum_tags(forum)
+                if tags:
+                    kwargs["applied_tags"] = tags
+                result = await avec_essais(lambda: forum.create_thread(
+                    name=group_name[:100], auto_archive_duration=10080, **envoi, **kwargs,
+                ))
+                await ThreadRepository().upsert(group_name, str(forum.id), str(result.thread.id))
+                logger.info("Post forum '%s' cree (id=%s) dans #%s", group_name, result.thread.id, forum.id)
+                return result.message, f"forum_new:{group_name}"
+        try:
+            return await avec_essais(lambda: thread.send(**envoi)), f"forum:{group_name}"
+        except discord.NotFound:
+            if neuf:
+                raise
+    raise AssertionError("inatteignable")
 
 
 async def send_notification_object(
@@ -408,34 +501,24 @@ async def send_notification_object(
     `variables` : valeurs dynamiques optionnelles (API) pour les {var:nom}.
     """
     channel_id = notif.channel_id or str(settings.discord_default_channel_id)
-    channel = await _resolve_channel(channel_id)
     log_repo = LogRepository()
     # Origine de l'envoi (pour l'historique) : fournie par l'appelant, sinon
     # "test" pour un apercu (id=0), "manuel" pour un envoi normal.
     src = source or ("test" if not notif.id else "manuel")
 
-    if channel is None:
-        await log_repo.add(
-            kind="send",
-            notification_id=notif.id or None,
-            notification_slug=notif.slug,
-            channel_id=channel_id,
-            success=False,
-            detail=f"Channel {channel_id} introuvable",
-            source=src,
-        )
-        return None
-
-    embed = await build_embed(notif, variables)
-    view = await build_notification_view(notif, variables)
-
     message: discord.Message | None = None
     log_detail: str | None = "ephemere (test)" if not (notif.id or use_groups) else None
     use_mode = notif.thread_mode if ((notif.id or use_groups) and notif.group_name) else "none"
 
-    mention_content: str | None = notif.mention or None
-
     try:
+        # Le salon et les textes (qui interrogent Home Assistant) en meme temps.
+        channel, embed, view = await asyncio.gather(
+            _resolve_channel(channel_id),
+            build_embed(notif, variables),
+            build_notification_view(notif, variables),
+        )
+        envoi = {"content": notif.mention or None, "embed": embed, "view": view}
+
         if isinstance(channel, discord.ForumChannel):
             # Un forum n'accepte que des posts. Sans nom de post : les tests vont
             # dans le post « Tests BotPanel », un envoi reel dans un post au nom
@@ -446,50 +529,53 @@ async def send_notification_object(
                 post = TEST_POST_NAME
             else:
                 post = (embed.title or notif.slug or TEST_POST_NAME)[:100]
-            message, log_detail = await _send_to_forum(
-                channel, post, embed, view, mention_content
-            )
+            message, log_detail = await _send_to_forum(channel, post, envoi)
 
         elif use_mode == "thread" and isinstance(channel, discord.TextChannel):
-            thread = await _get_or_create_thread(channel, notif.group_name)  # type: ignore[arg-type]
-            message = await thread.send(content=mention_content, embed=embed, view=view)
-            log_detail = f"thread:{notif.group_name}"
+            message, log_detail = await _send_to_thread(channel, notif.group_name, envoi)
+
+        elif not hasattr(channel, "send"):
+            raise SalonIndisponible("Ce salon n'accepte pas de message (catégorie ou vocal)")
 
         else:
-            message = await channel.send(content=mention_content, embed=embed, view=view)
+            message = await avec_essais(lambda: channel.send(**envoi))
 
-    except (discord.HTTPException, AttributeError, TypeError) as exc:
-        # AttributeError / TypeError : salon qui n'accepte pas de message (categorie,
-        # vocal…). L'echec est note dans l'historique au lieu de faire une erreur 500.
-        logger.error("Echec envoi notification %s : %s", notif.slug, exc)
+    except Exception as exc:  # noqa: BLE001 — tout echec d'envoi laisse une trace dans l'historique
+        raison = raison_discord(exc)
+        attendue = isinstance(exc, (SalonIndisponible, discord.HTTPException, aiohttp.ClientError,
+                                    asyncio.TimeoutError, OSError))
+        logger.error("Echec envoi notification %s : %s", notif.slug, raison,
+                     exc_info=None if attendue else exc)
         await log_repo.add(
             kind="send",
             notification_id=notif.id or None,
             notification_slug=notif.slug,
             channel_id=channel_id,
             success=False,
-            detail=str(exc)[:300],
+            detail=raison[:300],
             source=src,
         )
         return None
 
     logger.info("Notification '%s' envoyee [mode=%s] (msg=%s)", notif.slug, use_mode, message.id)
-    # Garde les {var:...} pour les boutons webhook (resolus au clic) et pour le
-    # Snooze (le re-envoi reprend les memes valeurs au lieu de cases vides).
-    if variables and (notif.snooze_button or any(b.action == "webhook" for b in notif.buttons)):
-        try:
+    # Le message est parti : un souci de base ne doit pas faire croire a un echec
+    # (l'appelant renverrait la notification).
+    try:
+        # Garde les {var:...} pour les boutons webhook (resolus au clic) et pour le
+        # Snooze (le re-envoi reprend les memes valeurs au lieu de cases vides).
+        if variables and (notif.snooze_button or any(b.action == "webhook" for b in notif.buttons)):
             from app.bot.webhooks import store_message_vars
             await store_message_vars(str(message.id), variables)
-        except Exception:  # noqa: BLE001
-            logger.exception("Impossible de garder les variables du message %s", message.id)
-    await log_repo.add(
-        kind="send",
-        notification_id=notif.id or None,
-        notification_slug=notif.slug,
-        channel_id=channel_id,
-        message_id=str(message.id),
-        success=True,
-        detail=log_detail,
-        source=src,
-    )
+        await log_repo.add(
+            kind="send",
+            notification_id=notif.id or None,
+            notification_slug=notif.slug,
+            channel_id=channel_id,
+            message_id=str(message.id),
+            success=True,
+            detail=log_detail,
+            source=src,
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception("Notification '%s' envoyee, mais pas notee dans l'historique", notif.slug)
     return message

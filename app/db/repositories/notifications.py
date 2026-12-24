@@ -20,40 +20,33 @@ class NotificationRepository:
     """CRUD notifications + boutons + fields associes."""
 
     async def list_all(self) -> list[Notification]:
+        """Toutes les notifications, en 3 lectures (avant : 2 de plus par notification)."""
         async with get_connection() as db:
-            rows = await db.execute_fetchall(
-                "SELECT * FROM notifications ORDER BY slug"
-            )
-            notifs: list[Notification] = []
-            for row in rows:
-                buttons = await self._list_buttons(db, row["id"])
-                fields = await self._list_fields(db, row["id"])
-                notifs.append(self._row_to_model(row, buttons, fields))
-            return notifs
+            rows = await db.execute_fetchall("SELECT * FROM notifications ORDER BY slug")
+            boutons, champs = await self._list_buttons(db), await self._list_fields(db)
+        return [self._row_to_model(r, boutons.get(r["id"], []), champs.get(r["id"], [])) for r in rows]
+
+    async def list_slugs(self, sauf_id: int | None = None) -> set[str]:
+        """Les slugs deja pris (sans lire toute la configuration)."""
+        async with get_connection() as db:
+            rows = await db.execute_fetchall("SELECT id, slug FROM notifications")
+        return {r["slug"] for r in rows if r["id"] != sauf_id}
+
+    async def _une(self, clause: str, valeur) -> Optional[Notification]:
+        async with get_connection() as db:
+            cursor = await db.execute(f"SELECT * FROM notifications WHERE {clause} = ?", (valeur,))
+            row = await cursor.fetchone()
+            if row is None:
+                return None
+            boutons = await self._list_buttons(db, row["id"])
+            champs = await self._list_fields(db, row["id"])
+        return self._row_to_model(row, boutons.get(row["id"], []), champs.get(row["id"], []))
 
     async def get_by_slug(self, slug: str) -> Optional[Notification]:
-        async with get_connection() as db:
-            cursor = await db.execute(
-                "SELECT * FROM notifications WHERE slug = ?", (slug,)
-            )
-            row = await cursor.fetchone()
-            if row is None:
-                return None
-            buttons = await self._list_buttons(db, row["id"])
-            fields = await self._list_fields(db, row["id"])
-            return self._row_to_model(row, buttons, fields)
+        return await self._une("slug", slug)
 
     async def get_by_id(self, notif_id: int) -> Optional[Notification]:
-        async with get_connection() as db:
-            cursor = await db.execute(
-                "SELECT * FROM notifications WHERE id = ?", (notif_id,)
-            )
-            row = await cursor.fetchone()
-            if row is None:
-                return None
-            buttons = await self._list_buttons(db, row["id"])
-            fields = await self._list_fields(db, row["id"])
-            return self._row_to_model(row, buttons, fields)
+        return await self._une("id", notif_id)
 
     async def create(self, payload: NotificationIn) -> Notification:
         async with get_connection() as db:
@@ -121,86 +114,105 @@ class NotificationRepository:
             return cursor.rowcount > 0
 
     # -------- internes --------
-    async def _list_buttons(self, db, notif_id: int) -> list[NotificationButton]:
-        cursor = await db.execute(
-            """
-            SELECT id, position, label, style, emoji, action, url,
+    async def _list_buttons(self, db, notif_id: int | None = None) -> dict[int, list[NotificationButton]]:
+        """Boutons ranges par notification (toutes, ou une seule)."""
+        rows = await db.execute_fetchall(
+            f"""
+            SELECT notification_id, id, position, label, style, emoji, action, url,
                    ha_service, ha_entity_id, ha_data_json
             FROM notification_buttons
-            WHERE notification_id = ?
+            {"" if notif_id is None else "WHERE notification_id = ?"}
             ORDER BY position, id
             """,
-            (notif_id,),
+            () if notif_id is None else (notif_id,),
         )
-        rows = await cursor.fetchall()
-        out: list[NotificationButton] = []
+        out: dict[int, list[NotificationButton]] = {}
         for row in rows:
             data = dict(row)
+            nid = data.pop("notification_id")
             data["action"] = data.get("action") or "ha"
             data["ha_service"] = data.get("ha_service") or None
             try:
-                out.append(NotificationButton(**data))
+                out.setdefault(nid, []).append(NotificationButton(**data))
             except ValueError:  # ligne incoherente : on l'ignore plutot que tout casser
                 logger.warning("Bouton %s invalide ignore", data.get("id"))
         return out
 
-    async def _list_fields(self, db, notif_id: int) -> list[NotificationField]:
-        cursor = await db.execute(
-            """
-            SELECT id, position, name, value_template, inline
+    async def _list_fields(self, db, notif_id: int | None = None) -> dict[int, list[NotificationField]]:
+        """Champs ranges par notification (toutes, ou une seule)."""
+        rows = await db.execute_fetchall(
+            f"""
+            SELECT notification_id, id, position, name, value_template, inline
             FROM notification_fields
-            WHERE notification_id = ?
+            {"" if notif_id is None else "WHERE notification_id = ?"}
             ORDER BY position, id
             """,
-            (notif_id,),
+            () if notif_id is None else (notif_id,),
         )
-        rows = await cursor.fetchall()
-        return [
-            NotificationField(
-                id=row["id"],
-                position=row["position"],
-                name=row["name"],
-                value_template=row["value_template"],
-                inline=bool(row["inline"]),
-            )
-            for row in rows
-        ]
+        out: dict[int, list[NotificationField]] = {}
+        for row in rows:
+            out.setdefault(row["notification_id"], []).append(NotificationField(
+                id=row["id"], position=row["position"], name=row["name"],
+                value_template=row["value_template"], inline=bool(row["inline"]),
+            ))
+        return out
 
     async def _replace_buttons(self, db, notif_id: int, buttons: list[NotificationButton]) -> None:
         """Enregistre les boutons en GARDANT leurs ids.
 
         Les messages deja envoyes sur Discord portent l'id de chaque bouton
-        (`bp:btn:<notif>:<bouton>`) : si on recreait les lignes, tous les
-        boutons des anciens messages repondraient « Bouton introuvable » apres
-        la moindre modification de la notification. On reprend donc l'id donne
-        s'il appartient a cette notification, sinon l'id du bouton a la meme
-        place ; seuls les boutons en trop sont supprimes.
+        (`bp:btn:<notif>:<bouton>`). Il faut donc qu'un id designe toujours le MEME
+        bouton : le recreer casserait les anciens messages, et le donner a un autre
+        leur ferait executer une autre action (ouvrir au lieu de fermer).
+
+        1. l'editeur du site renvoie l'id de chaque bouton : on le suit ;
+        2. sans id (Claude, configuration collee), on reconnait un bouton a son
+           libelle et a son action, puis a son action seule ;
+        3. si le nombre de boutons n'a pas change, un bouton reste non reconnu est
+           celui de la meme place, modifie ;
+        4. sinon c'est un nouveau bouton : nouvel id, jamais un id recycle.
         """
-        cursor = await db.execute(
-            "SELECT id FROM notification_buttons WHERE notification_id = ? ORDER BY position, id",
+        rows = await db.execute_fetchall(
+            "SELECT id, label, action, url, ha_service, ha_entity_id, ha_data_json "
+            "FROM notification_buttons WHERE notification_id = ? ORDER BY position, id",
             (notif_id,),
         )
-        existants = [row[0] for row in await cursor.fetchall()]
-        libres = set(existants)
+        existants = [dict(r) for r in rows]
+
+        def action(b) -> tuple:
+            lire = b.get if isinstance(b, dict) else (lambda champ: getattr(b, champ))
+            return tuple(lire(c) or "" for c in ("action", "url", "ha_service", "ha_entity_id", "ha_data_json"))
+
+        libres = {e["id"]: e for e in existants}
         cibles: list[int | None] = [None] * len(buttons)
-        for idx, btn in enumerate(buttons):          # 1) id explicite de cette notif
+
+        def prendre(idx: int, bid: int) -> None:
+            cibles[idx] = bid
+            del libres[bid]
+
+        for idx, btn in enumerate(buttons):
             if btn.id is not None and btn.id in libres:
-                cibles[idx] = btn.id
-                libres.discard(btn.id)
-        for idx in range(len(buttons)):              # 2) sinon, l'id a la meme place
-            if cibles[idx] is None and idx < len(existants) and existants[idx] in libres:
-                cibles[idx] = existants[idx]
-                libres.discard(existants[idx])
-        for idx in range(len(buttons)):              # 3) sinon, n'importe quel id libre
-            if cibles[idx] is None and libres:
-                cibles[idx] = min(libres)
-                libres.discard(cibles[idx])
+                prendre(idx, btn.id)
+        # L'editeur donne 0 a un bouton qu'on vient d'ajouter : des qu'un id est donne,
+        # un bouton non reconnu est donc un nouveau, on ne lui cherche pas d'ancien.
+        if all(b.id is None for b in buttons):
+            for exact in (True, False):
+                for idx, btn in enumerate(buttons):
+                    if cibles[idx] is None:
+                        trouve = next((e["id"] for e in libres.values() if action(e) == action(btn)
+                                       and (not exact or e["label"] == btn.label)), None)
+                        if trouve is not None:
+                            prendre(idx, trouve)
+            if len(buttons) == len(existants):
+                for idx in range(len(buttons)):
+                    if cibles[idx] is None and existants[idx]["id"] in libres:
+                        prendre(idx, existants[idx]["id"])
 
         for bid in libres:
             await db.execute("DELETE FROM notification_buttons WHERE id = ?", (bid,))
         for idx, btn in enumerate(buttons):
             valeurs = (
-                btn.position or idx, btn.label, btn.style, btn.emoji,
+                idx, btn.label, btn.style, btn.emoji,
                 btn.ha_service or "", btn.ha_entity_id, btn.ha_data_json,
                 btn.action, btn.url,
             )
@@ -237,7 +249,7 @@ class NotificationRepository:
                 ) VALUES (?, ?, ?, ?, ?)
                 """,
                 (
-                    notif_id, fld.position or idx, fld.name,
+                    notif_id, idx, fld.name,
                     fld.value_template, int(fld.inline),
                 ),
             )

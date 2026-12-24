@@ -69,6 +69,16 @@ async def _entretien() -> None:
             logger.exception("Entretien de l'historique impossible")
 
 
+# Les avertissements du serveur passent de la memoire a la base (journal_serveur).
+_JOURNAL_ATTENTE = 5
+
+
+async def _journal() -> None:
+    while True:
+        await asyncio.sleep(_JOURNAL_ATTENTE)
+        await log_buffer.ecrire()
+
+
 async def _main() -> None:
     _configure_logging()
     await init_db()
@@ -96,6 +106,7 @@ async def _main() -> None:
     api_task = asyncio.create_task(_run_api(), name="api")
     stop_task = asyncio.create_task(stop_event.wait(), name="stop")
     entretien_task = asyncio.create_task(_entretien(), name="entretien")
+    journal_task = asyncio.create_task(_journal(), name="journal")
     bot_task = asyncio.create_task(run_bot(), name="bot") if settings.is_configured else None
     garde_task = (asyncio.create_task(surveiller(), name="surveillance-passerelle")
                   if settings.is_configured else None)
@@ -110,7 +121,7 @@ async def _main() -> None:
                 raise RuntimeError("Le serveur HTTP s’est arrêté de façon inattendue.")
     finally:
         logger.info("Arrêt des services…")
-        tasks = [api_task, stop_task, entretien_task]
+        tasks = [api_task, stop_task, entretien_task, journal_task]
         if bot_task is not None:
             tasks.append(bot_task)
         if garde_task is not None:
@@ -122,6 +133,7 @@ async def _main() -> None:
             await stop_bot()
         finally:
             await ha_client.close()
+            await log_buffer.ecrire()   # rien ne se perd a l'arret
 
 
 def main() -> None:

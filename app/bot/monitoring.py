@@ -41,6 +41,10 @@ logger = logging.getLogger(__name__)
 # block_id -> asyncio.Task
 _tasks: dict[int, asyncio.Task] = {}
 
+# Un verrou par bloc : la boucle, « Actualiser » et un clic sur un bouton pouvaient
+# se croiser et poster chacun leur message.
+_verrous: dict[int, asyncio.Lock] = {}
+
 
 # -------------------------------------------------------------------
 # Lecture de la config d'un bloc
@@ -113,7 +117,7 @@ async def _resolve_field_value(field: dict[str, Any]) -> str:
         return await _tpl(template) or "\u200b"
 
     if not entity_id:
-        return "_entite manquante_"
+        return "_entité manquante_"
 
     try:
         state = await ha_client.get_state(entity_id)
@@ -149,33 +153,48 @@ async def render_block(block: MonitoringBlock) -> dict[str, Any]:
     Sert a la fois a l'embed Discord et a l'apercu de l'editeur.
     """
     cfg = block_config(block)
+    champs = (cfg.get("fields") or [])[:25]
 
-    title = await _tpl(block.name) or "Monitoring"
+    # Tout est demande a Home Assistant EN MEME TEMPS (avant : un champ apres l'autre).
+    n = len(champs)
+    textes = await asyncio.gather(
+        _tpl(block.name), _tpl(cfg.get("thumbnail_url")), _tpl(cfg.get("image_url")),
+        _tpl(cfg.get("description")), _tpl(block.footer),
+        *(_tpl(f.get("label")) for f in champs),
+        *(_resolve_field_value(f) for f in champs),
+    )
+    title, thumbnail, image, description, footer = textes[:5]
+    libelles, valeurs = textes[5:5 + n], textes[5 + n:]
+
+    title = title or "Monitoring"
     icon = (block.icon or "").strip()
-    thumbnail = (await _tpl(cfg.get("thumbnail_url"))).strip()
+    thumbnail, image = thumbnail.strip(), image.strip()
     if icon and _is_url(icon):
         thumbnail = thumbnail or icon      # une icone URL devient la miniature
     elif icon:
         title = f"{icon}  {title}"
 
-    image = (await _tpl(cfg.get("image_url"))).strip()
+    # Limites Discord : 6000 caracteres pour tout le message, pied compris.
+    title, footer = title[:256], (footer or "Mise à jour")[:2048]
+    description = description[: min(4096, 6000 - len(title) - len(footer))]
+    reste = 6000 - len(title) - len(footer) - len(description)
 
     fields: list[dict[str, Any]] = []
-    for field in (cfg.get("fields") or [])[:25]:
-        label = await _tpl(field.get("label")) or field.get("entity_id") or "Champ"
+    for field, label, valeur in zip(champs, libelles, valeurs):
+        label = label or field.get("entity_id") or "Champ"
         if field.get("icon"):
             label = f"{field['icon']} {label}"
-        fields.append({
-            "name": label[:256],
-            "value": (await _resolve_field_value(field))[:1024],
-            "inline": bool(field.get("inline", True)),
-        })
+        label, valeur = label[:256], valeur[:1024]
+        reste -= len(label) + len(valeur)
+        if reste < 0:
+            break
+        fields.append({"name": label, "value": valeur, "inline": bool(field.get("inline", True))})
 
     return {
-        "title": title[:256],
-        "description": (await _tpl(cfg.get("description")))[:4096],
+        "title": title,
+        "description": description,
         "fields": fields,
-        "footer": (await _tpl(block.footer) or "Mise a jour")[:2048],
+        "footer": footer,
         "show_timestamp": cfg.get("show_timestamp", True) is not False,
         "thumbnail_url": thumbnail if _is_url(thumbnail) else "",
         "image_url": image if _is_url(image) else "",
@@ -193,7 +212,7 @@ async def _build_embed(block: MonitoringBlock) -> discord.Embed:
         timestamp=dt.datetime.now(dt.timezone.utc) if data["show_timestamp"] else None,
     )
     if not data["fields"] and not data["description"]:
-        embed.description = "_Aucun champ configure._"
+        embed.description = "_Aucun champ configuré._"
     for f in data["fields"]:
         embed.add_field(name=f["name"], value=f["value"] or "\u200b", inline=f["inline"])
     if data["thumbnail_url"]:
@@ -218,7 +237,7 @@ async def _build_view(block: MonitoringBlock) -> discord.ui.View | None:
         ))
     return await build_ha_buttons_view(
         block_buttons(block),
-        lambda idx: cid_monitoring_button(block.id, idx),
+        lambda idx, btn: cid_monitoring_button(block.id, idx, btn),
         extra,
     )
 
@@ -226,41 +245,45 @@ async def _build_view(block: MonitoringBlock) -> discord.ui.View | None:
 # -------------------------------------------------------------------
 # Message a editer (creation si absent)
 # -------------------------------------------------------------------
-async def _block_channel(bot_: discord.Client, block: MonitoringBlock):
-    channel_id = block.channel_id or str(settings.discord_monitoring_channel_id)
-    try:
-        cid = int(channel_id)
-    except (TypeError, ValueError):
-        logger.error("channel_id invalide bloc=%s : %r", block.id, channel_id)
-        return None
-    channel = bot_.get_channel(cid)
-    if channel is None:
-        try:
-            channel = await bot_.fetch_channel(cid)
-        except discord.HTTPException as exc:
-            logger.error("Impossible de fetch le channel %s : %s", cid, exc)
-            return None
-    return channel
+def _salon_du_bloc(block: MonitoringBlock) -> str:
+    return block.channel_id or str(settings.discord_monitoring_channel_id)
+
+
+async def _get_channel(bot_: discord.Client, cid: int):
+    return bot_.get_channel(cid) or await bot_.fetch_channel(cid)
 
 
 async def _post_new_message(
     channel, block: MonitoringBlock, embed: discord.Embed, view
 ) -> tuple[Optional[discord.Message], Optional[str]]:
     """Poste (et epingle) un nouveau message pour le bloc. Renvoie (message, erreur)."""
+    from app.bot.notifications import avec_essais, raison_discord
+
+    contenu = {"embed": embed} if view is None else {"embed": embed, "view": view}
     try:
-        if view is not None:
-            message = await channel.send(embed=embed, view=view)
-        else:
-            message = await channel.send(embed=embed)
+        message = await avec_essais(lambda: channel.send(**contenu))
     except discord.HTTPException as exc:
         logger.error("Echec envoi message monitoring %s : %s", block.id, exc)
-        return None, f"Envoi Discord : {exc}"[:300]
+        return None, raison_discord(exc)
+    await MonitoringRepository().set_message_id(block.id, str(message.id), _salon_du_bloc(block))
     try:
         await message.pin(reason="BotPanel monitoring")
     except discord.HTTPException:
-        logger.warning("Impossible d'epingler le message (permission manquante ?)")
-    await MonitoringRepository().set_message_id(block.id, str(message.id))
+        logger.warning("Bloc « %s » : message non épinglé (permission « Gérer les messages » manquante ?)",
+                       block.name)
     return message, None
+
+
+async def _retirer_ancien_message(bot_: discord.Client, salon_id: str, message_id: str) -> None:
+    """Le bloc a change de salon : son ancien message (poste par le bot) resterait
+    epingle et fige. On le retire une fois le nouveau en place."""
+    try:
+        ancien = await _get_channel(bot_, int(salon_id))
+        await ancien.get_partial_message(int(message_id)).delete()
+    except discord.NotFound:
+        pass
+    except (discord.HTTPException, AttributeError, ValueError) as exc:
+        logger.warning("Ancien message de monitoring non retiré (salon %s) : %s", salon_id, exc)
 
 
 async def _update_block_message(
@@ -270,84 +293,133 @@ async def _update_block_message(
 
     - Le message est edite directement par son id (un appel Discord par cycle
       au lieu de deux : plus de lecture du message avant chaque edition).
-    - Il n'est recree QUE s'il a vraiment disparu (supprime a la main). Une
-      panne passagere de Discord ne cree plus de second message epingle.
+    - Il n'est recree QUE s'il a vraiment disparu (supprime a la main) ou si le
+      bloc a change de salon. Une panne passagere de Discord ne cree plus de
+      second message epingle.
     """
-    channel = await _block_channel(bot_, block)
-    if channel is None:
-        return None, False, "Channel introuvable"
+    from app.bot.notifications import avec_essais, raison_discord
+
+    salon_id = _salon_du_bloc(block)
+    try:
+        channel = await _get_channel(bot_, int(salon_id))
+    except (TypeError, ValueError):
+        return None, False, f"Identifiant de salon invalide : {salon_id!r}"
+    except discord.NotFound:
+        return None, False, f"Salon {salon_id} introuvable (supprimé ?)"
+    except discord.HTTPException as exc:
+        return None, False, raison_discord(exc)
     if not hasattr(channel, "send"):
-        return None, False, "Ce salon n'accepte pas de message (forum ou categorie) : choisis un salon texte ou un fil."
+        return None, False, "Ce salon n'accepte pas de message (forum ou catégorie) : choisis un salon texte ou un fil."
 
     try:
-        embed = await _build_embed(block)
-        view = await _build_view(block)
+        embed, view = await asyncio.gather(_build_embed(block), _build_view(block))
     except HomeAssistantError as exc:
         logger.warning("HA indisponible pour bloc %s : %s", block.id, exc)
-        return None, False, f"HA indisponible : {exc}"[:300]
+        return None, False, f"Home Assistant indisponible : {exc}"[:300]
 
-    if block.message_id and hasattr(channel, "get_partial_message"):
+    a_demenage = bool(block.message_id and block.message_channel_id
+                      and block.message_channel_id != salon_id)
+    if block.message_id and not a_demenage and hasattr(channel, "get_partial_message"):
         try:
             partial = channel.get_partial_message(int(block.message_id))
             # view=None retire d'eventuels anciens boutons supprimes dans l'editeur.
-            message = await partial.edit(embed=embed, view=view)
+            message = await avec_essais(lambda: partial.edit(embed=embed, view=view))
             return message, True, None
         except discord.NotFound:
             logger.info("Message monitoring introuvable pour bloc %s, recreation.", block.id)
         except discord.HTTPException as exc:
             logger.error("Edit du message monitoring %s echoue : %s", block.id, exc)
-            return None, False, f"Edit Discord : {exc}"[:300]
+            return None, False, raison_discord(exc)
 
     message, erreur = await _post_new_message(channel, block, embed, view)
+    if message is not None and a_demenage:
+        await _retirer_ancien_message(bot_, block.message_channel_id, block.message_id)
     return message, message is not None, erreur
 
 
-async def refresh_block_now(bot_: discord.Client, block_id: int) -> bool:
-    """Met a jour tout de suite le message d'un bloc actif (bouton / panel)."""
-    block = await MonitoringRepository().get_by_id(block_id)
-    if block is None or not block.enabled:
-        return False
-    _, ok, _ = await _update_block_message(bot_, block)
-    return ok
+# Dernier passage de chaque bloc (en memoire) : {block_id: {"ok", "quand", "detail"}}.
+# Affiche dans la liste du site ; l'historique ne note que les changements.
+_etats: dict[int, dict[str, Any]] = {}
+
+
+def etats() -> dict[int, dict[str, Any]]:
+    return _etats
+
+
+async def _noter_passage(
+    block: MonitoringBlock, message: Optional[discord.Message], ok: bool, detail: Optional[str]
+) -> None:
+    """Garde l'etat du bloc, et n'ecrit dans l'historique que s'il a CHANGE.
+
+    Avant, chaque passage reussi faisait une ligne (plus de 100 par jour) : les
+    envois et les vraies erreurs etaient noyes.
+    """
+    avant = _etats.get(block.id)
+    _etats[block.id] = {
+        "ok": ok, "detail": detail,
+        "quand": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    if ok:
+        if avant is None or avant["ok"]:
+            return
+        detail = "De nouveau à jour"
+    elif avant is not None and not avant["ok"] and avant["detail"] == detail:
+        return
+    try:
+        await LogRepository().add(
+            kind="monitoring",
+            notification_slug=block.name,
+            channel_id=block.channel_id,
+            message_id=str(message.id) if message else None,
+            detail=detail,
+            success=ok,
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception("Historique du bloc %s impossible", block.id)
+
+
+async def _passage(bot_: discord.Client, block_id: int) -> tuple[Optional[MonitoringBlock], bool, Optional[str]]:
+    """Un passage complet : relit le bloc, met son message a jour, garde l'etat.
+
+    Renvoie (bloc, ok, detail) ; bloc vaut None s'il est supprime ou desactive.
+    """
+    async with _verrous.setdefault(block_id, asyncio.Lock()):
+        block = await MonitoringRepository().get_by_id(block_id)
+        if block is None or not block.enabled:
+            return None, False, "Bloc désactivé ou supprimé"
+        try:
+            message, ok, detail = await _update_block_message(bot_, block)
+        except Exception as exc:  # noqa: BLE001 — la boucle ne doit jamais mourir en silence
+            from app.bot.notifications import raison_discord
+
+            logger.exception("Cycle de monitoring en erreur (bloc %s)", block_id)
+            message, ok, detail = None, False, raison_discord(exc)
+        await _noter_passage(block, message, ok, detail)
+        return block, ok, detail
+
+
+async def refresh_block_now(bot_: discord.Client, block_id: int) -> tuple[bool, Optional[str]]:
+    """Met a jour tout de suite le message d'un bloc actif (bouton / panel).
+    Renvoie (ok, raison de l'echec)."""
+    _, ok, detail = await _passage(bot_, block_id)
+    return ok, detail
 
 
 # -------------------------------------------------------------------
 # Boucle d'un bloc
 # -------------------------------------------------------------------
 async def _block_loop(bot_: discord.Client, block_id: int) -> None:
-    repo = MonitoringRepository()
-    log_repo = LogRepository()
     logger.info("Demarrage task monitoring bloc=%s", block_id)
     while True:
         try:
-            block = await repo.get_by_id(block_id)
+            block, _, _ = await _passage(bot_, block_id)
         except Exception:  # noqa: BLE001 — base occupee : on reessaie au prochain tour
             logger.exception("Lecture du bloc %s impossible", block_id)
             await asyncio.sleep(60)
             continue
-        if block is None or not block.enabled:
+        if block is None:
             logger.info("Arret task monitoring bloc=%s (desactive ou supprime).", block_id)
             return
-
-        try:
-            message, ok, detail = await _update_block_message(bot_, block)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001 — la boucle ne doit jamais mourir en silence
-            logger.exception("Cycle de monitoring en erreur (bloc %s)", block_id)
-            message, ok, detail = None, False, f"Erreur : {exc}"[:300]
-        try:
-            await log_repo.add(
-                kind="monitoring",
-                notification_slug=block.name,
-                channel_id=block.channel_id,
-                message_id=str(message.id) if message else None,
-                detail=detail,
-                success=ok,
-            )
-        except Exception:  # noqa: BLE001
-            logger.exception("Historique du bloc %s impossible", block_id)
-
         await asyncio.sleep(max(30, block.interval_seconds))
 
 
@@ -357,12 +429,13 @@ async def _block_loop(bot_: discord.Client, block_id: int) -> None:
 async def stop_block_task(block_id: int) -> None:
     """Stoppe la task d'un bloc (avant suppression ou desactivation)."""
     existing = _tasks.pop(block_id, None)
+    _etats.pop(block_id, None)
     if existing is not None and not existing.done():
-        existing.cancel()
-        try:
-            await existing
-        except (asyncio.CancelledError, Exception):
-            pass
+        # On laisse finir un passage en cours : l'interrompre entre l'envoi du
+        # message et l'enregistrement de son id laissait un message orphelin.
+        async with _verrous.setdefault(block_id, asyncio.Lock()):
+            existing.cancel()
+        await asyncio.gather(existing, return_exceptions=True)
 
 
 async def refresh_block_task(bot_: discord.Client, block_id: int) -> None:
@@ -379,9 +452,13 @@ async def refresh_block_task(bot_: discord.Client, block_id: int) -> None:
 
 
 async def start_monitoring_tasks(bot_: discord.Client) -> None:
-    """Demarre les taches pour tous les blocs actives (appele dans setup_hook)."""
+    """(Re)demarre les taches de tous les blocs actives, arrete celles des blocs
+    disparus (demarrage du bot, import d'une sauvegarde)."""
     repo = MonitoringRepository()
     blocks = await repo.list_all()
+    actifs = {b.id for b in blocks if b.enabled}
+    for block_id in [i for i in _tasks if i not in actifs]:
+        await stop_block_task(block_id)
     for block in blocks:
         if block.enabled:
             await refresh_block_task(bot_, block.id)

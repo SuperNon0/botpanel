@@ -78,12 +78,14 @@ class MonitoringRepository:
             await db.commit()
             return cursor.rowcount > 0
 
-    async def set_message_id(self, block_id: int, message_id: Optional[str]) -> None:
-        """Memorise l'ID du message epingle apres son premier envoi."""
+    async def set_message_id(
+        self, block_id: int, message_id: Optional[str], channel_id: Optional[str] = None
+    ) -> None:
+        """Memorise le message epingle du bloc, et le salon ou il se trouve."""
         async with get_connection() as db:
             await db.execute(
-                "UPDATE monitoring_blocks SET message_id = ? WHERE id = ?",
-                (message_id, block_id),
+                "UPDATE monitoring_blocks SET message_id = ?, message_channel_id = ? WHERE id = ?",
+                (message_id, channel_id, block_id),
             )
             await db.commit()
 
@@ -96,6 +98,7 @@ class MonitoringRepository:
             enabled=bool(row["enabled"]),
             channel_id=row["channel_id"],
             message_id=row["message_id"],
+            message_channel_id=row["message_channel_id"],
             interval_seconds=row["interval_seconds"],
             footer=row["footer"],
             config_json=row["config_json"] or "{}",

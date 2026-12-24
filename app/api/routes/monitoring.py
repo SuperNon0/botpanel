@@ -24,6 +24,14 @@ async def list_blocks() -> list[MonitoringBlock]:
     return await repo.list_all()
 
 
+@router.get("/etats")
+async def etats_blocs() -> dict[int, dict]:
+    """Dernier passage de chaque bloc depuis le demarrage : {id: {ok, quand, detail}}."""
+    from app.bot.monitoring import etats
+
+    return etats()
+
+
 @router.post("/preview")
 async def preview_block(payload: MonitoringBlockIn) -> dict:
     """Rendu d'un brouillon de bloc avec les VRAIES valeurs Home Assistant.
@@ -75,11 +83,12 @@ async def refresh_block(block_id: int) -> dict:
     if block is None:
         raise HTTPException(404, "Bloc introuvable")
     if not block.enabled:
-        raise HTTPException(400, "Bloc desactive : active-le pour l'envoyer sur Discord")
+        raise HTTPException(400, "Bloc désactivé : active-le pour l'envoyer sur Discord")
     if not bot.is_ready():
-        raise HTTPException(503, "Bot Discord non connecte")
-    if not await refresh_block_now(bot, block_id):
-        raise HTTPException(500, "Mise a jour impossible (voir l'historique)")
+        raise HTTPException(503, "Bot Discord non connecté")
+    ok, raison = await refresh_block_now(bot, block_id)
+    if not ok:
+        raise HTTPException(502, f"Mise à jour impossible : {raison or 'voir l’historique'}")
     return {"status": "ok"}
 
 
@@ -90,7 +99,7 @@ async def duplicate_block(block_id: int) -> MonitoringBlock:
     if src is None:
         raise HTTPException(404, "Bloc introuvable")
     payload = MonitoringBlockIn(
-        **{**src.model_dump(exclude={"id", "message_id"}),
+        **{**src.model_dump(exclude={"id", "message_id", "message_channel_id"}),
            "name": f"{src.name} (copie)"[:128], "enabled": False}
     )
     return await repo.create(payload)

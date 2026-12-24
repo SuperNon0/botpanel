@@ -12,7 +12,9 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from app import refus
 from app.bot.notifications import send_notification
+from app.db.repositories import NotificationRepository
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -45,11 +47,11 @@ async def notify(payload: NotifyPayload, request: Request) -> dict[str, str]:
         logger.info("/api/notify %s appelé par %s", payload.id, cle.nom)
     message = await send_notification(payload.id, payload.vars, source="api")
     if message is None:
-        from app.db.repositories import NotificationRepository
-
         if await NotificationRepository().get_by_slug(payload.id) is None:
+            await refus.noter(kind="send", slug=payload.id, raison="Aucune notification de ce nom",
+                              chemin="/api/notify", qui=cle.nom if cle is not None else "")
             raise HTTPException(status_code=404, detail=f"Notification '{payload.id}' introuvable")
         # La notification existe mais Discord a refuse ou le salon a disparu :
         # 502 (et non plus 404) pour que l'appelant sache que ce n'est pas le nom.
-        raise HTTPException(status_code=502, detail=f"Echec d'envoi de '{payload.id}' (voir Historique de BotPanel)")
+        raise HTTPException(status_code=502, detail=f"Échec d'envoi de '{payload.id}' (voir Historique de BotPanel)")
     return {"status": "sent", "message_id": str(message.id)}

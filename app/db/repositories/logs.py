@@ -8,8 +8,19 @@ from app.db.database import get_connection
 from app.db.models import NotificationLog
 
 
+# Ce qui compte comme une erreur, partout pareil : tout echec, sauf le monitoring
+# (son etat se lit dans sa propre page).
+_ERREUR = "success = 0 AND kind != 'monitoring'"
+
+
 class LogRepository:
-    """Append-only : on n'edite jamais une ligne existante."""
+    """Une ligne par evenement. Seul le detail d'un refus repete est reecrit
+    (`app/refus.py` : un meme appel tient sur une ligne par heure)."""
+
+    async def set_detail(self, log_id: int, detail: str) -> None:
+        async with get_connection() as db:
+            await db.execute("UPDATE notification_logs SET detail = ? WHERE id = ?", (detail[:300], log_id))
+            await db.commit()
 
     async def add(
         self,
@@ -49,12 +60,24 @@ class LogRepository:
         kind: Optional[str] = None,
         notification_id: Optional[int] = None,
         success: Optional[bool] = None,
+        sauf_monitoring_ok: bool = False,
+        avant_id: Optional[int] = None,
     ) -> list[NotificationLog]:
+        """Les lignes les plus recentes.
+
+        `sauf_monitoring_ok` : sans les passages de monitoring reussis (avant la 2.4.0,
+        chacun faisait une ligne). `avant_id` : la suite d'une liste deja affichee.
+        """
         clauses: list[str] = []
         params: list = []
         if kind:
             clauses.append("kind = ?")
             params.append(kind)
+        if sauf_monitoring_ok:
+            clauses.append("NOT (kind = 'monitoring' AND success = 1 AND detail IS NULL)")
+        if avant_id is not None:
+            clauses.append("id < ?")
+            params.append(avant_id)
         if notification_id is not None:
             clauses.append("notification_id = ?")
             params.append(notification_id)
@@ -96,16 +119,19 @@ class LogRepository:
         ]
 
     async def stats_today(self) -> dict:
-        """Compte les envois/erreurs/clics depuis minuit (UTC)."""
+        """Compte les envois/erreurs/clics depuis minuit, heure du serveur.
+
+        Avant, la journee commencait a minuit UTC : 1 h ou 2 h du matin en France.
+        """
         async with get_connection() as db:
             cursor = await db.execute(
-                """
+                f"""
                 SELECT
                     SUM(CASE WHEN kind='send'  AND success=1 THEN 1 ELSE 0 END),
-                    SUM(CASE WHEN kind='send'  AND success=0 THEN 1 ELSE 0 END),
-                    SUM(CASE WHEN kind IN ('button','snooze','delete') THEN 1 ELSE 0 END)
+                    SUM(CASE WHEN {_ERREUR} THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN kind IN ('button','snooze','delete','command') THEN 1 ELSE 0 END)
                 FROM notification_logs
-                WHERE created_at >= date('now')
+                WHERE created_at >= datetime('now', 'localtime', 'start of day', 'utc')
                 """
             )
             row = await cursor.fetchone()
@@ -151,19 +177,19 @@ class LogRepository:
             return row[0] or 0
 
     async def daily_counts(self, days: int = 7) -> list[dict]:
-        """Retourne le nombre d'envois reussis par jour sur les N derniers jours."""
+        """Envois reussis et erreurs par jour (heure du serveur) sur les N derniers jours."""
         async with get_connection() as db:
             cursor = await db.execute(
-                """
-                SELECT date(created_at) as day,
+                f"""
+                SELECT date(created_at, 'localtime') as day,
                        SUM(CASE WHEN kind='send' AND success=1 THEN 1 ELSE 0 END) as sent,
-                       SUM(CASE WHEN success=0 THEN 1 ELSE 0 END) as errors
+                       SUM(CASE WHEN {_ERREUR} THEN 1 ELSE 0 END) as errors
                 FROM notification_logs
-                WHERE created_at >= date('now', ?)
-                GROUP BY date(created_at)
+                WHERE created_at >= datetime('now', 'localtime', 'start of day', ?, 'utc')
+                GROUP BY day
                 ORDER BY day ASC
                 """,
-                (f"-{days} days",),
+                (f"-{int(days) - 1} days",),
             )
             rows = await cursor.fetchall()
             by_day = {row["day"]: {"sent": row["sent"], "errors": row["errors"]} for row in rows}

@@ -36,7 +36,7 @@ class OutilsTests(unittest.IsolatedAsyncioTestCase):
         await init_db()
 
     async def test_creer_une_commande_webhook(self):
-        with patch("app.api.routes.slash_commands._resync_discord", new=AsyncMock()):
+        with patch("app.api.routes.slash_commands._resync_discord", new=AsyncMock(return_value="")):
             await mcp_outils.HANDLERS["create_command"]({
                 "name": "courses", "description": "Liste de courses", "action_type": "webhook",
                 "url": "https://super-nono.cc/api/botpanel/action/recettes/courses",
@@ -46,7 +46,7 @@ class OutilsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cmd.ha_data_json, '{"qui": "{var:user}"}')
 
     async def test_commande_webhook_sans_adresse_refusee(self):
-        with patch("app.api.routes.slash_commands._resync_discord", new=AsyncMock()):
+        with patch("app.api.routes.slash_commands._resync_discord", new=AsyncMock(return_value="")):
             with self.assertRaises(Exception):
                 await mcp_outils.HANDLERS["create_command"]({
                     "name": "vide", "description": "d", "action_type": "webhook"})
