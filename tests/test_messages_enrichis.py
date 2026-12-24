@@ -2,12 +2,14 @@
 
 import json
 import unittest
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from discord.http import handle_message_parameters
 from pydantic import ValidationError
 
 from app import mcp_outils, notif_config, sauvegarde
+from app.api.routes.integration import VERSION
 from app.bot import notifications as N
 from app.bot.client import bot
 from app.db.models import Block, NotificationField
@@ -23,6 +25,14 @@ IMAGE = "https://exemple.fr/a.png"
 
 def _types(blocs):
     return [b.type for b in blocs]
+
+
+class VersionTests(unittest.TestCase):
+    def test_numero_affiche_est_celui_de_la_derniere_nouveaute(self):
+        """La Passerelle montre la première entrée de nouveautes.json : la plus récente, une seule fois."""
+        versions = [n["version"] for n in json.loads(Path("nouveautes.json").read_text(encoding="utf-8"))]
+        self.assertEqual(versions[0], VERSION)
+        self.assertEqual(versions, sorted(set(versions), key=lambda v: [int(x) for x in v.split(".")], reverse=True))
 
 
 class ReglesTests(unittest.TestCase):
