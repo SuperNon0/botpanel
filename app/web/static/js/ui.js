@@ -139,6 +139,12 @@ function evenement(kind) {
   return EVENEMENTS[kind] || { nom: kind || "?", cls: "tag-muted", couleur: "var(--muted)" };
 }
 
+// Groupe d'une notification sur le site. Sans groupe choisi : le nom du fil ou du post,
+// sauf si le post n'a que le nom de cette notification.
+function groupeDe(n) {
+  return (n.list_group || (n.group_name === n.title ? "" : n.group_name) || "").trim();
+}
+
 // La vie d'une notification, en une ligne (essais non comptés).
 function vieHtml(v) {
   if (!v) return "";

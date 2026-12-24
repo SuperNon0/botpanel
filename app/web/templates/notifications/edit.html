@@ -23,7 +23,7 @@
 <form id="notif-form" class="editor-2col" data-dirty-guard data-id="{{ notif_id or '' }}">
   <!-- L'essentiel : ce qu'il faut pour envoyer. Tout le reste est replié plus bas. -->
   <div class="card">
-    <p class="hint" id="reprise" hidden>Réglages repris de <strong id="reprise-nom"></strong>.
+    <p class="hint" id="reprise" hidden>Réglages <span id="reprise-nom"></span>.
       <button type="button" class="bp-lien" id="reprise-changer">Changer</button></p>
 
     <div class="form-group">
@@ -130,7 +130,7 @@
     <button type="button" class="btn btn-secondary bp-dessous" id="btn-add">+ Ajouter un bouton</button>
   </div>
 
-  {% call pli("pli-champs", "Champs", "champs") %}
+  {% call pli("pli-champs", "Champs", "fields") %}
     <div id="proxmox-panel-fields" class="proxmox-panel" style="display:none;">
       <div class="proxmox-head">
         <span class="help-label">Variables Proxmox — clique dans un champ (nom ou valeur) puis sur une variable</span>

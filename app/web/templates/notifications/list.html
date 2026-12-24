@@ -43,8 +43,6 @@ try {
   if (localStorage.getItem(GROUPES) === null) ouvertsAvant = JSON.parse(localStorage.getItem("bp_groups_open"));
 } catch { /* stockage coupé ou illisible */ }
 
-const groupeDe = (n) => (n.list_group || n.group_name || "").trim();
-
 function rowHtml(n) {
   const nb = n.buttons.length;
   const boutons = [nb ? `${nb} bouton${nb > 1 ? "s" : ""}` : "", n.snooze_button ? "Snooze" : "",

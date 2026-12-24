@@ -18,16 +18,9 @@
   `{var:job_id}`, `{var:remote}`, `{var:remote_store}` + datastore source).
   `{var:message}`, `{var:statut}`, `{var:titre}` restent toujours garantis.
 
-## Choisi par Noë, à faire ensuite (2026-12-24)
+## Décidé par Noë (2026-12-24)
 Choix faits parmi 34 propositions (https://claude.ai/artifact/QFH9aFSBtxcvPR1ASqs9a4,
-privé) ; les sept autres sont livrées dans la 2.5.0.
-- **Créer une notification plus simplement** : revoir l'éditeur pour aller plus vite
-  (demande de Noë : « que tu revois l'optimisation pour créer une notification »).
-- **Messages plus beaux (Components V2 de Discord)** : plusieurs images, colonnes,
-  séparateurs ; textes, images et boutons dans l'ordre voulu. Demande discord.py 2.6
-  ou plus. Les notifications actuelles ne changent pas. Fait en même temps que
-  l'éditeur, car c'est la même page. À lever au passage : avec discord.py 2.4, un
-  message discret qui ouvre un nouveau post de forum n'est pas silencieux.
+privé) ; les choix cochés sont livrés dans la 2.5.0 et la 2.6.0.
 - **Pas de limite des boutons par rôle** : Noë est seul sur son serveur Discord. À
   revoir si quelqu'un d'autre y entre.
 
@@ -73,3 +66,6 @@ privé) ; les sept autres sont livrées dans la 2.5.0.
 - **Choix de Noë du 24/12** (2.5.0) : discret / normal / important, « Tu es sûr ? », alerte
   Home Assistant et monitoring, message retiré avec son bloc, vie de chaque notification,
   modification de plusieurs à la fois, posts de forum rangés.
+- **Création de notification plus simple et messages enrichis** (2.6.0) : l'essentiel d'abord,
+  réglages repris de la dernière, identifiant tiré du titre ; plusieurs images, séparateurs,
+  textes avec image ou bouton à droite (Components V2, discord.py 2.7).

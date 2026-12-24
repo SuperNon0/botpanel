@@ -86,6 +86,11 @@ def trouver_salon(nom: str, salons: list[dict]) -> Optional[dict]:
     return proches[0] if len(proches) == 1 else None
 
 
+def nom_du_post(titre: str, slug: str) -> str:
+    """Post de forum sans nom : le titre, ou le slug si le titre se remplit à l'envoi."""
+    return (titre if titre and "{" not in titre else slug)[:100]
+
+
 def slug_depuis(texte: str) -> str:
     s = unicodedata.normalize("NFKD", str(texte or "")).encode("ascii", "ignore").decode().lower()
     s = re.sub(r"[^a-z0-9]+", "_", s).strip("_")
@@ -264,8 +269,10 @@ def lire_config(texte: str, salons: Optional[list[dict]] = None,
                 avert.append(f"Salon « {nom_salon} » introuvable sur le serveur : choisis-le dans la liste.")
     if not channel_id and not nom_salon:
         avert.append("Aucun salon indiqué : choisis-le dans la liste.")
-    if mode in ("thread", "forum") and not group_name:
-        avert.append("Nom du fil / post forum manquant : à compléter.")
+    if mode == "forum" and not group_name:
+        group_name = nom_du_post(title, slug)
+    if mode == "thread" and not group_name:
+        avert.append("Nom du fil manquant : à compléter.")
     if mode == "none":
         group_name = None
 
@@ -411,8 +418,8 @@ MODELE = (
     "- color : couleur hex \"#rrggbb\" de la barre de l'embed.\n"
     "- channel : nom du salon Discord (ou channel_id si tu connais l'id).\n"
     "- destination : \"channel\" (directement dans le salon), \"thread\" (dans un fil du salon texte) "
-    "ou \"forum\" (dans un post d'un salon forum) ; thread_name = nom du fil ou du post (obligatoire pour "
-    "thread et forum, le post est créé s'il n'existe pas).\n"
+    "ou \"forum\" (dans un post d'un salon forum) ; thread_name = nom du fil ou du post, créé s'il "
+    "n'existe pas (obligatoire pour thread ; un post sans nom prend le titre).\n"
     "- importance : \"discret\" (arrive sans sonner), \"normal\" ou \"important\" (mentionne la personne : "
     "à garder pour ce qui demande d'agir tout de suite).\n"
     "- mention : \"@everyone\", \"@here\", \"<@&ID_ROLE>\" ou \"<@ID_USER>\" (facultatif).\n"

@@ -155,7 +155,7 @@ class ModifLot(BaseModel):
 def _destination_lot(n: Notification, lot: ModifLot) -> dict:
     """La nouvelle destination, en gardant ce qui a encore un sens (fil, nom du post)."""
     if lot.forum:
-        nom = (lot.post or "").strip() or n.group_name or (n.title if "{" not in n.title else n.slug)
+        nom = (lot.post or "").strip() or n.group_name or notif_config.nom_du_post(n.title, n.slug)
         return {"channel_id": lot.channel_id, "thread_mode": "forum", "group_name": nom[:100]}
     if n.thread_mode == "forum":        # un salon texte n'a pas de post : envoi direct
         return {"channel_id": lot.channel_id, "thread_mode": "none", "group_name": None}

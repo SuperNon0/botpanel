@@ -130,7 +130,8 @@ $("msg-proxmox").addEventListener("click", () => setProxmoxMode(!proxmoxMode));
 function detectProxmox() {
   const hay = [$("f-title").value, $("f-message").value,
     $("f-footer").value, ...fields.map(f => (f.name||"")+" "+(f.value_template||""))].join(" ");
-  return /\{var:(statut|vmid|nom|duree|taille|datastore|severite)\}/.test(hay);
+  // Un seul {var:nom} ne suffit pas : bien d'autres messages ont un nom ou une durée.
+  return new Set(hay.match(/\{var:(statut|vmid|nom|duree|taille|datastore|severite)\}/g)).size > 1;
 }
 
 function fillProxmoxSample(text) {
@@ -730,8 +731,7 @@ async function fillForm(n) {
   restoreMention(n.mention || null);
   importance.mettre(n.importance || "normal");
 
-  // Groupe site (indépendant) : repli sur group_name pour les notifs d'avant
-  $("f-list-group").value = n.list_group || (n.group_name || "").slice(0, 64);
+  $("f-list-group").value = groupeDe(n).slice(0, 64);
 
   mode = n.thread_mode || "none";
   $("f-group-thread").value = mode === "thread" ? n.group_name || "" : "";
@@ -843,7 +843,7 @@ async function reprendre(n) {
   const partage = toutes.some(x => x.id !== n.id && x.channel_id === n.channel_id && x.group_name === n.group_name);
   if (n.group_name && !partage) repris.group_name = null;
   await fillForm({ ...buildPayload(), buttons, fields, ...repris });
-  $("reprise-nom").textContent = n.id ? `« ${n.title} »` : "départ";
+  $("reprise-nom").textContent = n.id ? `repris de « ${n.title} »` : "de départ";
   montrer("reprise", true);
 }
 
@@ -857,10 +857,10 @@ $("reprise-changer").addEventListener("click", () => {
   const recentes = [...toutes].sort((a, b) => b.id - a.id);
   const dessiner = () => {
     const q = norm(recherche.value.trim());
-    const trouvees = recentes.filter(n => norm(`${n.title} ${n.slug} ${n.list_group || ""}`).includes(q)).slice(0, 40);
+    const trouvees = recentes.filter(n => norm(`${n.title} ${n.slug} ${groupeDe(n)}`).includes(q)).slice(0, 40);
     liste.innerHTML = (q ? "" : '<button type="button" class="bp-choisir" data-id="0">Aucune (réglages de départ)</button>')
       + trouvees.map(n => `<button type="button" class="bp-choisir" data-id="${n.id}">${esc(n.title)}
-          <span>${esc(n.list_group || n.slug)}</span></button>`).join("");
+          <span>${esc(groupeDe(n) || n.slug)}</span></button>`).join("");
   };
   recherche.addEventListener("input", dessiner);
   liste.addEventListener("click", (e) => {

@@ -13,11 +13,11 @@ function _cb(label, code) {
 
 /* ---------- Notifications ---------- */
 window.BP_HELP["slug"] = {
-  title: "Le slug",
+  title: "L'identifiant",
   html:
-    '<p>Le <b>slug</b> est l\'<b>identifiant unique</b> de la notification. C\'est lui que tu appelles pour la déclencher (Home Assistant, Proxmox, un script…).</p>' +
-    '<div class="hbox hbox-tip">Minuscules, chiffres et <code>_</code> uniquement. Ex : <code>notif_porte_entree</code>, <code>backup_ovh</code>.</div>' +
-    '<p>Une fois créé, garde-le stable : si tu le changes, mets à jour l\'appel côté HA / Proxmox.</p>',
+    '<p>C\'est lui que tu appelles pour envoyer la notification (Home Assistant, Proxmox, un script…). Il est tiré du titre, et tu peux le changer.</p>' +
+    '<div class="hbox hbox-tip">Minuscules, chiffres et <code>_</code> uniquement. Ex : <code>porte_entree</code>, <code>backup_ovh</code>.</div>' +
+    '<p>Une fois la notification créée, garde-le : si tu le changes, change aussi l\'appel dans Home Assistant ou Proxmox.</p>',
 };
 
 window.BP_HELP["send_mode"] = {
@@ -133,7 +133,7 @@ window.BP_HELP["webhook_secret"] = {
 };
 
 window.BP_HELP["fields"] = {
-  title: "Champs (fields)",
+  title: "Champs",
   html:
     '<p>Des <b>cases</b> affichées en grille dans l\'embed Discord (nom + valeur). Idéal pour présenter plusieurs infos proprement.</p>' +
     '<p>Le nom et la valeur acceptent les placeholders (<code>{state:...}</code>, <code>{var:...}</code>).</p>',

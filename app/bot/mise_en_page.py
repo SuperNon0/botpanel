@@ -24,7 +24,9 @@ Resoudre = Callable[[str], Awaitable[str]]
 
 
 def _couper(texte: str, limite: int) -> str:
-    return texte if len(texte) <= limite else texte[:max(0, limite - 1)].rstrip() + "…"
+    if len(texte) <= limite:
+        return texte
+    return texte[:limite - 1].rstrip() + "…" if limite > 0 else ""
 
 
 def texte_des_champs(champs: list[tuple[str, str, bool]]) -> str:
@@ -94,7 +96,7 @@ async def construire(
 
     def texte(contenu: str) -> ui.TextDisplay | None:
         nonlocal reste
-        contenu = _couper(contenu.strip(), max(0, reste))
+        contenu = _couper(contenu.strip(), reste)
         if not contenu:
             return None                             # Discord refuse un texte vide
         reste -= len(contenu)
