@@ -27,12 +27,15 @@
 /* BotPanel — animations d'entrée (progressive enhancement).
    Pose la classe .bp-in (fondu + glissement) sur les blocs principaux, en
    décalé. Ne cache jamais rien : les keyframes finissent à opacity:1, et si
-   JS ne tourne pas, la page s'affiche normalement. Désactivé si l'utilisateur
-   préfère réduire les animations. */
+   JS ne tourne pas, la page s'affiche normalement. Très court (la page doit
+   paraître immédiate), absent sur « Retour » et si l'appareil demande moins
+   d'animations. */
 (function () {
   try {
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduce) return;
+    var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+    if (nav && nav.type === "back_forward") return;
 
     function reveal() {
       var sel = "main > .page-header, main .card, main .fl-card, main > section";
@@ -41,7 +44,7 @@
       els.forEach(function (el) {
         if (el.dataset.bpIn) return;      // évite le double passage
         el.dataset.bpIn = "1";
-        el.style.animationDelay = Math.min(i * 55, 380) + "ms";
+        el.style.animationDelay = Math.min(i * 20, 100) + "ms";
         el.classList.add("bp-in");
         i++;
       });

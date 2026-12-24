@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
 
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -30,8 +28,9 @@ from app.api.routes import (
 from app import cles_api
 from app import kit as K
 from app import passerelle as P
-from app import refus
+from app import refus, statique
 from app.config import settings
+from app.statique import Compression, FichiersStatiques
 
 logger = logging.getLogger(__name__)
 
@@ -171,6 +170,7 @@ def create_app() -> FastAPI:
     # connexion (passerelle Authentik), puis redirection vers l'assistant de config.
     app.add_middleware(BaseHTTPMiddleware, dispatch=_auth_guard)
     app.add_middleware(BaseHTTPMiddleware, dispatch=_setup_guard)
+    app.add_middleware(Compression)
 
     # --- API ---
     app.include_router(auth_routes.router, prefix="/api/auth", tags=["auth"])
@@ -191,9 +191,7 @@ def create_app() -> FastAPI:
     app.include_router(web.router, tags=["web"])
 
     # --- Assets statiques ---
-    static_dir = Path(__file__).resolve().parent.parent / "web" / "static"
-    if static_dir.exists():
-        app.mount("/static", StaticFiles(directory=static_dir), name="static")
+    app.mount("/static", FichiersStatiques(directory=statique.DOSSIER), name="static")
 
     @app.get("/", include_in_schema=False)
     async def _root() -> RedirectResponse:

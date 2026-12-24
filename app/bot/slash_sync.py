@@ -14,6 +14,7 @@ import asyncio
 import json
 import logging
 
+import aiohttp
 import discord
 from discord import app_commands
 
@@ -532,6 +533,7 @@ async def _sync_slash_commands(bot_: discord.Client) -> bool:
             len(synced), settings.discord_guild_id, names,
         )
         return True
-    except discord.HTTPException as exc:
+    # Refus de Discord, mais aussi coupure reseau : la commande reste enregistree ici.
+    except (discord.DiscordException, aiohttp.ClientError, OSError, asyncio.TimeoutError) as exc:
         logger.error("Commandes slash non synchronisées avec Discord : %s", exc)
         return False

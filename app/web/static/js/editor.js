@@ -27,10 +27,10 @@ function hexToInt(h) {
 }
 
 function formatTsFr(d) {
-  const months = ["janvier","fevrier","mars","avril","mai","juin",
-                  "juillet","aout","septembre","octobre","novembre","decembre"];
+  const months = ["janvier","février","mars","avril","mai","juin",
+                  "juillet","août","septembre","octobre","novembre","décembre"];
   const pad = n => String(n).padStart(2, "0");
-  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()} a ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()} à ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 // Couleurs des boutons Discord (apercu)
@@ -48,11 +48,39 @@ function hasHaPlaceholder(...parts) {
   return parts.some(s => HA_PLACEHOLDER_RE.test(s || ""));
 }
 
+// ---- Valeurs Home Assistant dans l'aperçu ----
+// Le serveur résout les textes entiers. Pendant la frappe, on garde les dernières valeurs
+// connues à leur place : l'aperçu suit chaque lettre sans attendre la réponse suivante.
+const VALEUR_RE = /\{\{[\s\S]*?\}\}|\{(?:state|attr|unit):[^{}]*\}/g;
+const _textesResolus = new Map();   // texte tapé → texte résolu
+const _valeursHa = new Map();       // {state:…} → valeur
+
+function retenirValeurs(brut, resolu) {
+  if (!hasHaPlaceholder(brut) || resolu == null) return;
+  _textesResolus.set(brut, resolu);
+  const cles = brut.match(VALEUR_RE) || [];
+  const fixes = brut.split(VALEUR_RE);
+  if (!resolu.startsWith(fixes[0])) return;
+  let pos = fixes[0].length;
+  for (let i = 0; i < cles.length; i++) {
+    const suite = fixes[i + 1];
+    const fin = suite ? resolu.indexOf(suite, pos) : (i === cles.length - 1 ? resolu.length : pos);
+    if (fin < 0) return;
+    _valeursHa.set(cles[i], resolu.slice(pos, fin));
+    pos = fin + suite.length;
+  }
+}
+function avecValeurs(brut) {
+  if (!hasHaPlaceholder(brut)) return brut || "";
+  if (_textesResolus.has(brut)) return _textesResolus.get(brut);
+  return brut.replace(VALEUR_RE, c => _valeursHa.get(c) ?? c);
+}
+
 // Voyant d'etat de l'apercu (valeurs HA en direct / HA injoignable)
 function setResolveStatus(el, kind) {
   if (!el) return;
   const [cls, txt] =
-    kind === "ok"      ? ["ok", "valeurs Home Assistant en direct"] :
+    kind === "ok"      ? ["ok", "valeurs HA en direct"] :
     kind === "loading" ? ["wait", "récupération…"] :
     kind === "err"     ? ["err", "Home Assistant injoignable"] :
                          ["off", "aucune entité HA"];
@@ -80,9 +108,10 @@ function previewButtonsHtml(buttons, extra) {
 // Selecteur d'entites Home Assistant (modal)
 // ============================================================
 let _haEntities = null;
+let _haErreur = "";
 async function loadEntities() {
-  if (_haEntities) return _haEntities;
-  try { _haEntities = await API.get("/ha/entities"); } catch { _haEntities = []; }
+  try { _haEntities = await API.uneFois("/ha/entities"); _haErreur = ""; }
+  catch (e) { _haEntities = []; _haErreur = e.message; }
   return _haEntities;
 }
 
@@ -133,10 +162,10 @@ function _entEls() {
   wrap.innerHTML = `
     <div class="ent-modal-box">
       <div class="ent-modal-head">
-        <strong>Choisir une entite Home Assistant</strong>
+        <strong>Choisir une entité Home Assistant</strong>
         <button type="button" class="btn btn-secondary btn-small" data-ent-close>Fermer</button>
       </div>
-      <input type="text" class="form-input" data-ent-search placeholder="Filtrer par nom ou entity_id...">
+      <input type="text" class="form-input" data-ent-search placeholder="Filtrer par nom ou entity_id…">
       <div class="ent-domain-bar" data-ent-bar></div>
       <div class="ent-modal-list" data-ent-list></div>
       <div class="form-hint" data-ent-hint style="margin-top:0.5rem;"></div>
@@ -204,12 +233,11 @@ function _renderDomainBar() {
 }
 
 function _renderEntList(filter) {
-  const q = (filter || "").toLowerCase();
+  const q = norm(filter);
   const counts = _domainCounts();
   const matches = (_haEntities || []).filter(e =>
     (_entDomain === null || _bucketOf(e, counts) === _entDomain) &&
-    (!q || e.entity_id.toLowerCase().includes(q) ||
-      (e.friendly_name || "").toLowerCase().includes(q)));
+    (!q || e.entity_id.toLowerCase().includes(q) || norm(e.friendly_name).includes(q)));
 
   // Regroupe par bucket (les petits domaines sont fondus dans « Divers »).
   const groups = {};
@@ -242,16 +270,21 @@ function _renderEntList(filter) {
       </div>`;
     }
   }
-  _entEls().list.innerHTML = html || `<div class="empty-state">Aucune entité</div>`;
+  _entEls().list.innerHTML = html
+    || `<div class="empty-state">${_haErreur ? "Home Assistant injoignable : réessaie dans un instant." : "Aucune entité"}</div>`;
 }
 
 async function openEntityPicker(onPick, hint) {
   const els = _entEls();
   _entOnPick = onPick;
-  els.hint.textContent = hint || "Clique sur une entite pour l'inserer.";
+  els.hint.textContent = hint || "Clique sur une entité pour l'insérer.";
   els.search.value = "";
   _entDomain = null;
   els.root.classList.add("open");
+  if (!_haEntities || !_haEntities.length) {
+    els.bar.innerHTML = "";
+    els.list.innerHTML = `<div class="empty-state">Chargement des entités…</div>`;
+  }
   await loadEntities();
   _renderDomainBar();
   _renderEntList("");
@@ -266,15 +299,14 @@ function closeEntityPicker() {
 // Ouvre le selecteur et insere {state:<entite>|--} a la position du curseur.
 function pickEntityInto(inputEl) {
   openEntityPicker((eid) => insertAtCursor(inputEl, `{state:${eid}|--}`),
-    "L'entite sera inseree comme {state:...|--} (sa valeur en direct).");
+    "L'entité est insérée comme {state:…|--} : sa valeur en direct.");
 }
 
 // ============================================================
 // Presets de couleurs : pastilles cliquables + « enregistrer comme preset »
 // ============================================================
-async function bindColorPresets(colorInput, container) {
+function bindColorPresets(colorInput, container) {
   let presets = [];
-  try { presets = await API.get("/settings/colors"); } catch { presets = []; }
 
   function render() {
     const cur = (colorInput.value || "").toLowerCase();
@@ -307,6 +339,7 @@ async function bindColorPresets(colorInput, container) {
   colorInput.addEventListener("input", render);
   colorInput.addEventListener("change", render);
   render();
+  API.voir("/settings/colors", (d) => { presets = d; render(); }).catch(() => { /* pastilles en moins */ });
 }
 
 // ============================================================
@@ -320,11 +353,13 @@ const GENRES_SALON = { text: "Texte", announcement: "Annonces", forum: "Forum" }
 //   opts.genres  : genres proposés à la création (défaut texte + annonces)
 //   opts.onForum : appelé avec le salon si on crée un forum depuis ce menu
 async function bindChannelSelect(sel, idInput, emptyLabel, opts = {}) {
-  const [presets, botCh] = await Promise.all([
-    API.get("/settings/channels").catch(() => []),
-    API.get("/discord/channels").catch(() => []),
-  ]);
+  let presets = [], botCh = [];
   const opt = (c) => `<option value="${esc(c.id)}"># ${esc(c.name)}${c.category ? " — " + esc(c.category) : ""}</option>`;
+  // Le champ ID fait foi : le menu montre le salon correspondant, s'il est connu.
+  const syncSel = () => {
+    const v = idInput.value.trim();
+    sel.value = v && [...sel.options].some(o => o.value === v) ? v : "";
+  };
   const dessiner = () => {
     const out = [`<option value="">${esc(emptyLabel || "— choisir —")}</option>`];
     if (presets.length) {
@@ -339,11 +374,7 @@ async function bindChannelSelect(sel, idInput, emptyLabel, opts = {}) {
     }
     out.push(`<option value="${NOUVEAU_SALON}">+ Nouveau salon…</option>`);
     sel.innerHTML = out.join("");
-  };
-  dessiner();
-  const syncSel = () => {
-    const v = idInput.value.trim();
-    sel.value = v && [...sel.options].some(o => o.value === v) ? v : "";
+    syncSel();
   };
   sel.addEventListener("change", async () => {
     if (sel.value === NOUVEAU_SALON) {
@@ -356,11 +387,16 @@ async function bindChannelSelect(sel, idInput, emptyLabel, opts = {}) {
       dessiner();
       sel.value = salon.id;
     }
-    if (sel.value) idInput.value = sel.value;
+    idInput.value = sel.value;
     idInput.dispatchEvent(new Event("input", { bubbles: true }));
   });
   idInput.addEventListener("input", syncSel);
-  if (idInput.value) sel.value = idInput.value;
+  dessiner();
+  // Salons connus tout de suite (gardés dans l'onglet), puis la liste fraîche.
+  await Promise.allSettled([
+    API.voir("/settings/channels", (d) => { presets = d; dessiner(); }),
+    API.voir("/discord/channels", (d) => { botCh = d; dessiner(); }),
+  ]);
 }
 
 // Fenêtre « Nouveau salon » : nom, genre, catégorie (ou nouvelle), place.
@@ -587,6 +623,42 @@ function isButtonComplete(b) {
   return (b.action || "ha") === "ha" ? !!(b.ha_service || "").trim() : !!(b.url || "").trim();
 }
 
+// Ce qui manque à un bouton, en une phrase ("" s'il est complet). Un bouton encore
+// vierge (juste ajouté, rien de rempli) compte aussi : il ne doit pas disparaître sans rien dire.
+function manqueAuBouton(b) {
+  const action = b.action || "ha";
+  if (!(b.label || "").trim()) return "il manque son texte";
+  if (action === "ha" && !(b.ha_service || "").trim()) return "choisis une action Home Assistant (ou retire-le)";
+  if (action !== "ha" && !(b.url || "").trim()) return "il manque son adresse";
+  if (action !== "link" && !jsonCorrect(b.ha_data_json, action === "ha")) return "ses données ne sont pas du JSON correct";
+  return "";
+}
+
+// Données au format JSON, ou vide (`objet` : {"clé": valeur} obligatoire, pour Home
+// Assistant). Sans ce contrôle, le bot ignore un JSON faux sans rien dire.
+function jsonCorrect(texte, objet) {
+  const t = (texte || "").trim();
+  if (!t) return true;
+  try {
+    const v = JSON.parse(t);
+    return !objet || (!!v && typeof v === "object" && !Array.isArray(v));
+  } catch { return false; }
+}
+
+// Vérifie les boutons avant d'enregistrer ou de tester. Affiche le premier souci,
+// montre le bouton concerné et renvoie false.
+function boutonsPrets(list, container) {
+  for (const [i, b] of (list || []).entries()) {
+    const manque = manqueAuBouton(b);
+    if (!manque) continue;
+    toast(`Bouton ${i + 1}${(b.label || "").trim() ? ` « ${b.label.trim()} »` : ""} : ${manque}.`, "error");
+    const row = container && container.querySelector(`[data-bidx="${i}"]`);
+    if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
+    return false;
+  }
+  return true;
+}
+
 // Nettoie un bouton avant envoi a l'API (champs vides -> null, champs inutiles retires).
 function cleanHaButton(b) {
   const action = b.action || "ha";
@@ -608,13 +680,47 @@ function cleanHaButton(b) {
   return out;
 }
 
-function cleanHaButtons(list) {
-  return (list || []).filter(isButtonComplete).map(cleanHaButton);
+// `avecId` : notifications seulement (0 = bouton nouveau). L'id garde les clics des
+// messages déjà envoyés, même si les boutons sont réordonnés ou retirés.
+function cleanHaButtons(list, avecId) {
+  return (list || []).filter(isButtonComplete)
+    .map(b => (avecId ? { ...cleanHaButton(b), id: b.id || 0 } : cleanHaButton(b)));
 }
 
 // ============================================================
-// Pages liste : regroupement repliable (meme rendu que les notifications)
+// Pages liste : regroupement repliable (notifications, commandes, monitoring)
 // ============================================================
+// Affiche tout de suite la dernière liste connue, puis la fraîche (API.voir).
+// Serveur injoignable : la liste déjà affichée reste, avec un message.
+async function chargerListe(root, chemin, dessiner) {
+  try {
+    await API.voir(chemin, dessiner);
+  } catch (e) {
+    if (root.querySelector(".group-card, .empty-title")) { toast(e.message, "error"); return; }
+    root.innerHTML = `<div class="card"><div class="empty-state">${esc(e.message)}
+      <div class="empty-cta"><button type="button" class="btn btn-secondary btn-small" data-reessayer>Réessayer</button></div></div></div>`;
+    root.querySelector("[data-reessayer]").addEventListener("click", () => location.reload());
+  }
+}
+
+// Retour d'un éditeur (/notifications#r-12) : on revient sur la ligne, sans chercher où on était.
+// Refait si la liste fraîche remplace la liste gardée dans les secondes qui suivent.
+const ligneVoulue = /^#r-\d+$/.test(location.hash) ? { id: location.hash.slice(1), fin: Date.now() + 2500 } : null;
+function montrerLigne(root) {
+  if (!ligneVoulue || Date.now() > ligneVoulue.fin) return;
+  const ligne = root.querySelector(`#${ligneVoulue.id}`);
+  if (!ligne) return;
+  const groupe = ligne.closest("details");
+  if (groupe) groupe.open = true;
+  ligne.classList.add("bp-ici");
+  ligne.scrollIntoView({ block: "center" });
+  if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+}
+
+function lireGroupes(cle) {
+  try { return new Set(JSON.parse(localStorage.getItem(cle) || "[]")); } catch { return new Set(); }
+}
+
 function renderGroupedList(root, items, groupOf, rowHtml, storageKey) {
   const byGroup = new Map();
   for (const it of items) {
@@ -625,12 +731,9 @@ function renderGroupedList(root, items, groupOf, rowHtml, storageKey) {
   const names = [...byGroup.keys()].sort((a, b) => {
     if (a === "" && b !== "") return 1;
     if (b === "" && a !== "") return -1;
-    return a.localeCompare(b);
+    return a.localeCompare(b, "fr", { sensitivity: "base", numeric: true });
   });
-
-  let closed;
-  try { closed = new Set(JSON.parse(localStorage.getItem(storageKey) || "[]")); }
-  catch { closed = new Set(); }
+  const closed = lireGroupes(storageKey);
 
   root.innerHTML = names.map(name => {
     const list = byGroup.get(name);
@@ -645,11 +748,11 @@ function renderGroupedList(root, items, groupOf, rowHtml, storageKey) {
       </details>`;
   }).join("");
 
+  montrerLigne(root);
   root.querySelectorAll("details.group-card").forEach(d => {
     d.addEventListener("toggle", () => {
-      let set;
-      try { set = new Set(JSON.parse(localStorage.getItem(storageKey) || "[]")); }
-      catch { set = new Set(); }
+      if (root.classList.contains("bp-recherche")) return;  // ouvert par la recherche (ux.js)
+      const set = lireGroupes(storageKey);
       if (d.open) set.delete(d.dataset.group); else set.add(d.dataset.group);
       try { localStorage.setItem(storageKey, JSON.stringify([...set])); } catch { /* ignore */ }
     });

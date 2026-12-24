@@ -26,6 +26,7 @@ const ACTION_META = {
   script:       { label: "Script",       cls: "tag-green" },
   scene:        { label: "Scène",        cls: "tag-orange" },
   notification: { label: "Notification", cls: "tag-purple" },
+  webhook:      { label: "Webhook",      cls: "tag-orange" },
 };
 
 // Resume lisible de ce que fait la commande
@@ -33,9 +34,11 @@ function actionSummary(c) {
   if (c.action_type === "service") return [c.ha_service, c.ha_entity_id].filter(Boolean).join(" → ");
   if (c.action_type === "script" || c.action_type === "scene") return c.ha_entity_id || "";
   if (c.action_type === "notification") return c.notification_slug || "";
+  if (c.action_type === "webhook") return (c.url || "").replace(/^https?:\/\//i, "").split("?")[0];
   return "";
 }
 
+const root = document.getElementById("groups-root");
 let _cmds = [];
 
 function rowHtml(c) {
@@ -43,80 +46,72 @@ function rowHtml(c) {
   const summary = actionSummary(c);
   const nb = (c.buttons || []).length;
   return `
-    <div class="card-row">
+    <div class="card-row" id="r-${c.id}">
       <div>
         <div>
           <code>/${esc(c.name)}</code>
           <button type="button" class="tag mini-toggle ${c.enabled ? "tag-green" : "tag-muted"}" data-toggle="${c.id}"
-                  title="Cliquer pour ${c.enabled ? "désactiver" : "activer"}">${c.enabled ? "ON" : "OFF"}</button>
+                  aria-pressed="${c.enabled}" title="${c.enabled ? "Désactiver" : "Activer"}">${c.enabled ? "Active" : "Arrêtée"}</button>
         </div>
         <div class="card-row-meta">
           ${esc(c.description)}
           &nbsp;&middot;&nbsp;<span class="tag ${meta.cls}">${esc(meta.label)}</span>
           ${summary ? `&nbsp;<code>${esc(summary)}</code>` : ""}
           ${nb ? `&nbsp;&middot;&nbsp;${nb} bouton${nb > 1 ? "s" : ""}` : ""}
-          ${c.response_ephemeral ? "" : '&nbsp;<span class="tag tag-muted">PUBLIC</span>'}
+          ${c.response_ephemeral ? "" : '&nbsp;<span class="tag tag-muted">Public</span>'}
         </div>
       </div>
       <div class="row-actions">
-        <button class="btn btn-purple btn-small" data-test="${c.id}">Tester</button>
+        <button type="button" class="btn btn-purple btn-small" data-test="${c.id}" title="Essayer la commande ici">Tester</button>
         <a class="btn btn-edit btn-small" href="/commands/${c.id}">Éditer</a>
         ${rowMenuHtml(c.id)}
       </div>
     </div>`;
 }
 
-async function loadCommands() {
-  const root = document.getElementById("groups-root");
-  const quota = document.getElementById("quota");
-  try {
-    const [cmds, q] = await Promise.all([API.get("/commands"), API.get("/commands/quota")]);
-    _cmds = cmds;
-    quota.textContent = `${q.used} / ${q.max}`;
-
-    if (cmds.length === 0) {
-      root.innerHTML = `<div class="card">` + emptyBox(ICONS.slash, "Aucune commande",
-        "Ajoute une commande slash Discord : afficher une valeur HA, allumer une lumière, lancer un script…",
-        '<a class="btn btn-primary btn-small" href="/commands/new">+ Nouvelle commande</a>') + `</div>`;
-      return;
-    }
-
-    renderGroupedList(root, cmds, c => c.list_group, rowHtml, "bp_cmd_groups_closed");
-  } catch (e) {
-    root.innerHTML = `<div class="card"><div class="empty-state">Erreur : ${esc(e.message)}</div></div>`;
+function dessiner(cmds) {
+  _cmds = cmds;
+  document.getElementById("quota").textContent = `${cmds.length} / 100`;
+  if (!cmds.length) {
+    root.innerHTML = `<div class="card">` + emptyBox(ICONS.slash, "Aucune commande",
+      "Ajoute une commande slash Discord : afficher une valeur HA, allumer une lumière, lancer un script…",
+      '<a class="btn btn-primary btn-small" href="/commands/new">+ Nouvelle commande</a>') + `</div>`;
+    return;
   }
+  renderGroupedList(root, cmds, c => c.list_group, rowHtml, "bp_cmd_groups_closed");
 }
 
-document.getElementById("groups-root").addEventListener("click", async (e) => {
+const charger = () => chargerListe(root, "/commands", dessiner);
+
+root.addEventListener("click", (e) => {
   const t = e.target.closest("[data-toggle],[data-test],[data-dup],[data-del]");
   if (!t) return;
-  try {
+  const c = _cmds.find(x => x.id === +(t.dataset.toggle || t.dataset.test || t.dataset.dup || t.dataset.del));
+  if (!c) return;
+  occupe(t, async () => {
     if (t.dataset.toggle) {
-      const c = _cmds.find(x => x.id === +t.dataset.toggle);
-      if (!c) return;
       const { id, ...payload } = c;
-      await API.put(`/commands/${id}`, { ...payload, enabled: !c.enabled });
-      toast(c.enabled ? `/${c.name} désactivée` : `/${c.name} activée`);
-      loadCommands();
+      const r = await API.put(`/commands/${id}`, { ...payload, enabled: !c.enabled });
+      if (r && r.avertissement) toast(r.avertissement, "error");
+      else toast(c.enabled ? `/${c.name} arrêtée.` : `/${c.name} active.`);
+      await charger();
     } else if (t.dataset.test) {
-      const c = _cmds.find(x => x.id === +t.dataset.test);
-      const warn = c && c.action_type !== "message" ? "\nL'action sera VRAIMENT exécutée." : "";
-      if (!await confirmBox(`Tester /${c ? c.name : ""} ?${warn}`)) return;
-      const r = await API.post(`/commands/${t.dataset.test}/test`);
-      toast("OK — réponse : " + (r.message || r.title || "(vide)").slice(0, 120));
+      const warn = c.action_type !== "message" ? "\nL'action sera VRAIMENT exécutée." : "";
+      if (!await confirmBox(`Tester /${c.name} ?${warn}`)) return;
+      const r = await API.post(`/commands/${c.id}/test`);
+      toast("Réponse : " + (r.message || r.title || "(vide)").slice(0, 120));
     } else if (t.dataset.dup) {
-      const copy = await API.post(`/commands/${t.dataset.dup}/duplicate`);
-      toast(`Clonée en /${copy.name} (désactivée)`);
-      window.location.href = `/commands/${copy.id}`;
+      const copie = await API.post(`/commands/${c.id}/duplicate`);
+      allerAvec(`Clonée en /${copie.name}, arrêtée pour l'instant.`, `/commands/${copie.id}`);
     } else if (t.dataset.del) {
-      if (!await confirmBox("Supprimer cette commande ?")) return;
-      await API.del(`/commands/${t.dataset.del}`);
-      toast("Commande supprimée");
-      loadCommands();
+      if (!await confirmBox(`Supprimer /${c.name} ?`)) return;
+      await API.del(`/commands/${c.id}`);
+      toast("Commande supprimée.");
+      await charger();
     }
-  } catch (err) { toast(err.message, "error"); }
+  });
 });
 
-loadCommands();
+charger();
 </script>
 {% endblock %}

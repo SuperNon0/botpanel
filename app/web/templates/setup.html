@@ -98,8 +98,8 @@
   </div>
 </main>
 
-<script src="/static/js/help-content.js?v=7"></script>
-<script src="/static/js/help.js?v=3"></script>
+<script src="{{ statique('js/help-content.js') }}"></script>
+<script src="{{ statique('js/help.js') }}"></script>
 <script>
 const form = document.getElementById("setup-form");
 const saveBtn = document.getElementById("save-btn");
@@ -113,11 +113,14 @@ function showToast(msg, kind) {
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const fd = new FormData(form);
+  // Les ID Discord restent du texte : en nombre, JavaScript arrondit les derniers
+  // chiffres (18 ou 19 chiffres) et le bot chercherait un salon qui n'existe pas.
+  const id = (nom) => { const v = (fd.get(nom) || "").trim(); return /^\d{5,32}$/.test(v) ? v : ""; };
   const payload = {
     discord_token: (fd.get("discord_token") || "").trim(),
-    discord_guild_id: parseInt(fd.get("discord_guild_id") || "0", 10),
-    discord_default_channel_id: parseInt(fd.get("discord_default_channel_id") || "0", 10),
-    discord_monitoring_channel_id: parseInt(fd.get("discord_monitoring_channel_id") || "0", 10),
+    discord_guild_id: id("discord_guild_id"),
+    discord_default_channel_id: id("discord_default_channel_id"),
+    discord_monitoring_channel_id: id("discord_monitoring_channel_id"),
     ha_base_url: (fd.get("ha_base_url") || "").trim(),
     ha_token: (fd.get("ha_token") || "").trim(),
     api_port: parseInt(fd.get("api_port") || "8080", 10),
@@ -140,7 +143,7 @@ form.addEventListener("submit", async (e) => {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || ("Erreur " + res.status));
+      throw new Error(typeof err.detail === "string" ? err.detail : "Vérifie les champs (erreur " + res.status + ").");
     }
   } catch (err) {
     saveBtn.disabled = false;

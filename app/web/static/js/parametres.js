@@ -18,7 +18,8 @@
 
   function ilYa(iso) {
     if (!iso) return "";
-    const d = new Date(/Z|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso.replace(" ", "T") + "Z");
+    const d = dateDe(iso);
+    if (!d) return "";
     const s = Math.max(0, (Date.now() - d.getTime()) / 1000);
     if (s < 60) return "à l'instant";
     if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
@@ -196,7 +197,7 @@
         <form class="form">
           <label class="lbl" for="bp-cle-nom">Nom</label>
           <input class="input" id="bp-cle-nom" maxlength="60" placeholder="Passerelle, Home Assistant, Proxmox…" autocomplete="off" required>
-          <div class="lbl">Droits ${q("Droits", "Notifications : envoyer (/api/notify), lister et créer des notifications. Monitoring : les adresses de monitoring. Home Assistant et Proxmox : état, déclenchement, webhook Proxmox.")}</div>
+          <div class="lbl">Droits ${q("Droits", "Notifications : envoyer une notification et lire leur liste. Monitoring : les adresses de monitoring. Home Assistant et Proxmox : état, déclenchement, webhook Proxmox.")}</div>
           ${data.droits.map((d) => `<div class="reg-l"><div class="tx"><b>${esc(d.titre)}</b></div><input type="checkbox" class="sw" name="droit" value="${esc(d.id)}" checked aria-label="${esc(d.titre)}"></div>`).join("")}
           <div class="conf"><div class="bts"><button type="button" class="btn" data-non>Annuler</button>
           <button type="submit" class="btn pri">Créer la clé</button></div></div>
@@ -218,8 +219,8 @@
       try {
         const d = await API.get(`/cles/${id}/appels?n=10`);
         const k = d.fiche;
-        const appels = d.appels.length ? d.appels.map((a) => `${a.quand.slice(5, 16)} · ${a.methode} ${a.chemin} → ${a.statut}`).join("\n") : "Aucun appel.";
-        E.bulles[`bp-cle-${id}`] = { t: k.nom, d: `Droits : ${nomsDroits(k)}. Clé commençant par ${k.debut}…, créée le ${k.cree_le.slice(0, 10)}. Limite : ${data.limite} appels par minute.`, k: "10 derniers appels", pre: appels };
+        const appels = d.appels.length ? d.appels.map((a) => `${dateCourte(a.quand)} · ${a.methode} ${a.chemin} → ${a.statut}`).join("\n") : "Aucun appel.";
+        E.bulles[`bp-cle-${id}`] = { t: k.nom, d: `Droits : ${nomsDroits(k)}. Clé commençant par ${k.debut}…, créée le ${(dateDe(k.cree_le) || new Date()).toLocaleDateString("fr-FR")}. Limite : ${data.limite} appels par minute.`, k: "10 derniers appels", pre: appels };
         bouton.dataset.q = `bp-cle-${id}`;
         if (E.ouvrirBulle) E.ouvrirBulle(bouton); else toast(`Droits : ${nomsDroits(k)}`);
       } catch (err) { erreur(err); }
