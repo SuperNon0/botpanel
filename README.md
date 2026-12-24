@@ -8,12 +8,14 @@ Bot Discord × Home Assistant, administré depuis un site web dédié.
 Hébergé dans un conteneur LXC Proxmox.
 
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
-![discord.py 2.4](https://img.shields.io/badge/discord.py-2.4-5865F2)
+![discord.py 2.7](https://img.shields.io/badge/discord.py-2.7-5865F2)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688)
 
 ## Fonctionnalités
 
 - **Notifications Discord** configurables depuis le site — HA n'a qu'un seul appel à faire (`rest_command.bot_discord` avec `id: <slug>`)
+- **Création rapide** (2.6.0) : un titre et un message suffisent. Une nouvelle notification reprend le salon, la couleur et le rangement de la dernière, son identifiant vient du titre, et le reste est replié
+- **Messages enrichis** (2.6.0) : plusieurs images en mosaïque, séparateurs, textes avec une petite image ou un bouton à droite, le tout dans l'ordre voulu (Components V2 de Discord). Les notifications existantes restent classiques
 - **Trois modes d'envoi** par notification : *Direct* (channel texte), *Thread* (fil dans un channel texte, regroupé par groupe), *Forum* (post dans un channel forum Discord)
 - **Boutons interactifs** (persistants, survivent au timeout 15 min et aux redémarrages) : Supprimer, Snooze, et boutons d'action au choix : **service Home Assistant**, **lien** (ouvre une page, ex. `{var:lien}`) ou **webhook** (BotPanel appelle ton site, signé HMAC) — voir [Boutons lien et webhook](#boutons-lien-et-webhook)
 - **Discret, normal ou important** (2.5.0) : réglé une fois par notification. *Discret* arrive sans sonner ; *normal* suit les réglages Discord du salon ; *important* mentionne la personne choisie, sinon le propriétaire du serveur
@@ -25,9 +27,9 @@ Hébergé dans un conteneur LXC Proxmox.
 - **Templates dans les champs** : syntaxe BotPanel (`{state:sensor.x}`, `{attr:sensor.x:attr}`, `{unit:sensor.x}`) et Jinja HA natif (`{{ states('...') }}`, `{{ state_attr(...) }}`)
 - **Texte dynamique via l'API** : variables `{var:nom}` (avec valeur par défaut `{var:nom|défaut}`) remplies par n'importe quel projet — voir [docs/API.md](docs/API.md)
 - **Images** : miniature (petite) et **grande image** (affiche), toutes deux compatibles avec les variables — idéal pour une affiche de film/série envoyée dynamiquement (Sonarr, Radarr…)
-- **Création de salons Discord depuis le panel** : « + Nouveau salon… » au bas de la liste des salons (éditeurs de notification et de monitoring) et « + Nouveau forum… » dans le mode Forum créent le salon sur Discord (texte, annonces ou forum), rangé dans la catégorie voulue (ou une nouvelle) à la place voulue, puis le sélectionnent ; aussi dans **Paramètres → Channels Discord** et par l'outil Claude `create_channel`. Les fils et posts de forum se créent tout seuls au premier envoi. Le bot a besoin de la permission **Gérer les salons**
+- **Création de salons Discord depuis le panel** : « + Nouveau salon… » au bas de la liste des salons (éditeurs de notification et de monitoring) crée le salon sur Discord (texte, annonces ou forum), rangé dans la catégorie voulue (ou une nouvelle) à la place voulue, puis le sélectionne ; aussi dans **Paramètres → Channels Discord** et par l'outil Claude `create_channel`. Les fils et posts de forum se créent tout seuls au premier envoi. Le bot a besoin de la permission **Gérer les salons**
 - **Autocomplétion live** des entités HA, services HA et channels Discord dans tous les formulaires
-- **Panel de la Passerelle** (version 2.5.0) : BotPanel embarque le kit commun des sites de Noë. La page **Paramètres** (`/parametres`) montre les sections communes (Mise à jour, Mes données, Claude, Apparence, Mon compte, Sur le téléphone…) et celles de BotPanel (Général, Couleurs, Channels Discord, Intégrations) — voir [Panel de la Passerelle](#panel-de-la-passerelle)
+- **Panel de la Passerelle** (version 2.6.0) : BotPanel embarque le kit commun des sites de Noë. La page **Paramètres** (`/parametres`) montre les sections communes (Mise à jour, Mes données, Claude, Apparence, Mon compte, Sur le téléphone…) et celles de BotPanel (Général, Couleurs, Channels Discord, Intégrations) — voir [Panel de la Passerelle](#panel-de-la-passerelle)
 - **Clés par appareil** : chaque machine (Passerelle, Home Assistant, Proxmox…) a sa propre clé `bp_…`, avec ses droits, son journal d'appels et une limite de 120 appels par minute ; révocable à tout moment dans **Paramètres → Intégrations → Appareils connectés** — voir [Clés par appareil](#clés-par-appareil)
 - **Surveillance de la Passerelle** : chaque minute, BotPanel ouvre `https://super-nono.cc/sante` par l'adresse publique (Cloudflare, tunnel, Authentik, hub). Après 5 échecs de suite (les coupures plus courtes sont les mises à jour et la sauvegarde du matin), il envoie la notification `passerelle_en_panne`, une seule fois par panne ; au retour, `passerelle_retablie` avec la durée, puis il donne le début et la fin de la panne au hub (`POST /api/botpanel/passerelle`, signé comme les boutons webhook). Un échec ne compte que si Discord répond (sinon c'est Internet qui est coupé) ; l'état est gardé en base, un redémarrage ne renvoie pas l'alerte. Les deux notifications se créent dans BotPanel (variables `{var:probleme}`, `{var:depuis}`, `{var:duree}`, `{var:lien}`) ; si elles manquent, un avertissement va dans le journal (`app/surveillance_passerelle.py`)
 - **Surveillance de Home Assistant et du monitoring** (2.5.0) : un message sur Discord quand Home Assistant ne répond plus depuis 5 minutes, un autre au retour avec la durée ; pareil pour un bloc de monitoring qui n'arrive plus à se mettre à jour (salon supprimé, permission retirée…). Une panne de Discord ou d'Internet n'est pas comptée, un redémarrage ne renvoie pas l'alerte. Rien à préparer : le message par défaut part dans le salon par défaut. Pour choisir le salon ou le texte, créer une notification avec le slug `ha_en_panne`, `ha_retabli` (variables `{var:probleme}`, `{var:depuis}`, `{var:duree}`, `{var:lien}`), `monitoring_en_panne` ou `monitoring_retabli` (en plus : `{var:bloc}`). Se coupe dans **Paramètres → Général → « Prévenir en cas de panne »** (`app/surveillance_ha.py`)
@@ -46,7 +48,7 @@ Hébergé dans un conteneur LXC Proxmox.
 
 Le site est l'interface d'administration du bot, accessible sur `http://IP_LXC:8080`. Il regroupe plusieurs sections : Accueil, Notifications, Commandes, Monitoring, Historique et Paramètres.
 
-> **Aide contextuelle** : partout où c'est utile, un petit **« ? »** ouvre une feuille d'explication (slug, mode d'envoi, placeholders, clé API, Claude, sauvegarde…), y compris l'intro de chaque page (Commandes, Monitoring, éditeurs), avec encadrés colorés et blocs de code copiables. Plus besoin d'une page Aide séparée (l'ancienne reste accessible sur `/aide` en secours).
+> **Aide contextuelle** : partout où c'est utile, un petit **« ? »** ouvre une feuille d'explication (identifiant, salon ou forum, placeholders, clé API, Claude, sauvegarde…), y compris l'intro de chaque page (Commandes, Monitoring, éditeurs), avec encadrés colorés et blocs de code copiables. Plus besoin d'une page Aide séparée (l'ancienne reste accessible sur `/aide` en secours).
 
 > **Animations** : apparitions en fondu et en cascade, boutons qui s'enfoncent au clic, focus clavier visible, `skeleton` de chargement (`static/js/anim.js` + `static/css/botpanel.css`). Tout est coupé si l'appareil demande de **réduire les animations** (`prefers-reduced-motion`).
 >
@@ -89,21 +91,27 @@ Sous chaque titre : le **dernier envoi**, le nombre d'envois, les clics et les �
 
 **« Sélectionner »** transforme la liste en choix (une ligne, ou tout un groupe). « Modifier » ouvre une feuille : salon ou forum, groupe, importance, couleur ; ce qui reste sur « Ne pas changer » n'est pas touché. Un **résumé** montre ce qui va changer, ligne par ligne, avant d'enregistrer ; tout est enregistré d'un coup, ou rien. Vers un forum, chaque notification garde son post (ou prend son titre), sauf si un post commun est donné.
 
-Le formulaire d'édition permet de configurer :
-- **Identification** : slug, channel Discord cible, **mode d'envoi** (Direct / Thread / Forum) et nom de groupe/post selon le mode. Si le salon n'existe pas encore : **« + Nouveau salon… »** en bas de la liste (ou **« + Nouveau forum… »** en mode Forum) ouvre une feuille : nom, type (texte, annonces, forum), catégorie (existante ou nouvelle) et place (au début, à la fin, ou après tel salon). Le salon est créé sur Discord et choisi tout de suite ; un forum créé depuis la liste des salons fait passer la notification en mode Forum
-- **Post du forum** (mode Forum) : un seul champ de recherche qui montre les posts actifs, puis ceux que Discord a **rangés** (2.5.0, 300 au plus). Un envoi rouvre un post rangé ; un nom inconnu crée un nouveau post
-- **Importance** : *Discret*, *Normal* ou *Important*, et **qui est mentionné** (personne, `@everyone`, `@here`, un rôle, une personne). Limite de discord.py 2.4 : un message discret qui **ouvre** un nouveau post de forum suit les réglages Discord ; les suivants sont silencieux
-- **Embed** : titre, message (Markdown), couleur (sélecteur + **pastilles de presets**, la pastille **＋** enregistre la couleur actuelle comme nouveau preset), icône, footer, horodatage
-- **Boutons** : cases "Supprimer" et "Snooze N min", plus des boutons d'action (texte + emoji, couleur, ordre ↑/↓) dont on choisit le **type** : *Home Assistant* (service, entité avec sélecteur 🔍, data JSON en option avancée), *Lien* (adresse à ouvrir, `{var:...}` accepté) ou *Webhook* (URL appelée au clic + données JSON envoyées). Case **« Demander « Tu es sûr ? » »** pour les actions risquées (garage, alarme, redémarrage)
-- **Champs** : fields Discord affichés en grille dans l'embed, avec templates d'états HA
+L'éditeur commence par **ce qu'il faut pour envoyer** ; le reste est replié, avec ce qu'il contient écrit à droite (« 3 champs », « Classique »…) :
+- **Où** : un seul menu pour les favoris, les salons et les forums. Un salon texte propose « Dans un fil », un forum demande le post. **« + Nouveau salon ou forum… »** ouvre une feuille (nom, type, catégorie, place) : le salon est créé sur Discord et choisi tout de suite. « Coller l'ID… » accepte aussi un fil existant
+- **Post du forum** : un seul champ de recherche qui montre les posts actifs, puis ceux que Discord a **rangés** (300 au plus). Un envoi rouvre un post rangé ; un nom inconnu crée un nouveau post ; **vide, le post prend le titre** de la notification
+- **Titre et message** (Markdown), avec **« + entité »** (valeur Home Assistant) et **« + variable »** (valeur donnée à l'envoi). L'**identifiant** (slug) est tiré du titre pour une nouvelle notification, sans doublon ; « Changer » permet de l'écrire soi-même. Il ne bouge plus une fois la notification créée
+- **Couleur** (sélecteur + **pastilles de presets**, la pastille **＋** enregistre la couleur actuelle)
+- **Importance** : *Discret*, *Normal* ou *Important*. **Qui est mentionné** (`@everyone`, `@here`, un rôle, une personne) n'apparaît que pour une notification importante, ou si une mention est déjà réglée
+- **Boutons** : cases « Supprimer » et « Snooze N min », plus des boutons d'action (texte + emoji, couleur, ordre ↑/↓) dont on choisit le **type** : *Home Assistant* (service, entité avec sélecteur 🔍, data JSON en option avancée), *Lien* (adresse à ouvrir, `{var:...}` accepté) ou *Webhook* (URL appelée au clic + données JSON envoyées). Case **« Demander « Tu es sûr ? » »** pour les actions risquées (garage, alarme, redémarrage)
+- **Champs** (replié) : nom + valeur, affichés en grille, avec valeurs Home Assistant
+- **Images et pied de message** (replié) : petite image, grande image, pied, date
+- **Mise en page** (replié) : *Classique* ou *Enrichie*, voir ci-dessous
+- **Rangement sur le site** (replié) : le groupe dans la liste, indépendant de Discord
 
-Un bouton d'action incomplet (service, adresse ou nom manquant) est signalé à l'enregistrement, au lieu de disparaître en silence.
+**Nouvelle notification** : elle reprend le salon (et le post ou le fil s'il est partagé), la couleur, le groupe, le pied, la date et les cases Supprimer / Snooze de la **dernière notification créée**. « Changer » en choisit une autre, ou les réglages de départ. L'importance, la mention, les textes et les boutons d'action ne sont jamais repris.
+
+**Mise en page enrichie** (2.6.0) : on ajoute des **textes** (avec, à droite, une petite image ou un des boutons), des **images** (1 à 10 adresses, en mosaïque) et des **séparateurs**, puis on range tous les blocs avec ↑ ↓, y compris « Titre et message », « Champs » et « Boutons ». L'aperçu range la mosaïque comme Discord et montre les titres (`#`, `##`, `###`) et les petites lignes (`-#`). Repasser en classique garde la première image. Limites de Discord : **pas de colonnes** ni de tableau, 40 éléments et 4000 caractères par message (au-delà, le texte est coupé à l'envoi ; trop d'éléments est refusé à l'enregistrement). Dans un message enrichi, **seule la mention choisie sonne** : un « @everyone » arrivé par une variable ne prévient personne. Rendu : `app/bot/mise_en_page.py` ; blocs gardés dans `notifications.blocks_json` (vide = classique).
 
 Un bouton d'action incomplet (service, adresse ou nom manquant) est signalé à l'enregistrement, au lieu de disparaître en silence.
 
 Un **aperçu live** du rendu Discord est affiché pendant l'édition. Un bouton "Tester" envoie la notification dans Discord sans sauvegarder.
 
-> **Coller une configuration (2.2.0)** : le bouton **« Coller une config »** (en haut de l'éditeur, ou sur la liste pour une nouvelle notification) ouvre une feuille où l'on colle un JSON au format `botpanel-notification/1` : **tout le formulaire se remplit** (salon, mode d'envoi, fil / post forum, texte, couleur, images, champs, boutons, mention). Rien n'est enregistré avant « Enregistrer ». Le format est celui de l'outil MCP `create_notification`, plus `channel` = **nom du salon** (sans #, emoji, accents ni casse ; un nom de forum passe en mode Forum). Le JSON peut être dans un bloc de code ou entouré de texte ; un slug déjà pris reçoit `_2` ; en modification le slug actuel est gardé ; les boutons incomplets sont écartés et listés dans « à vérifier ». Dans la même feuille : **« Copier le modèle pour un autre site »** (consignes + exemple à donner à un site ou un assistant) et, en modification, **« Copier la configuration de cette notification »** (exemple de style). Format complet : [docs/CONFIG-NOTIFICATION.md](docs/CONFIG-NOTIFICATION.md). Pour que le hub ou un site de la Passerelle prépare ses notifications à coller (sans jamais les créer lui-même) : [docs/HUB-NOTIFICATIONS-A-COLLER.md](docs/HUB-NOTIFICATIONS-A-COLLER.md).
+> **Coller une configuration (2.2.0)** : le bouton **« Coller une config »** (en haut de l'éditeur, ou sur la liste pour une nouvelle notification) ouvre une feuille où l'on colle un JSON au format `botpanel-notification/1` : **tout le formulaire se remplit** (salon, fil / post forum, texte, couleur, images, champs, boutons, mention, mise en page). Rien n'est enregistré avant « Enregistrer ». Le format est celui de l'outil MCP `create_notification`, plus `channel` = **nom du salon** (sans #, emoji, accents ni casse ; un nom de forum passe en mode Forum). Le JSON peut être dans un bloc de code ou entouré de texte ; un slug déjà pris reçoit `_2` ; en modification le slug actuel est gardé ; les boutons incomplets sont écartés et listés dans « à vérifier ». Dans la même feuille : **« Copier le modèle pour un autre site »** (consignes + exemple à donner à un site ou un assistant) et, en modification, **« Copier la configuration de cette notification »** (exemple de style). Format complet : [docs/CONFIG-NOTIFICATION.md](docs/CONFIG-NOTIFICATION.md). Pour que le hub ou un site de la Passerelle prépare ses notifications à coller (sans jamais les créer lui-même) : [docs/HUB-NOTIFICATIONS-A-COLLER.md](docs/HUB-NOTIFICATIONS-A-COLLER.md).
 
 > **Aperçu avec vraies valeurs Home Assistant** : l'aperçu résout en direct les placeholders HA (`{state:...}`, `{attr:...}`, `{unit:...}`, Jinja HA) avec les **valeurs réelles** récupérées depuis Home Assistant (endpoint `POST /api/notifications/resolve-preview`, sans rien envoyer sur Discord). Un voyant indique l'état (point vert : valeurs en direct / point rouge : HA injoignable) et un bouton **« Valeurs HA »** rafraîchit. Les `{var:...}` (remplis au déclenchement) restent affichés tels quels. Le bouton **« + entité »** de la barre d'outils ouvre un sélecteur d'entités **groupé par domaine** (💡 Lumières, 🔌 Interrupteurs, 📊 Capteurs, 🌡️ Chauffage/clim…) avec des **puces de filtre** par domaine, une **recherche** par nom/`entity_id`, et l'**état/valeur en direct** affiché à droite de chaque entité (ex. `21.4 °C`, `on`) ; l'entité choisie est insérée sous forme `{state:...|--}` à l'endroit du curseur. Les domaines de **moins de 5 entités** sont automatiquement regroupés dans un fourre-tout **« 🗃️ Divers »** pour garder la barre lisible.
 
@@ -219,7 +227,7 @@ app/
 │       ├── threads.py
 │       ├── logs.py
 │       └── settings.py
-├── bot/                 # discord.py : client, notifications, views, slash, monitoring
+├── bot/                 # discord.py : client, notifications, mise_en_page (messages enrichis), views, slash, monitoring
 ├── ha/                  # Client httpx pour l'API HA
 ├── api/
 │   ├── server.py        # Instanciation FastAPI + montage des routeurs
@@ -373,7 +381,7 @@ version dans `nouveautes.json`) :
 | `POST` | `/api/notifications/lot` | Modifie plusieurs notifications : `ids`, puis `channel_id` (+ `forum`, `post`), `color`, `list_group` (`""` = sans groupe), `importance` ; `apercu: true` dit ce qui changerait sans enregistrer |
 | `POST` | `/api/notifications/{id}/duplicate` | Duplique (slug `<original>_copy`) |
 | `POST` | `/api/notifications/preview` | Prévisualise sans sauvegarder |
-| `POST` | `/api/notifications/resolve-preview` | Résout les placeholders HA d'un brouillon (valeurs réelles, sans envoi) |
+| `POST` | `/api/notifications/resolve-preview` | Résout les placeholders HA d'un brouillon (valeurs réelles, sans envoi) ; `extras` = autres textes à résoudre (blocs d'un message enrichi) |
 | `POST` | `/api/notifications/config/lire` | Lit une configuration collée (`{"texte": "...", "notif_id": null}`) et renvoie `{notification, avertissements}`, sans rien enregistrer |
 | `GET` | `/api/notifications/config/modele` | Modèle `botpanel-notification/1` à donner à un autre site |
 | `GET` | `/api/notifications/{id}/config` | Configuration d'une notification, au même format (« Copier la configuration ») |
@@ -587,7 +595,7 @@ action:
 | Composant | Techno |
 |-----------|--------|
 | Langage | Python 3.11+ |
-| Bot | discord.py 2.4 |
+| Bot | discord.py 2.7 |
 | API / Web | FastAPI 0.115 + Uvicorn 0.30 |
 | DB | SQLite via aiosqlite 0.20 |
 | HTTP client | httpx 0.27 |

@@ -13,7 +13,7 @@ import httpx
 from pydantic import ValidationError
 
 from app.bot import webhooks
-from app.bot.views import build_notification_view
+from app.bot.views import build_notification_buttons, vue_classique
 from app.config import settings
 from app.db.database import init_db
 from app.db.models import HaButton, Notification, NotificationButton, NotificationIn
@@ -70,7 +70,7 @@ class ButtonStorageAndViewTests(unittest.IsolatedAsyncioTestCase):
             NotificationButton(id=11, label="Ajouter", action="webhook", url="https://site/api"),
             NotificationButton(id=12, label="Lumière", ha_service="light.toggle"),
         ])
-        view = await build_notification_view(notif, {"lien": "https://recettes.lan/r/42"})
+        view = vue_classique(*await build_notification_buttons(notif, {"lien": "https://recettes.lan/r/42"}))
         link, hook, ha = view.children
         self.assertEqual(link.style, discord.ButtonStyle.link)
         self.assertEqual(link.url, "https://recettes.lan/r/42")
@@ -78,7 +78,7 @@ class ButtonStorageAndViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ha.custom_id, "bp:btn:1:12")
 
         # Sans variable : pas d'URL valide -> bouton lien omis (le message part quand meme).
-        view = await build_notification_view(notif, None)
+        view = vue_classique(*await build_notification_buttons(notif, None))
         self.assertEqual(len(view.children), 2)
 
     async def test_message_vars_round_trip(self):

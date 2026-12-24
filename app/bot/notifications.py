@@ -12,7 +12,8 @@ import aiohttp
 import discord
 
 from app.bot.client import bot
-from app.bot.views import build_notification_view
+from app.bot import mise_en_page
+from app.bot.views import build_notification_buttons, vue_classique
 from app.config import settings
 from app.db.models import Notification
 from app.db.repositories import LogRepository, NotificationRepository
@@ -460,6 +461,19 @@ def _mention(notif: Notification, channel) -> str | None:
     return f"<@{proprietaire}>"
 
 
+async def _message(notif: Notification, embed: discord.Embed, boutons: tuple, mention: str | None,
+                   variables: dict | None) -> dict:
+    """Ce qu'on donne a Discord : un encadre et ses boutons, ou un message enrichi."""
+    if notif.blocks is None:
+        return {"content": mention, "embed": embed, "view": vue_classique(*boutons)}
+    vue = await mise_en_page.construire(
+        notif, embed, *boutons, mention=mention,
+        resoudre=lambda texte: _resolve_template(texte, variables),
+        image_valide=lambda url, quoi: _url_image(url, quoi, notif.slug),
+    )
+    return {"view": vue, "allowed_mentions": mise_en_page.mentions_permises(mention)}
+
+
 def _forum_tags(forum: discord.ForumChannel) -> list:
     """Un forum peut exiger une etiquette : on met alors la premiere disponible
     (sinon Discord refuse la creation du post)."""
@@ -485,9 +499,7 @@ async def _send_to_forum(
         async with _verrou_fil(forum.id, group_name):
             thread = await _find_thread(forum, group_name, neuf=neuf)
             if thread is None:
-                # `silent` n'existe pas ici dans discord.py 2.4 : l'ouverture d'un post suit
-                # donc les reglages Discord du forum (les messages suivants sont silencieux).
-                kwargs = {k: v for k, v in envoi.items() if k != "silent"}
+                kwargs = dict(envoi)
                 tags = _forum_tags(forum)
                 if tags:
                     kwargs["applied_tags"] = tags
@@ -534,12 +546,12 @@ async def send_notification_object(
 
     try:
         # Le salon et les textes (qui interrogent Home Assistant) en meme temps.
-        channel, embed, view = await asyncio.gather(
+        channel, embed, boutons = await asyncio.gather(
             _resolve_channel(channel_id),
             build_embed(notif, variables),
-            build_notification_view(notif, variables),
+            build_notification_buttons(notif, variables),
         )
-        envoi = {"content": _mention(notif, channel), "embed": embed, "view": view}
+        envoi = await _message(notif, embed, boutons, _mention(notif, channel), variables)
         if notif.importance == "discret":
             envoi["silent"] = True   # arrive sans son ni alerte sur le telephone
 

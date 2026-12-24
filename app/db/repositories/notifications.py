@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Optional
 
@@ -21,6 +22,12 @@ JOURS_ENDORMIE = 90
 
 # Ce qu'une modification de plusieurs notifications peut changer (`update_lot`).
 CHAMPS_LOT = ("channel_id", "thread_mode", "group_name", "color", "list_group", "importance")
+
+
+def _blocs_json(payload: NotificationIn) -> str | None:
+    if payload.blocks is None:
+        return None
+    return json.dumps([b.model_dump(exclude_defaults=True) for b in payload.blocks], ensure_ascii=False)
 
 
 class NotificationRepository:
@@ -62,8 +69,8 @@ class NotificationRepository:
                 INSERT INTO notifications (
                     slug, channel_id, title, message, color, icon_url, footer,
                     show_timestamp, delete_button, snooze_button, snooze_minutes,
-                    group_name, thread_mode, mention, list_group, image_url, importance
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    group_name, thread_mode, mention, list_group, image_url, importance, blocks_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     payload.slug, payload.channel_id, payload.title, payload.message,
@@ -72,7 +79,7 @@ class NotificationRepository:
                     int(payload.snooze_button), payload.snooze_minutes,
                     payload.group_name or None, payload.thread_mode,
                     payload.mention or None, payload.list_group or None,
-                    payload.image_url or None, payload.importance,
+                    payload.image_url or None, payload.importance, _blocs_json(payload),
                 ),
             )
             notif_id = cursor.lastrowid
@@ -92,7 +99,7 @@ class NotificationRepository:
                     icon_url = ?, footer = ?, show_timestamp = ?, delete_button = ?,
                     snooze_button = ?, snooze_minutes = ?, group_name = ?,
                     thread_mode = ?, mention = ?, list_group = ?, image_url = ?,
-                    importance = ?, updated_at = datetime('now')
+                    importance = ?, blocks_json = ?, updated_at = datetime('now')
                 WHERE id = ?
                 """,
                 (
@@ -102,7 +109,7 @@ class NotificationRepository:
                     int(payload.snooze_button), payload.snooze_minutes,
                     payload.group_name or None, payload.thread_mode,
                     payload.mention or None, payload.list_group or None,
-                    payload.image_url or None, payload.importance, notif_id,
+                    payload.image_url or None, payload.importance, _blocs_json(payload), notif_id,
                 ),
             )
             if cursor.rowcount == 0:
@@ -320,6 +327,7 @@ class NotificationRepository:
         mention = row["mention"] if "mention" in keys else None
         image_url = row["image_url"] if "image_url" in keys else None
         importance = row["importance"] if "importance" in keys else None
+        blocks_json = row["blocks_json"] if "blocks_json" in keys else None
         return Notification(
             id=row["id"],
             slug=row["slug"],
@@ -341,4 +349,5 @@ class NotificationRepository:
             importance=importance if importance in ("discret", "important") else "normal",
             buttons=buttons,
             fields=fields,
+            blocks=json.loads(blocks_json) if blocks_json else None,
         )

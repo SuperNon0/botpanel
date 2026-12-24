@@ -2,6 +2,13 @@
 {% block title %}Notification — BotPanel{% endblock %}
 
 {% block content %}
+{%- macro pli(id, nom, aide="") -%}
+<details class="card bp-pli" id="{{ id }}">
+  <summary><span class="bp-pli-nom">{{ nom }}{% if aide %}<button type="button" class="help-dot" data-help="{{ aide }}">?</button>{% endif %}</span>
+    <span class="bp-pli-etat"></span><svg class="i s16" aria-hidden="true"><use href="/commun/v1/icones.svg#i-chev"/></svg></summary>
+  <div class="bp-pli-corps">{{ caller() }}</div>
+</details>
+{%- endmacro %}
 <div class="page-header">
   <div>
     <h2><span id="page-title">Nouvelle notification</span><button type="button" class="help-dot" data-help="notif_intro">?</button></h2>
@@ -13,55 +20,22 @@
   </div>
 </div>
 
-<form id="notif-form" class="editor-2col" data-dirty-guard>
+<form id="notif-form" class="editor-2col" data-dirty-guard data-id="{{ notif_id or '' }}">
+  <!-- L'essentiel : ce qu'il faut pour envoyer. Tout le reste est replié plus bas. -->
   <div class="card">
-    <h3>Identification</h3>
-    <div class="form-group">
-      <label class="form-label">Slug unique<button type="button" class="help-dot" data-help="slug">?</button></label>
-      <input class="form-input" name="slug" required pattern="[a-z0-9_]+" maxlength="64" placeholder="notif_porte_entree" title="Minuscules, chiffres et _ seulement" autocapitalize="off" autocorrect="off" spellcheck="false">
-      <div class="form-hint">L'identifiant appelé depuis Home Assistant : minuscules, chiffres et _.</div>
-    </div>
-
-    <!-- Channel texte (modes Direct et Thread) -->
-    <div id="channel-row">
-      <div class="form-group">
-        <label class="form-label">Channel Discord</label>
-        <select class="form-select" id="channel-select"></select>
-        <input class="form-input" name="channel_id" id="f-channel-id" inputmode="numeric"
-               placeholder="123456789012345678" style="margin-top:0.4rem;">
-        <div class="form-hint">Choisis dans la liste, ou colle un ID.</div>
-      </div>
-    </div>
+    <p class="hint" id="reprise" hidden>Réglages <span id="reprise-nom"></span>.
+      <button type="button" class="bp-lien" id="reprise-changer">Changer</button></p>
 
     <div class="form-group">
-      <label class="form-label">Mode d'envoi<button type="button" class="help-dot" data-help="send_mode">?</button></label>
-      <select class="form-select" id="f-thread-mode">
-        <option value="none">Direct — envoi dans le channel</option>
-        <option value="thread">Thread — regrouper dans un fil du channel texte</option>
-        <option value="forum">Forum — poster dans un channel forum</option>
-      </select>
-    </div>
-
-    <!-- Thread mode : nom du fil (= group_name Discord) -->
-    <div id="thread-section" style="display:none;">
-      <div class="form-group">
-        <label class="form-label">Nom du fil</label>
-        <input class="form-input" id="f-group-thread" list="thread-name-list"
-               maxlength="100" placeholder="Porte d'entrée, Alarme…">
+      <label class="form-label" for="ou">Où<button type="button" class="help-dot" data-help="send_mode">?</button></label>
+      <select class="form-select" id="ou"></select>
+      <input class="form-input bp-dessous" name="channel_id" id="f-channel-id" inputmode="numeric" placeholder="ID du salon : 123456789012345678" aria-label="ID du salon" hidden>
+      <div id="fil-ligne" class="bp-cote bp-dessous" hidden>
+        <label class="form-checkbox"><input type="checkbox" id="f-fil"> Dans un fil</label>
+        <input class="form-input" id="f-group-thread" list="thread-name-list" maxlength="100" placeholder="Nom du fil : Porte d'entrée, Alarme…" aria-label="Nom du fil" hidden>
         <datalist id="thread-name-list"></datalist>
-        <div class="form-hint">Les notifications qui ont ce nom vont dans le même fil.</div>
       </div>
-    </div>
-
-    <!-- Forum mode : channel forum + post (= group_name Discord) -->
-    <div id="forum-section" style="display:none;">
-      <div class="form-group">
-        <label class="form-label">Channel forum</label>
-        <select class="form-select" id="forum-channel-select">
-          <option value="">— choisir un forum —</option>
-        </select>
-      </div>
-      <div class="form-group" id="forum-post-wrap" style="display:none;">
+      <div id="post-ligne" class="bp-dessous" hidden>
         <label class="form-label" for="f-post">Post du forum<button type="button" class="help-dot" data-help="forum_post">?</button></label>
         <input class="form-input" id="f-post" maxlength="100" placeholder="Cherche un post, ou écris un nouveau nom">
         <div class="form-hint" id="post-etat"></div>
@@ -69,48 +43,15 @@
     </div>
 
     <div class="form-group">
-      <span class="form-label">Importance<button type="button" class="help-dot" data-help="importance">?</button></span>
-      <div class="seg" id="importance">
-        <button type="button" data-v="discret">Discret</button>
-        <button type="button" data-v="normal">Normal</button>
-        <button type="button" data-v="important">Important</button>
-      </div>
-      <div class="form-hint" id="importance-dit"></div>
+      <label class="form-label" for="f-title">Titre</label>
+      <input class="form-input" name="title" required maxlength="256" id="f-title" autocomplete="off">
+      <div class="form-hint">Identifiant : <code id="slug-vu">…</code>
+        <button type="button" class="bp-lien" id="slug-changer">Changer</button><button type="button" class="help-dot" data-help="slug">?</button></div>
+      <input class="form-input bp-dessous" name="slug" id="f-slug" maxlength="64" placeholder="porte_entree" aria-label="Identifiant" autocapitalize="off" autocorrect="off" spellcheck="false" hidden>
     </div>
 
     <div class="form-group">
-      <label class="form-label" for="f-mention-type">Qui est mentionné</label>
-      <div class="bp-cote">
-        <select class="form-select" id="f-mention-type">
-          <option value="none">Personne</option>
-          <option value="everyone">@everyone</option>
-          <option value="here">@here</option>
-          <option value="role">Un rôle (son ID)</option>
-          <option value="user">Une personne (son ID)</option>
-        </select>
-        <input class="form-input" id="f-mention-id" placeholder="123456789012345678" inputmode="numeric" hidden>
-      </div>
-    </div>
-
-    <!-- Groupe site : rangement sur la liste du site, INDEPENDANT de Discord -->
-    <div class="form-group" style="border-top:1px solid var(--line); margin-top:1rem; padding-top:1rem;">
-      <label class="form-label">Groupe (rangement sur le site)<button type="button" class="help-dot" data-help="list_group">?</button></label>
-      <input class="form-input" id="f-list-group" list="group-list"
-             maxlength="64" placeholder="AdGuard, Sauvegardes, Palworld…">
-      <datalist id="group-list"></datalist>
-      <div class="form-hint">Range la liste de ce site, sans effet sur Discord.</div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h3>Embed Discord</h3>
-    <div class="form-group">
-      <label class="form-label">Titre</label>
-      <input class="form-input" name="title" required maxlength="256" id="f-title">
-    </div>
-
-    <div class="form-group">
-      <label class="form-label">Message<button type="button" class="help-dot" data-help="placeholders">?</button></label>
+      <label class="form-label" for="f-message">Message<button type="button" class="help-dot" data-help="placeholders">?</button></label>
       <div class="md-toolbar">
         <button type="button" class="md-btn" data-wrap="**" title="Gras"><strong>B</strong></button>
         <button type="button" class="md-btn" data-wrap="*" title="Italique"><em>I</em></button>
@@ -119,6 +60,7 @@
         <button type="button" class="md-btn" data-wrap="`" title="Code">&lt;/&gt;</button>
         <button type="button" class="md-btn" id="msg-insert-emoji" title="Insérer un emoji">😀</button>
         <button type="button" class="md-btn" id="msg-insert-entity" title="Insérer une entité HA">+ entité</button>
+        <button type="button" class="md-btn" id="msg-insert-var" title="Insérer une valeur donnée au moment de l'envoi">+ variable</button>
         <button type="button" class="md-btn" id="msg-proxmox" title="Mode Proxmox">Proxmox</button>
       </div>
       <textarea class="form-textarea" name="message" required maxlength="4000" id="f-message"></textarea>
@@ -132,85 +74,63 @@
       </div>
     </div>
 
-    <div class="form-row">
-      <div class="form-group">
-        <label class="form-label">Couleur</label>
+    <div class="form-group">
+      <label class="form-label" for="f-color">Couleur</label>
+      <div class="bp-cote">
         <input type="color" name="color" id="f-color" value="#e8c547">
         <div class="swatches" id="color-swatches"></div>
-        <div class="form-hint"><strong>＋</strong> garde la couleur actuelle dans les pastilles.</div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Miniature (petite image, URL)</label>
-        <input class="form-input" name="icon_url" id="f-icon" placeholder="https://…">
-        <div class="form-hint">Petite image en haut à droite. Accepte <code>{var:…}</code>.</div>
       </div>
     </div>
 
     <div class="form-group">
-      <label class="form-label">Grande image (URL)</label>
-      <input class="form-input" name="image_url" id="f-image" placeholder="https://…/affiche.jpg">
-      <div class="form-hint">Grande image affichée sous le texte (ex. affiche de film/série). Accepte <code>{var:…}</code>.</div>
-    </div>
-
-    <div class="form-row">
-      <div class="form-group">
-        <label class="form-label">Pied de message</label>
-        <input class="form-input" name="footer" id="f-footer" value="Home Assistant">
+      <span class="form-label">Importance<button type="button" class="help-dot" data-help="importance">?</button></span>
+      <div class="seg" id="importance">
+        <button type="button" data-v="discret">Discret</button>
+        <button type="button" data-v="normal">Normal</button>
+        <button type="button" data-v="important">Important</button>
       </div>
-      <div class="form-group" style="display:flex; align-items:flex-end;">
-        <label class="form-checkbox"><input type="checkbox" name="show_timestamp" id="f-ts" checked> Afficher la date et l'heure</label>
+      <div class="form-hint" id="importance-dit"></div>
+      <div class="bp-dessous" id="mention-ligne" hidden>
+        <label class="form-label" for="f-mention-type">Qui est mentionné</label>
+        <div class="bp-cote">
+          <select class="form-select" id="f-mention-type">
+            <option value="none">Personne</option>
+            <option value="everyone">@everyone</option>
+            <option value="here">@here</option>
+            <option value="role">Un rôle (son ID)</option>
+            <option value="user">Une personne (son ID)</option>
+          </select>
+          <input class="form-input" id="f-mention-id" placeholder="123456789012345678" inputmode="numeric" hidden>
+        </div>
       </div>
     </div>
   </div>
 
   <div class="card preview-card">
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:0.6rem; flex-wrap:wrap; margin-bottom:0.3rem;">
-      <h3 style="margin:0;">Aperçu</h3>
-      <div style="display:flex; align-items:center; gap:0.6rem;">
-        <span id="resolve-status" class="hint" style="margin:0;"></span>
+    <div class="card-head">
+      <h3>Aperçu</h3>
+      <div class="bp-cote">
+        <span id="resolve-status" class="bp-voyant"></span>
         <button type="button" class="btn btn-secondary btn-small" id="btn-refresh-preview"
                 title="Récupérer les vraies valeurs Home Assistant"><svg class="i s16" aria-hidden="true"><use href="/commun/v1/icones.svg#i-refresh"/></svg>Valeurs HA</button>
       </div>
     </div>
-    <div class="embed-preview" id="preview">
-      <div class="embed-title" id="p-title">Titre</div>
-      <div class="embed-desc"  id="p-desc">Message</div>
-      <div class="embed-fields" id="p-fields"></div>
-      <img id="p-image" alt="" style="display:none; max-width:100%; border-radius:6px; margin:0.5rem 0;">
-      <div class="embed-footer-row">
-        <span class="embed-footer" id="p-footer"></span>
-        <span class="embed-ts" id="p-ts"></span>
-      </div>
-      <div class="embed-buttons" id="p-buttons"></div>
-    </div>
+    <div class="embed-preview" id="preview"></div>
   </div>
 
   <div class="card">
-    <h3>Boutons</h3>
-    <p class="hint">Snooze/Supprimer sont gérés par le bot. Les boutons d'action appellent HA, ouvrent un lien ou un webhook.<button type="button" class="help-dot" data-help="buttons">?</button></p>
-
-    <div class="form-row">
-      <div class="form-group">
-        <label class="form-checkbox"><input type="checkbox" name="delete_button" id="f-del-btn"> Bouton « Supprimer »</label>
-      </div>
-      <div class="form-group">
-        <label class="form-checkbox"><input type="checkbox" name="snooze_button" id="f-snz-btn"> Bouton « Snooze »</label>
-      </div>
+    <h3>Boutons<button type="button" class="help-dot" data-help="buttons">?</button></h3>
+    <div class="bp-cote bp-boutons-bot">
+      <label class="form-checkbox"><input type="checkbox" name="delete_button" id="f-del-btn"> Supprimer</label>
+      <label class="form-checkbox"><input type="checkbox" name="snooze_button" id="f-snz-btn"> Snooze</label>
+      <label class="form-checkbox" id="snooze-wrap" hidden>pendant
+        <input class="form-input" name="snooze_minutes" type="number" min="1" value="15" inputmode="numeric" aria-label="Durée du Snooze en minutes"> min</label>
     </div>
-    <div class="form-group" id="snooze-wrap" hidden>
-      <label class="form-label">Durée du Snooze (minutes)</label>
-      <input class="form-input" name="snooze_minutes" type="number" min="1" value="15" inputmode="numeric">
-    </div>
-
-    <h3 style="margin-top: 1.3rem;">Boutons d'action</h3>
     <div class="buttons-builder" id="btn-builder"></div>
-    <button type="button" class="btn btn-secondary" id="btn-add" style="margin-top: 0.8rem;">+ Ajouter un bouton</button>
+    <button type="button" class="btn btn-secondary bp-dessous" id="btn-add">+ Ajouter un bouton</button>
   </div>
 
-  <div class="card">
-    <h3>Champs</h3>
-    <p class="hint">Petites cases sous le message, avec des valeurs Home Assistant si tu veux.<button type="button" class="help-dot" data-help="placeholders">?</button></p>
-
+  {% call pli("pli-champs", "Champs", "fields") %}
     <div id="proxmox-panel-fields" class="proxmox-panel" style="display:none;">
       <div class="proxmox-head">
         <span class="help-label">Variables Proxmox — clique dans un champ (nom ou valeur) puis sur une variable</span>
@@ -218,10 +138,52 @@
       </div>
       <div class="proxmox-vars" id="proxmox-vars-fields"></div>
     </div>
-
     <div class="buttons-builder" id="field-builder"></div>
-    <button type="button" class="btn btn-secondary" id="field-add" style="margin-top: 0.8rem;">+ Ajouter un champ</button>
-  </div>
+    <button type="button" class="btn btn-secondary bp-dessous" id="field-add">+ Ajouter un champ</button>
+  {% endcall %}
+
+  {% call pli("pli-images", "Images et pied de message", "images") %}
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label" for="f-icon">Petite image (URL)</label>
+        <input class="form-input" name="icon_url" id="f-icon" placeholder="https://…" inputmode="url">
+      </div>
+      <div class="form-group" id="grande-image">
+        <label class="form-label" for="f-image">Grande image (URL)</label>
+        <input class="form-input" name="image_url" id="f-image" placeholder="https://…/affiche.jpg" inputmode="url">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label" for="f-footer">Pied de message</label>
+        <input class="form-input" name="footer" id="f-footer" value="Home Assistant">
+      </div>
+      <div class="form-group bp-en-bas">
+        <label class="form-checkbox"><input type="checkbox" name="show_timestamp" id="f-ts" checked> Afficher la date et l'heure</label>
+      </div>
+    </div>
+  {% endcall %}
+
+  {% call pli("pli-page", "Mise en page", "mise_en_page") %}
+    <div class="seg" id="mise-en-page">
+      <button type="button" data-v="classique">Classique</button>
+      <button type="button" data-v="enrichi">Enrichie</button>
+    </div>
+    <div id="blocs-zone" hidden>
+      <div class="buttons-builder bp-dessous" id="blocs"></div>
+      <div class="bp-cote bp-dessous">
+        <button type="button" class="btn btn-secondary btn-small" data-bloc="text">+ Texte</button>
+        <button type="button" class="btn btn-secondary btn-small" data-bloc="images">+ Images</button>
+        <button type="button" class="btn btn-secondary btn-small" data-bloc="separator">+ Séparateur</button>
+      </div>
+    </div>
+  {% endcall %}
+
+  {% call pli("pli-groupe", "Rangement sur le site", "list_group") %}
+    <label class="form-label" for="f-list-group">Groupe</label>
+    <input class="form-input" id="f-list-group" list="group-list" maxlength="64" placeholder="AdGuard, Sauvegardes, Palworld…">
+    <datalist id="group-list"></datalist>
+  {% endcall %}
 
   <div class="savebar">
     <span class="dirty-flag">● Modifications non enregistrées</span>
@@ -230,742 +192,8 @@
     <button type="submit" class="btn btn-primary" id="btn-save" title="Enregistrer (Ctrl+S)">Enregistrer</button>
   </div>
 </form>
-
 {% endblock %}
 
 {% block scripts %}
-<script>
-const NOTIF_ID = {% if notif_id %}{{ notif_id }}{% else %}null{% endif %};
-const form = document.getElementById("notif-form");
-const builder = document.getElementById("btn-builder");
-
-// ============================================================
-// Markdown helpers
-// ============================================================
-function wrapSelection(textarea, wrap) {
-  const start = textarea.selectionStart;
-  const end = textarea.selectionEnd;
-  const before = textarea.value.slice(0, start);
-  const sel = textarea.value.slice(start, end) || "texte";
-  const after = textarea.value.slice(end);
-  textarea.value = before + wrap + sel + wrap + after;
-  textarea.focus();
-  textarea.selectionStart = start + wrap.length;
-  textarea.selectionEnd = start + wrap.length + sel.length;
-  textarea.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
-document.querySelectorAll(".md-toolbar .md-btn[data-wrap]").forEach(btn => {
-  btn.addEventListener("click", () => {
-    wrapSelection(document.getElementById("f-message"), btn.dataset.wrap);
-  });
-});
-
-document.getElementById("msg-insert-emoji").addEventListener("click", () => {
-  openEmojiPicker((e) => insertAtCursor(document.getElementById("f-message"), e));
-});
-
-document.getElementById("msg-insert-entity").addEventListener("click", () =>
-  pickEntityInto(document.getElementById("f-message")));
-
-// ============================================================
-// Mode Proxmox : palette de variables + config à coller + test avec exemple
-// ============================================================
-const PVE_VARS = [
-  ["statut","statut"], ["resume","résumé VMs"], ["vmid","vmid"], ["nom","nom"],
-  ["duree","durée"], ["taille","taille"], ["datastore","datastore"], ["date","date"],
-  ["severite","gravité"], ["titre","titre"], ["message","message"],
-  // Spécifiques PBS (sync) — vides pour un backup PVE :
-  ["job_id","job (PBS)"], ["remote","remote (PBS)"], ["remote_store","destination (PBS)"],
-];
-const PVE_SAMPLE = {
-  statut:"✅ OK", vmid:"101", nom:"web-server", duree:"2m 15s", taille:"1,24 Go",
-  datastore:"local-store", date:"24/09/2026 03:00", severite:"info",
-  titre:"Sync job 'ovh-sync' successful",
-  resume:"✅ 108 · Cine · 33s · 1.021 Go\n❌ 109 · FuelLog · 47s · 1.328 Go",
-  message:"INFO: Backup job finished successfully\nVM 101 (web-server): ok, 1.24 GiB, 2m 15s",
-  job_id:"ovh-sync", remote:"self", remote_store:"ovh-offsite",
-};
-let proxmoxMode = false;
-let lastEditable = document.getElementById("f-message");
-
-form.addEventListener("focusin", (e) => {
-  const t = e.target;
-  if (t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && t.type === "text"))) lastEditable = t;
-});
-
-function insertVar(name) {
-  const el = lastEditable || document.getElementById("f-message");
-  insertAtCursor(el, `{var:${name}}`);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
-function renderProxmoxVarsInto(id) {
-  const wrap = document.getElementById(id);
-  if (!wrap) return;
-  wrap.innerHTML = PVE_VARS.map(([n,l]) => `<button type="button" class="pvar-btn" data-v="${n}">{${esc(l)}}</button>`).join("");
-  wrap.querySelectorAll(".pvar-btn").forEach(b => b.addEventListener("click", () => insertVar(b.dataset.v)));
-}
-function renderProxmoxVars() {
-  renderProxmoxVarsInto("proxmox-vars");         // palette sous le message
-  renderProxmoxVarsInto("proxmox-vars-fields");  // palette dans la section Champs
-}
-
-function buildProxmoxHelp() {
-  const origin = window.location.origin;
-  const slug = (document.querySelector("[name=slug]").value || "").trim() || "<slug>";
-  const url = `${origin}/api/integration/proxmox/${slug}`;
-  const header = "Authorization: Bearer <clé de l'appareil « Proxmox »>";
-  // NB : on assemble par concaténation pour ne pas écrire la double-accolade
-  // ouvrante en clair (Jinja rend cette page et l'interpréterait).
-  const OB = "{";
-  const body = OB+OB+" severity }}\n" + OB+OB+" title }}\n" + OB+OB+" message }}";
-  const cb = (label, val) => `<p class="help-label">${label}</p><div class="code-block">` +
-    `<button type="button" class="copy-btn" data-copy="${esc(val)}">Copier</button><pre>${esc(val)}</pre></div>`;
-  window.BP_HELP["proxmox"] = {
-    title: "Mode Proxmox — comment ça marche",
-    html:
-      '<p>Proxmox VE / PBS envoie la notification <b>directement</b> à BotPanel (aucun script). Tout se configure dans <b>Datacenter → Notifications</b>.</p>' +
-      '<div class="hbox hbox-tip"><b>1.</b> Ajoute une cible <b>Webhook</b> avec l\'URL ci-dessous.<br>' +
-      '<b>2.</b> Ajoute l\'en-tête <code>Authorization</code> avec la clé d\'un appareil « Proxmox » (Paramètres → Intégrations → Appareils connectés, droit Home Assistant et Proxmox).<br>' +
-      '<b>3.</b> Mets le <b>corps</b> ci-dessous (format 3 lignes, ultra-robuste).<br>' +
-      '<b>4.</b> Ajoute un <b>Matcher</b> pour router tes backups / sync vers cette cible.</div>' +
-      cb("URL (webhook)", url) + cb("En-tête", header) + cb("Corps (Body)", body) +
-      '<p class="help-label">Variables à placer où tu veux</p>' +
-      '<p><code>{var:statut}</code> <code>{var:vmid}</code> <code>{var:nom}</code> <code>{var:duree}</code> ' +
-      '<code>{var:taille}</code> <code>{var:datastore}</code> <code>{var:message}</code></p>' +
-      '<div class="hbox hbox-ok">Couleur <b>rouge</b> automatique si le backup est en erreur, verte/ta couleur si OK.</div>' +
-      '<div class="hbox hbox-info">Le bouton <b>Tester</b> remplit des valeurs d\'exemple pour te montrer le rendu, sans attendre un vrai backup.</div>',
-  };
-}
-
-function setProxmoxMode(on) {
-  proxmoxMode = on;
-  document.getElementById("proxmox-panel").style.display = on ? "" : "none";
-  const pf = document.getElementById("proxmox-panel-fields");
-  if (pf) pf.style.display = on ? "" : "none";
-  document.getElementById("msg-proxmox").classList.toggle("active", on);
-  if (on) { renderProxmoxVars(); buildProxmoxHelp(); }
-}
-
-document.getElementById("msg-proxmox").addEventListener("click", () => setProxmoxMode(!proxmoxMode));
-document.querySelector("[name=slug]").addEventListener("input", () => { if (proxmoxMode) buildProxmoxHelp(); });
-
-function detectProxmox() {
-  const hay = [document.getElementById("f-title").value, document.getElementById("f-message").value,
-    document.getElementById("f-footer").value, ...fields.map(f => (f.name||"")+" "+(f.value_template||""))].join(" ");
-  return /\{var:(statut|vmid|nom|duree|taille|datastore|severite)\}/.test(hay);
-}
-
-function fillProxmoxSample(text) {
-  return (text||"").replace(/\{var:([a-zA-Z0-9_]+)(?:\|([^}]*))?\}/g,
-    (_, n, def) => (PVE_SAMPLE[n] !== undefined ? PVE_SAMPLE[n] : (def !== undefined ? def : "")));
-}
-
-// ============================================================
-// Apercu live
-// ============================================================
-let buttons = [];
-let fields = [];
-
-// Textes de l'aperçu : ce qui est tapé, avec les valeurs Home Assistant connues.
-function previewSource() {
-  const val = (id) => avecValeurs(document.getElementById(id).value);
-  return {
-    title: val("f-title"), message: val("f-message"), footer: val("f-footer"),
-    fields: fields.map(fl => ({ inline: fl.inline, name: avecValeurs(fl.name), value: avecValeurs(fl.value_template) })),
-  };
-}
-
-function updatePreview() {
-  const src = previewSource();
-  const t = src.title || "Titre";
-  const m = src.message || "Message";
-  const f = src.footer || "";
-  const c = document.getElementById("f-color").value || "#e8c547";
-  const ts = document.getElementById("f-ts").checked;
-  const delBtn = document.getElementById("f-del-btn").checked;
-  const snzBtn = document.getElementById("f-snz-btn").checked;
-  document.getElementById("snooze-wrap").hidden = !snzBtn;
-
-  document.getElementById("p-title").innerHTML = renderDiscordMd(t);
-  document.getElementById("p-desc").innerHTML = renderDiscordMd(m);
-  document.getElementById("p-footer").textContent = f;
-  document.getElementById("p-ts").textContent = ts
-    ? (f ? " · " : "") + formatTsFr(new Date())
-    : "";
-  document.getElementById("preview").style.borderLeftColor = c;
-
-  const fHtml = src.fields.map(fl => `
-    <div class="embed-field ${fl.inline !== false ? "inline" : ""}">
-      <div class="embed-field-name">${renderDiscordMd(fl.name || "")}</div>
-      <div class="embed-field-val">${renderDiscordMd(fl.value || "")}</div>
-    </div>
-  `).join("");
-  document.getElementById("p-fields").innerHTML = fHtml;
-
-  const extra = [];
-  if (snzBtn) extra.push("Snooze");
-  if (delBtn) extra.push("Supprimer");
-  document.getElementById("p-buttons").innerHTML = previewButtonsHtml(buttons, extra);
-
-  // Grande image : on l'affiche seulement si c'est une vraie URL (pas un {var:...})
-  const img = document.getElementById("p-image");
-  const imgUrl = avecValeurs(document.getElementById("f-image").value).trim();
-  if (/^https?:\/\/[^{}\s]+$/i.test(imgUrl)) {
-    if (img.getAttribute("src") !== imgUrl) img.src = imgUrl;
-    img.style.display = "";
-  } else {
-    img.removeAttribute("src");
-    img.style.display = "none";
-  }
-}
-
-function bindPreview() {
-  ["f-title","f-message","f-footer","f-color","f-ts","f-del-btn","f-snz-btn","f-image"]
-    .forEach(id => {
-      const el = document.getElementById(id);
-      el.addEventListener("input", updatePreview);
-      el.addEventListener("change", updatePreview);
-    });
-  updatePreview();
-}
-
-// ============================================================
-// Apercu live : resout les vraies valeurs Home Assistant
-// ({state:...}, {attr:...}, {unit:...}, Jinja HA). Les {var:...} restent visibles.
-// ============================================================
-const statusEl = document.getElementById("resolve-status");
-let resolus = "";        // textes déjà résolus (inutile de redemander si rien n'a changé)
-let resolution = 0;      // numéro de la dernière demande (une réponse en retard est ignorée)
-
-async function refreshResolved(force) {
-  const textes = {
-    title: document.getElementById("f-title").value,
-    message: document.getElementById("f-message").value,
-    footer: document.getElementById("f-footer").value,
-    icon_url: document.getElementById("f-icon").value,
-    image_url: document.getElementById("f-image").value,
-    fields: fields.map(fl => ({ name: fl.name || "", value_template: fl.value_template || "" })),
-  };
-  const { fields: champs, ...simples } = textes;
-  if (!hasHaPlaceholder(...Object.values(simples), ...champs.flatMap(f => [f.name, f.value_template]))) {
-    resolus = ""; resolution++; setResolveStatus(statusEl, "none"); updatePreview(); return;
-  }
-  const demande = JSON.stringify(textes);
-  if (demande === resolus && force !== true) return;
-  const n = ++resolution;
-  setResolveStatus(statusEl, "loading");
-  try {
-    const r = await API.post("/notifications/resolve-preview", textes);
-    if (n !== resolution) return;
-    resolus = demande;
-    Object.keys(simples).forEach(k => retenirValeurs(simples[k], r[k]));
-    champs.forEach((f, i) => {
-      const c = (r.fields || [])[i] || {};
-      retenirValeurs(f.name, c.name);
-      retenirValeurs(f.value_template, c.value_template);
-    });
-    // ha_ok=false : les valeurs affichées sont des replis, pas du direct.
-    setResolveStatus(statusEl, r.ha_ok === false ? "err" : "ok");
-  } catch (e) {
-    if (n !== resolution) return;
-    setResolveStatus(statusEl, "err");
-  }
-  updatePreview();
-}
-
-const scheduleResolve = debounce(refreshResolved, 700);
-
-function bindResolve() {
-  // Toute frappe/modif dans le formulaire relance (avec delai) la resolution.
-  form.addEventListener("input", () => scheduleResolve());
-  form.addEventListener("change", () => scheduleResolve());
-  document.getElementById("btn-refresh-preview").addEventListener("click", () => refreshResolved(true));
-}
-
-// ============================================================
-// Builder de boutons
-// ============================================================
-const btnBuilder = createHaButtonsBuilder(builder, () => buttons, () => updatePreview());
-document.getElementById("btn-add").addEventListener("click", () => btnBuilder.add());
-
-// ============================================================
-// Builder de fields
-// ============================================================
-const fieldBuilder = document.getElementById("field-builder");
-
-function renderFields() {
-  fieldBuilder.innerHTML = fields.map((f, i) => `
-    <div class="button-row" data-fidx="${i}">
-      <div>
-        <label class="form-label">Nom du champ</label>
-        <input class="form-input" data-fk="name" value="${esc(f.name || '')}" placeholder="Serrure">
-        <label class="form-checkbox" style="margin-top:0.6rem;">
-          <input type="checkbox" data-fk="inline" ${f.inline !== false ? "checked" : ""}> En grille (côte à côte)
-        </label>
-      </div>
-      <div style="flex:2;">
-        <label class="form-label">Valeur (texte ou entité HA)</label>
-        <input class="form-input" data-fk="value_template" value="${esc(f.value_template || '')}" placeholder="{state:lock.porte_entree|--}">
-        <button type="button" class="md-btn" data-finsert="${i}" style="margin-top:0.4rem;">+ entité</button>
-      </div>
-      <button type="button" class="btn btn-danger btn-small" data-fremove="${i}">Retirer</button>
-    </div>
-  `).join("") || `<div class="hint" style="margin:0;">Aucun champ pour l'instant.</div>`;
-
-  fieldBuilder.querySelectorAll(".button-row").forEach(row => {
-    const idx = +row.dataset.fidx;
-    row.querySelectorAll("[data-fk]").forEach(inp => {
-      const sync = () => {
-        const v = inp.type === "checkbox" ? inp.checked : inp.value;
-        fields[idx][inp.dataset.fk] = v;
-        updatePreview();
-      };
-      inp.addEventListener("input", sync);
-      inp.addEventListener("change", sync);
-    });
-  });
-  fieldBuilder.querySelectorAll("[data-fremove]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      fields.splice(+btn.dataset.fremove, 1);
-      renderFields();
-      updatePreview();
-    });
-  });
-  fieldBuilder.querySelectorAll("[data-finsert]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const idx = +btn.dataset.finsert;
-      openEntityPicker((eid) => {
-        const inp = fieldBuilder.querySelector(`[data-fidx="${idx}"] [data-fk="value_template"]`);
-        const insert = `{state:${eid}|--}`;
-        inp.value = (inp.value || "") + (inp.value ? " " : "") + insert;
-        inp.dispatchEvent(new Event("input", { bubbles: true }));
-      }, "L'entité est ajoutée comme {state:…|--} : sa valeur en direct.");
-    });
-  });
-}
-
-document.getElementById("field-add").addEventListener("click", () => {
-  fields.push({ name: "", value_template: "", inline: true });
-  renderFields();
-  updatePreview();
-});
-
-// ============================================================
-// Chargement si edition
-// ============================================================
-async function loadExisting() {
-  if (!NOTIF_ID) return;
-  try {
-    const n = await API.get(`/notifications/${NOTIF_ID}`);
-    document.getElementById("page-title").textContent = n.title || n.slug;
-    await fillForm(n);
-  } catch (e) {
-    // Rien à enregistrer par-dessus une notification qu'on n'a pas pu lire.
-    document.getElementById("page-title").textContent = "Notification illisible";
-    document.getElementById("btn-save").disabled = true;
-    document.getElementById("btn-test-now").disabled = true;
-    toast(e.message, "error");
-  }
-}
-
-// Remplit tout le formulaire depuis une notification (chargée ou collée).
-async function fillForm(n) {
-  for (const [key, val] of Object.entries(n)) {
-    const el = form.elements[key];
-    if (!el || el.type === "file") continue;
-    if (el.type === "checkbox") el.checked = !!val;
-    else if (key === "color") el.value = "#" + (val & 0xFFFFFF).toString(16).padStart(6, "0");
-    else el.value = val ?? "";
-  }
-  buttons = n.buttons || [];
-  fields = n.fields || [];
-  btnBuilder.render();
-  renderFields();
-  document.getElementById("f-color").dispatchEvent(new Event("change"));  // aperçu et pastille active
-  refreshResolved();
-
-  restoreMention(n.mention || null);
-  importance.mettre(n.importance || "normal");
-
-  // Groupe site (independant) : fallback sur group_name pour les notifs existantes
-  document.getElementById("f-list-group").value = n.list_group || (n.group_name || "").slice(0, 64);
-
-  const mode = n.thread_mode || "none";
-  document.getElementById("f-thread-mode").value = mode;
-  updateThreadModeUI(mode);
-
-  if (mode === "thread") {
-    document.getElementById("f-group-thread").value = n.group_name || "";
-  } else if (mode === "forum") {
-    montrerForum(n.channel_id);
-    loadForumPosts(n.channel_id, n.group_name);
-  } else {
-    const sel = document.getElementById("channel-select");
-    if (sel) sel.value = [...sel.options].some(o => o.value === n.channel_id) ? n.channel_id : "";
-  }
-}
-
-// ============================================================
-// Submit / Test
-// ============================================================
-function buildPayload() {
-  const fd = new FormData(form);
-  return {
-    slug: fd.get("slug"),
-    channel_id: (fd.get("channel_id") || "").trim(),
-    title: fd.get("title"),
-    message: fd.get("message"),
-    color: parseInt(fd.get("color").replace("#", ""), 16),
-    icon_url: fd.get("icon_url") || null,
-    image_url: fd.get("image_url") || null,
-    footer: fd.get("footer") || null,
-    show_timestamp: fd.get("show_timestamp") === "on",
-    delete_button: fd.get("delete_button") === "on",
-    snooze_button: fd.get("snooze_button") === "on",
-    snooze_minutes: parseInt(fd.get("snooze_minutes") || "15", 10),
-    thread_mode: document.getElementById("f-thread-mode").value,
-    group_name: getGroupName(),
-    list_group: document.getElementById("f-list-group").value.trim() || null,
-    mention: getMentionValue(),
-    importance: importance.lire(),
-    buttons: cleanHaButtons(buttons, true).map((b, i) => ({ ...b, position: i })),
-    fields: fields.map((f, i) => ({
-      position: i,
-      name: f.name || "",
-      value_template: f.value_template || "",
-      inline: f.inline !== false,
-    })),
-  };
-}
-
-// Ce que le formulaire HTML ne sait pas vérifier. Affiche le souci et renvoie false.
-function pretAEnvoyer() {
-  const mode = document.getElementById("f-thread-mode").value;
-  const salon = document.getElementById("f-channel-id").value.trim();
-  const typeMention = document.getElementById("f-mention-type").value;
-  let souci = "";
-  if (!salon) souci = mode === "forum" ? "Choisis un channel forum." : "Choisis un channel Discord.";
-  else if (mode === "forum" && !getGroupName()) souci = "Choisis ou nomme un post du forum.";
-  else if (mode === "thread" && !getGroupName()) souci = "Donne un nom au fil.";
-  else if (["role", "user"].includes(typeMention) && !/^\d{5,32}$/.test(document.getElementById("f-mention-id").value.trim()))
-    souci = "Colle l'ID à mentionner, ou choisis la première ligne de « Qui est mentionné ».";
-  if (souci) { toast(souci, "error"); return false; }
-  return boutonsPrets(buttons, builder);
-}
-
-form.addEventListener("submit", (e) => {
-  e.preventDefault();
-  if (!pretAEnvoyer()) return;
-  occupe(document.getElementById("btn-save"), async () => {
-    const payload = buildPayload();
-    const n = NOTIF_ID
-      ? await API.put(`/notifications/${NOTIF_ID}`, payload)
-      : await API.post("/notifications", payload);
-    markSaved();
-    allerAvec("Notification enregistrée.", `/notifications#r-${NOTIF_ID || n.id}`);
-  });
-});
-
-document.getElementById("btn-test-now").addEventListener("click", (e) => {
-  if (!form.checkValidity()) { form.reportValidity(); return; }
-  if (!pretAEnvoyer()) return;
-  const payload = buildPayload();
-  // En mode Proxmox : remplace les {var:...} par des valeurs d'exemple pour voir le rendu.
-  if (proxmoxMode) {
-    payload.title = fillProxmoxSample(payload.title);
-    payload.message = fillProxmoxSample(payload.message);
-    if (payload.footer) payload.footer = fillProxmoxSample(payload.footer);
-    (payload.fields || []).forEach(f => {
-      f.name = fillProxmoxSample(f.name);
-      f.value_template = fillProxmoxSample(f.value_template);
-    });
-  }
-  const url = NOTIF_ID ? `/notifications/preview?as_id=${NOTIF_ID}` : "/notifications/preview";
-  occupe(e.currentTarget, async () => {
-    await API.post(url, payload);
-    toast(proxmoxMode ? "Essai envoyé, avec des valeurs d'exemple." : "Essai envoyé sur Discord.");
-  });
-});
-
-// ============================================================
-// Datalists des groupes / fils existants
-// ============================================================
-function bindGroupDatalist() {
-  return API.voir("/notifications", (all) => {
-    fillDatalist(document.getElementById("group-list"), all.map(n => n.list_group));
-    fillDatalist(document.getElementById("thread-name-list"),
-      all.filter(n => n.thread_mode === "thread").map(n => n.group_name));
-  }).catch(() => { /* de simples suggestions */ });
-}
-
-// ============================================================
-// Importance et mention
-// ============================================================
-const IMPORTANCES = {
-  discret: "Le message arrive sans sonner.",
-  normal: "Ça sonne selon les réglages Discord du salon.",
-  important: "La personne est mentionnée : ça sonne même si le salon est en sourdine.",
-};
-const importance = segments(document.getElementById("importance"), (v) => {
-  document.getElementById("importance-dit").textContent = IMPORTANCES[v];
-  // Important sans choix : BotPanel mentionne le propriétaire du serveur.
-  document.querySelector('#f-mention-type option[value="none"]').textContent =
-    v === "important" ? "Moi (propriétaire du serveur)" : "Personne";
-});
-importance.mettre("normal");
-
-document.getElementById("f-mention-type").addEventListener("change", function() {
-  document.getElementById("f-mention-id").hidden = !["role", "user"].includes(this.value);
-});
-
-function getMentionValue() {
-  const type = document.getElementById("f-mention-type").value;
-  const id = document.getElementById("f-mention-id").value.trim();
-  if (type === "none")     return null;
-  if (type === "everyone") return "@everyone";
-  if (type === "here")     return "@here";
-  if (type === "role")     return id ? `<@&${id}>` : null;
-  if (type === "user")     return id ? `<@${id}>` : null;
-  return null;
-}
-
-function restoreMention(mention) {
-  const typeEl = document.getElementById("f-mention-type");
-  const idEl   = document.getElementById("f-mention-id");
-  idEl.hidden = true;
-  if (!mention) { typeEl.value = "none"; return; }
-  if (mention === "@everyone") { typeEl.value = "everyone"; return; }
-  if (mention === "@here")     { typeEl.value = "here";     return; }
-  if (mention.startsWith("<@&")) {
-    typeEl.value = "role";
-    idEl.value = mention.replace(/^<@&/, "").replace(/>$/, "");
-    idEl.hidden = false;
-    return;
-  }
-  if (mention.startsWith("<@")) {
-    typeEl.value = "user";
-    idEl.value = mention.replace(/^<@/, "").replace(/>$/, "");
-    idEl.hidden = false;
-    return;
-  }
-  typeEl.value = "none";
-}
-
-// ============================================================
-// Mode d'envoi (thread / forum / none)
-// ============================================================
-function updateThreadModeUI(mode) {
-  document.getElementById("thread-section").style.display = mode === "thread" ? "" : "none";
-  document.getElementById("forum-section").style.display  = mode === "forum"  ? "" : "none";
-  const chRow = document.getElementById("channel-row");
-  if (chRow) chRow.style.display = mode === "forum" ? "none" : "";
-}
-
-document.getElementById("f-thread-mode").addEventListener("change", function() {
-  updateThreadModeUI(this.value);
-});
-
-let forumsConnus = [];
-function dessinerForums() {
-  const sel = document.getElementById("forum-channel-select");
-  sel.innerHTML = '<option value="">— choisir un forum —</option>' +
-    forumsConnus.map(f =>
-      `<option value="${esc(f.id)}">${f.category ? esc(f.category) + " / " : ""}#${esc(f.name)}</option>`
-    ).join("") + `<option value="${NOUVEAU_SALON}">+ Nouveau forum…</option>`;
-}
-
-// Montre le forum choisi, même si la liste n'est pas (encore) arrivée de Discord.
-function montrerForum(id) {
-  const sel = document.getElementById("forum-channel-select");
-  if (id && ![...sel.options].some(o => o.value === id)) sel.add(new Option(`Forum ${id}`, id), 1);
-  sel.value = id || "";
-}
-
-async function loadForumChannels() {
-  forumsConnus = await API.get("/discord/forum-channels").catch(() => []);
-  const mode = document.getElementById("f-thread-mode").value;
-  dessinerForums();
-  if (mode === "forum") montrerForum(document.getElementById("f-channel-id").value.trim());
-}
-
-// Un forum vient d'être créé (depuis l'un ou l'autre menu) : on passe en mode Forum dessus.
-async function choisirNouveauForum(salon) {
-  forumsConnus.push({ id: salon.id, name: salon.name, category: salon.category });
-  dessinerForums();
-  document.getElementById("f-thread-mode").value = "forum";
-  updateThreadModeUI("forum");
-  document.getElementById("forum-channel-select").value = salon.id;
-  document.getElementById("f-channel-id").value = salon.id;
-  loadForumPosts(salon.id, "");
-}
-
-// Le post se cherche et s'écrit dans le même champ : un nom connu (même rangé par
-// Discord) est repris, un autre crée un post au premier envoi.
-const champPost = document.getElementById("f-post");
-let postsConnus = Promise.resolve([]);   // posts du forum choisi ; null si la lecture a échoué
-let demandePosts = 0;
-
-attacherSuggestions(champPost, async () => (await postsConnus) || [], {
-  texte: p => p.name, valeur: p => p.name, tout: true,
-  note: p => [p.message_count ? `${p.message_count} message${p.message_count > 1 ? "s" : ""}` : "",
-    p.archived ? "rangé" : ""].filter(Boolean).join(", "),
-});
-
-function loadForumPosts(channelId, nom) {
-  document.getElementById("forum-post-wrap").style.display = channelId ? "" : "none";
-  champPost.value = nom || "";
-  demandePosts++;
-  postsConnus = channelId
-    ? API.get(`/discord/forum-posts?channel_id=${encodeURIComponent(channelId)}`).catch(() => null)
-    : Promise.resolve([]);
-  return direPost();
-}
-
-async function direPost() {
-  const etat = document.getElementById("post-etat");
-  const n = demandePosts;
-  etat.textContent = "Lecture des posts…";
-  const posts = await postsConnus;
-  if (n !== demandePosts) return;             // un autre forum a été choisi entre-temps
-  const nom = champPost.value.trim();
-  const p = (posts || []).find(x => x.name === nom);
-  etat.textContent = !nom ? "" : !posts ? "Posts illisibles pour l'instant : ce nom sera repris ou créé à l'envoi."
-    : !p ? "Nouveau post, créé au premier envoi."
-    : p.archived ? "Post rangé par Discord : le prochain envoi le rouvre." : "Post existant.";
-}
-champPost.addEventListener("input", direPost);
-champPost.addEventListener("change", direPost);
-
-document.getElementById("forum-channel-select").addEventListener("change", async function() {
-  if (this.value === NOUVEAU_SALON) {
-    const courant = document.getElementById("f-channel-id").value.trim();
-    this.value = forumsConnus.some(f => f.id === courant) ? courant : "";
-    const salon = await ouvrirNouveauSalon({ genres: ["forum"], pres: courant });
-    if (salon) await choisirNouveauForum(salon);
-    return;
-  }
-  document.getElementById("f-channel-id").value = this.value;
-  loadForumPosts(this.value, champPost.value.trim());
-});
-
-// Renvoie le nom du fil / post Discord selon le mode (group_name)
-function getGroupName() {
-  const mode = document.getElementById("f-thread-mode").value;
-  if (mode === "thread") return document.getElementById("f-group-thread").value.trim() || null;
-  if (mode === "forum") return champPost.value.trim() || null;
-  return null;
-}
-
-// ============================================================
-// Coller une configuration complète (format botpanel-notification/1)
-// Le serveur lit le texte (POST /notifications/config/lire) et renvoie une
-// notification : on remplit le formulaire, rien n'est enregistré avant
-// « Enregistrer ».
-// ============================================================
-async function copierModele() {
-  try {
-    const m = await API.get("/notifications/config/modele");
-    const ok = await copierTexte(m.texte);
-    toast(ok ? "Modèle copié : donne-le au site ou à l'assistant." : "Copie impossible.", ok ? undefined : "error");
-  } catch (e) { toast(e.message, "error"); }
-}
-
-async function copierConfigActuelle() {
-  try {
-    const cfg = await API.get(`/notifications/${NOTIF_ID}/config`);
-    const ok = await copierTexte(JSON.stringify(cfg, null, 2));
-    toast(ok ? "Configuration copiée." : "Copie impossible.", ok ? undefined : "error");
-  } catch (e) { toast(e.message, "error"); }
-}
-
-let feuilleColler = null;
-
-function ouvrirColler() {
-  if (!window.Encre) return;
-  if (feuilleColler && !feuilleColler.ferme) feuilleColler.fermer();
-  const extra = NOTIF_ID
-    ? '<button type="button" class="btn btn-secondary btn-small" id="cc-copier-actuelle">Copier la configuration de cette notification</button>'
-    : "";
-  feuilleColler = Encre.feuille({
-    titre: "Coller une configuration",
-    classe: "bp-coller",
-    html:
-      '<p class="hint">Colle le JSON produit par un site ou un assistant : tout le formulaire se remplit.' +
-      '<button type="button" class="help-dot" data-help="coller_config">?</button></p>' +
-      '<textarea class="form-textarea bp-coller-texte" id="cc-texte" spellcheck="false" ' +
-      'placeholder="{ &quot;title&quot;: &quot;…&quot;, &quot;message&quot;: &quot;…&quot; }"></textarea>' +
-      '<div class="bp-coller-actions">' +
-      '<button type="button" class="btn btn-primary" id="cc-remplir">Remplir le formulaire</button>' +
-      '<button type="button" class="btn btn-secondary btn-small" id="cc-modele">Copier le modèle pour un autre site</button>' +
-      extra + '</div>' +
-      '<div class="bp-coller-avert" id="cc-avert" hidden></div>',
-  });
-  const brancher = () => {
-    const ta = document.getElementById("cc-texte");
-    if (!ta) return setTimeout(brancher, 30);
-    ta.focus();
-    document.getElementById("cc-remplir").addEventListener("click", () => appliquerCollage(ta.value));
-    document.getElementById("cc-modele").addEventListener("click", copierModele);
-    const a = document.getElementById("cc-copier-actuelle");
-    if (a) a.addEventListener("click", copierConfigActuelle);
-  };
-  brancher();
-}
-
-async function appliquerCollage(texte) {
-  if (!(texte || "").trim()) { toast("Colle d'abord une configuration.", "error"); return; }
-  let res;
-  try {
-    res = await API.post("/notifications/config/lire", { texte, notif_id: NOTIF_ID });
-  } catch (e) { toast(e.message, "error"); return; }
-  const n = res.notification;
-  // En modification, on garde le slug : Home Assistant et les sites l'appellent déjà.
-  if (NOTIF_ID) n.slug = form.elements.slug.value || n.slug;
-  await fillForm(n);
-  setProxmoxMode(detectProxmox());
-  markDirty();
-  form.dispatchEvent(new Event("input", { bubbles: true }));  // relance l'aperçu HA
-  const avert = res.avertissements || [];
-  if (!avert.length) {
-    if (feuilleColler && !feuilleColler.ferme) feuilleColler.fermer();
-    toast("Formulaire rempli : relis, puis enregistre.");
-    return;
-  }
-  const box = document.getElementById("cc-avert");
-  if (box) {
-    box.hidden = false;
-    box.innerHTML = '<p class="help-label">Formulaire rempli, à vérifier :</p><ul>' +
-      avert.map(a => `<li>${esc(a)}</li>`).join("") + "</ul>";
-  }
-  toast(`Formulaire rempli, ${avert.length} point${avert.length > 1 ? "s" : ""} à vérifier`);
-}
-
-document.getElementById("btn-coller-config").addEventListener("click", ouvrirColler);
-
-// ============================================================
-// Boot
-// ============================================================
-async function boot() {
-  bindPreview();
-  bindResolve();
-  updateThreadModeUI(document.getElementById("f-thread-mode").value);
-  bindColorPresets(document.getElementById("f-color"), document.getElementById("color-swatches"));
-  // Tout part en même temps : la notification s'affiche sans attendre Discord, et les
-  // menus de salons se complètent quand leurs listes arrivent.
-  bindChannelSelect(document.getElementById("channel-select"), document.getElementById("f-channel-id"), null,
-    { genres: ["text", "announcement", "forum"], onForum: choisirNouveauForum });
-  loadForumChannels();
-  bindGroupDatalist();
-  if (NOTIF_ID) {
-    API.voir("/notifications/stats", (d) => { document.getElementById("vie").innerHTML = vieHtml(d[NOTIF_ID]); })
-      .catch(() => { /* une ligne en moins */ });
-    await loadExisting();
-  } else { btnBuilder.render(); renderFields(); refreshResolved(); }
-  if (detectProxmox()) setProxmoxMode(true);  // mode Proxmox auto si variables présentes
-  if (location.hash === "#coller") ouvrirColler();  // depuis la liste : « Coller une config »
-}
-boot();
-</script>
+<script src="{{ statique('js/notif-editeur.js') }}"></script>
 {% endblock %}

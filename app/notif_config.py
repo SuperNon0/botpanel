@@ -22,7 +22,7 @@ from typing import Any, Optional
 
 from pydantic import ValidationError
 
-from app.db.models import Notification, NotificationButton, NotificationField
+from app.db.models import Block, Notification, NotificationButton, NotificationField
 
 FORMAT = "botpanel-notification/1"
 
@@ -84,6 +84,11 @@ def trouver_salon(nom: str, salons: list[dict]) -> Optional[dict]:
         return exacts[0]
     proches = [s for s in salons if cle in _normaliser(s.get("name", ""))]
     return proches[0] if len(proches) == 1 else None
+
+
+def nom_du_post(titre: str, slug: str) -> str:
+    """Post de forum sans nom : le titre, ou le slug si le titre se remplit à l'envoi."""
+    return (titre if titre and "{" not in titre else slug)[:100]
 
 
 def slug_depuis(texte: str) -> str:
@@ -160,6 +165,48 @@ def _champ(f: dict, i: int, avert: list[str]) -> Optional[dict]:
         return None
 
 
+def lire_blocs(brut: Any, libelles: list[str], avert: list[str]) -> Optional[list[dict]]:
+    """Les blocs d'un message enrichi ; None (message classique) s'il n'y en a pas.
+
+    `button` (bouton a cote d'un texte) = le texte du bouton, ou son numero (0 = le premier).
+    """
+    if not brut:
+        return None
+    if not isinstance(brut, list):
+        avert.append("« blocks » doit être une liste : ignoré.")
+        return None
+    blocs = []
+    for i, b in enumerate(brut):
+        b = {"type": b} if isinstance(b, str) else b
+        if not isinstance(b, dict):
+            avert.append(f"Bloc {i + 1} ignoré (ce n'est pas un objet).")
+            continue
+        b = {**b}
+        bouton = b.get("button")
+        if isinstance(bouton, str):
+            b["button"] = libelles.index(bouton) if bouton in libelles else None
+            if b["button"] is None:
+                avert.append(f"Bloc {i + 1} : aucun bouton « {bouton} ».")
+        if isinstance(b.get("urls"), str):
+            b["urls"] = [b["urls"]]
+        try:
+            blocs.append(Block(**{k: v for k, v in b.items() if v is not None}).model_dump(exclude_defaults=True))
+        except ValidationError as exc:
+            e = exc.errors()[0]
+            avert.append(f"Bloc {i + 1} ignoré ({'.'.join(map(str, e['loc']))} : {e['msg']}).")
+    return blocs or None
+
+
+def ecrire_blocs(blocs: Optional[list[Block]], libelles: list[str]) -> list[dict]:
+    sortie = []
+    for b in blocs or []:
+        d = b.model_dump(exclude_defaults=True)
+        if "button" in d:
+            d["button"] = libelles[d["button"]]
+        sortie.append(d)
+    return sortie
+
+
 def lire_config(texte: str, salons: Optional[list[dict]] = None,
                 forums: Optional[list[dict]] = None, slugs_pris: Optional[set] = None) -> dict:
     """Texte collé -> {"notification": {...}, "avertissements": [...]}.
@@ -222,8 +269,10 @@ def lire_config(texte: str, salons: Optional[list[dict]] = None,
                 avert.append(f"Salon « {nom_salon} » introuvable sur le serveur : choisis-le dans la liste.")
     if not channel_id and not nom_salon:
         avert.append("Aucun salon indiqué : choisis-le dans la liste.")
-    if mode in ("thread", "forum") and not group_name:
-        avert.append("Nom du fil / post forum manquant : à compléter.")
+    if mode == "forum" and not group_name:
+        group_name = nom_du_post(title, slug)
+    if mode == "thread" and not group_name:
+        avert.append("Nom du fil manquant : à compléter.")
     if mode == "none":
         group_name = None
 
@@ -273,6 +322,7 @@ def lire_config(texte: str, salons: Optional[list[dict]] = None,
         "importance": importance,
         "buttons": boutons,
         "fields": champs,
+        "blocks": lire_blocs(cfg.get("blocks"), [b["label"] for b in boutons], avert),
     }
     return {"notification": notif, "avertissements": avert}
 
@@ -325,6 +375,8 @@ def exporter_config(n: Notification, nom_salon: str = "") -> dict:
                 d["confirm"] = True
             boutons.append(d)
         cfg["buttons"] = boutons
+    if n.blocks:
+        cfg["blocks"] = ecrire_blocs(n.blocks, [b.label for b in n.buttons])
     return cfg
 
 
@@ -366,8 +418,8 @@ MODELE = (
     "- color : couleur hex \"#rrggbb\" de la barre de l'embed.\n"
     "- channel : nom du salon Discord (ou channel_id si tu connais l'id).\n"
     "- destination : \"channel\" (directement dans le salon), \"thread\" (dans un fil du salon texte) "
-    "ou \"forum\" (dans un post d'un salon forum) ; thread_name = nom du fil ou du post (obligatoire pour "
-    "thread et forum, le post est créé s'il n'existe pas).\n"
+    "ou \"forum\" (dans un post d'un salon forum) ; thread_name = nom du fil ou du post, créé s'il "
+    "n'existe pas (obligatoire pour thread ; un post sans nom prend le titre).\n"
     "- importance : \"discret\" (arrive sans sonner), \"normal\" ou \"important\" (mentionne la personne : "
     "à garder pour ce qui demande d'agir tout de suite).\n"
     "- mention : \"@everyone\", \"@here\", \"<@&ID_ROLE>\" ou \"<@ID_USER>\" (facultatif).\n"
@@ -378,7 +430,11 @@ MODELE = (
     "- buttons : liste de boutons {label, action, style, emoji} ; action = \"link\" (url à ouvrir), "
     "\"webhook\" (url appelée en POST au clic) ou \"ha\" (ha_service, ha_entity_id, ha_data = objet) ; "
     "style = primary, secondary, success ou danger ; confirm = true demande « Tu es sûr ? » au clic, pour une "
-    "action risquée (éteindre, redémarrer, ouvrir).\n\n"
+    "action risquée (éteindre, redémarrer, ouvrir).\n"
+    "- blocks (facultatif) : message « enrichi », liste de blocs dans l'ordre d'affichage : {\"type\": \"main\"} "
+    "(titre et message), {\"type\": \"fields\"}, {\"type\": \"buttons\"}, {\"type\": \"text\", \"text\", "
+    "\"image\" ou \"button\" (texte d'un bouton) affiché à droite}, {\"type\": \"images\", \"urls\": [1 à 10]}, "
+    "{\"type\": \"separator\"}. Sans blocks : message classique.\n\n"
     "Variables dans les textes :\n"
     "- {var:nom} : valeur envoyée au moment du déclenchement (POST /api/notify avec "
     "{\"id\": \"<slug>\", \"variables\": {\"nom\": \"...\"}}).\n"

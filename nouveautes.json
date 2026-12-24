@@ -1,14 +1,12 @@
 [
-  {"version": "2.4.0", "date": "2026-12-24", "titre": "Relecture : envois plus sûrs, pages plus rapides",
+  {"version": "2.6.0", "date": "2026-12-24", "titre": "Créer une notification plus vite, et des messages plus beaux",
    "points": [
-     "Un envoi raté dit pourquoi, en clair, dans l'Historique ; s'il rate parce que Discord est indisponible, BotPanel réessaie 2 fois.",
-     "Les appels refusés (mauvaise clé, notification inconnue) apparaissent dans l'Historique, regroupés.",
-     "Les boutons des anciens messages font toujours ce qu'ils annoncent, même après avoir retiré ou déplacé un bouton.",
-     "Monitoring : dernier passage visible dans la liste, l'ancien message est retiré quand on change de salon, et l'Historique ne note plus que les changements.",
-     "Historique par jour, avec un filtre « Échecs » et « Voir plus » ; tuiles de l'accueil cliquables.",
-     "Pages plus légères et plus rapides : la dernière liste vue s'affiche tout de suite, et on revient sur la ligne modifiée.",
-     "Éditeurs : l'aperçu suit la frappe et un bouton incomplet est signalé au lieu de disparaître.",
-     "Si Internet manque au démarrage, le bot se reconnecte tout seul ; les erreurs du serveur restent visibles après un redémarrage."
+     "Nouvelle notification : le salon, le titre et le message d'abord ; champs, images, mise en page et rangement sont repliés, avec ce qu'ils contiennent.",
+     "Une nouvelle notification reprend le salon, la couleur et le rangement de la dernière. « Changer » en choisit une autre.",
+     "L'identifiant est tiré du titre, et un post de forum sans nom prend le titre.",
+     "Un seul menu « Où » pour les favoris, les salons et les forums.",
+     "Mise en page « Enrichie » : plusieurs images, séparateurs, textes avec une petite image ou un bouton à droite, dans l'ordre que tu veux. Tes notifications existantes ne changent pas.",
+     "Une notification discrète ne sonne plus, même quand elle ouvre un nouveau post de forum."
    ]},
   {"version": "2.5.0", "date": "2026-12-24", "titre": "Discret ou important, « Tu es sûr ? », et plusieurs à la fois",
    "points": [

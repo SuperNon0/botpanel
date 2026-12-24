@@ -31,31 +31,56 @@ l'éditeur se remplit ; on relit et on clique **Enregistrer**.
 - `importance` = `discret`, `normal` ou `important` (`silent`, `high`, `urgent` sont
   compris) ; une valeur inconnue donne `normal`, et c'est dit. `confirm: true` sur un
   bouton pose la question « Tu es sûr ? » au clic.
+- Mode forum sans `thread_name` : le post prend le titre (l'identifiant si le titre contient
+  des variables).
 - Bouton incomplet (ex. action `ha` sans `ha_service`) : écarté. Salon introuvable,
   titre manquant… : la feuille liste les points « à vérifier ».
 - Rien n'est enregistré par le collage (`POST /api/notifications/config/lire`
   ne fait que lire).
+
+## Message enrichi (`blocks`)
+
+Facultatif. La suite des blocs du message, dans l'ordre d'affichage ; sans `blocks`, le
+message est classique.
+
+```json
+"blocks": [
+  {"type": "images", "urls": ["{var:affiche}"]},
+  {"type": "main"},
+  {"type": "separator"},
+  {"type": "text", "text": "**Durée** {var:duree}", "button": "Voir la fiche"},
+  {"type": "text", "text": "Avec {var:acteur}", "image": "{var:photo}"},
+  {"type": "buttons"}
+]
+```
+
+- `main` (titre et message), `fields` et `buttons` sont ajoutés s'ils manquent.
+- `text` : à droite, une petite `image`, ou un `button` désigné par son texte.
+- `images` : 1 à 10 adresses. `separator` : `line: false` pour un simple espace,
+  `large: true` pour plus de place.
+- Un bloc illisible est ignoré et listé dans les points « à vérifier ».
+- Discord n'a pas de colonnes. 40 éléments et 4000 caractères au plus par message.
 
 ## Modèle donné à l'autre site
 
 C'est le texte copié par « Copier le modèle pour un autre site »
 (`app/notif_config.py`, `MODELE`) :
 
-````text
-Écris la configuration d'une notification Discord pour BotPanel, au format JSON « botpanel-notification/1 » ci-dessous. Réponds uniquement avec le JSON (un seul objet).
+````textÉcris la configuration d'une notification Discord pour BotPanel, au format JSON « botpanel-notification/1 » ci-dessous. Réponds uniquement avec le JSON (un seul objet).
 
 Clés (seuls title et message sont obligatoires) :
 - slug : identifiant unique, minuscules, chiffres et _ (c'est lui qu'on appelle pour l'envoyer).
 - title (256 car. max), message (4000 car. max, markdown Discord : **gras**, *italique*, `code`).
 - color : couleur hex "#rrggbb" de la barre de l'embed.
 - channel : nom du salon Discord (ou channel_id si tu connais l'id).
-- destination : "channel" (directement dans le salon), "thread" (dans un fil du salon texte) ou "forum" (dans un post d'un salon forum) ; thread_name = nom du fil ou du post (obligatoire pour thread et forum, le post est créé s'il n'existe pas).
+- destination : "channel" (directement dans le salon), "thread" (dans un fil du salon texte) ou "forum" (dans un post d'un salon forum) ; thread_name = nom du fil ou du post, créé s'il n'existe pas (obligatoire pour thread ; un post sans nom prend le titre).
 - importance : "discret" (arrive sans sonner), "normal" ou "important" (mentionne la personne : à garder pour ce qui demande d'agir tout de suite).
 - mention : "@everyone", "@here", "<@&ID_ROLE>" ou "<@ID_USER>" (facultatif).
 - footer, show_timestamp (true/false), icon_url (petite image), image_url (grande image), list_group (rangement dans BotPanel).
 - fields : liste de {name, value, inline} affichés en grille.
 - delete_button, snooze_button (true/false), snooze_minutes.
 - buttons : liste de boutons {label, action, style, emoji} ; action = "link" (url à ouvrir), "webhook" (url appelée en POST au clic) ou "ha" (ha_service, ha_entity_id, ha_data = objet) ; style = primary, secondary, success ou danger ; confirm = true demande « Tu es sûr ? » au clic, pour une action risquée (éteindre, redémarrer, ouvrir).
+- blocks (facultatif) : message « enrichi », liste de blocs dans l'ordre d'affichage : {"type": "main"} (titre et message), {"type": "fields"}, {"type": "buttons"}, {"type": "text", "text", "image" ou "button" (texte d'un bouton) affiché à droite}, {"type": "images", "urls": [1 à 10]}, {"type": "separator"}. Sans blocks : message classique.
 
 Variables dans les textes :
 - {var:nom} : valeur envoyée au moment du déclenchement (POST /api/notify avec {"id": "<slug>", "variables": {"nom": "..."}}).

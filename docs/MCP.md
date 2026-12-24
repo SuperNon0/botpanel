@@ -63,7 +63,7 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 |-------|------|
 | `list_notifications` | Liste les notifications (slug, titre, groupe, importance, nombre d'envois, d'échecs et de clics, dernier envoi) |
 | `send_notification` | Déclenche une notif existante (par slug, + variables) |
-| `create_notification` | Crée une nouvelle notification (titre, message, **destination** salon / fil / post forum, **importance**, mention, couleur, champs, **images**, **boutons d'action** HA / lien / webhook avec `confirm` au choix, boutons Supprimer/Snooze, horodatage) |
+| `create_notification` | Crée une nouvelle notification (titre, message, **destination** salon / fil / post forum, **importance**, mention, couleur, champs, **images**, **boutons d'action** HA / lien / webhook avec `confirm` au choix, boutons Supprimer/Snooze, horodatage, mise en page **enrichie** avec `blocks`) |
 | `update_notification` | Modifie une notification existante (par slug) — seuls les champs fournis changent (destination comprise) ; peut la renommer |
 | `delete_notification` | Supprime définitivement une notification (par slug) |
 | `send_quick_message` | Envoie un message ponctuel (sans sauvegarder) dans un salon, un **fil** ou un **post forum**, nouveau ou existant ; champs, importance, mention, boutons **lien** |
@@ -104,7 +104,7 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 
 ### Destination (salon, fil, forum)
 
-`create_notification`, `update_notification` et `send_quick_message` prennent les mêmes paramètres, comme le choix « mode d'envoi » de l'éditeur :
+`create_notification`, `update_notification` et `send_quick_message` prennent les mêmes paramètres, comme le menu « Où » de l'éditeur :
 
 | Paramètre | Effet |
 |---|---|
@@ -113,6 +113,21 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 | `thread_id` | Id d'un fil ou post **existant** (voir `list_channels kind=thread` ou `list_forum_posts`) : on poste directement dedans |
 | `mention` | Texte au-dessus de l'embed pour notifier (`@everyone`, `<@&ID_ROLE>`…) |
 | `importance` | `discret` = arrive sans sonner ; `normal` (défaut) ; `important` = mentionne la personne (`mention`, sinon le propriétaire du serveur) |
+
+### Message enrichi (`blocks`)
+
+`create_notification` et `update_notification` acceptent `blocks` : la suite des blocs du message, dans l'ordre d'affichage. Sans `blocks` le message est classique ; `blocks: []` y revient.
+
+| Bloc | Contenu |
+|---|---|
+| `{type: "main"}`, `{type: "fields"}`, `{type: "buttons"}` | Titre et message, champs, rangée de boutons (ajoutés s'ils manquent) |
+| `{type: "text", text, image}` ou `{type: "text", text, button}` | Un texte de plus, avec à droite une petite image, ou un des `buttons` désigné par son texte |
+| `{type: "images", urls: [...]}` | 1 à 10 images en mosaïque |
+| `{type: "separator", line, large}` | Un trait (ou un espace avec `line: false`), plus grand avec `large: true` |
+
+Discord n'a pas de colonnes. 40 éléments et 4000 caractères au plus par message.
+
+### Boutons risqués
 
 Sur un bouton HA ou webhook, `confirm: true` pose la question « Tu es sûr ? » avant d'agir (garage, alarme, redémarrage…).
 

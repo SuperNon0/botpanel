@@ -81,6 +81,30 @@ class NotificationField(BaseModel):
 Importance = Literal["discret", "normal", "important"]
 
 
+# Limites de Discord pour un message « enrichi » (Components V2).
+ELEMENTS_ENRICHI_MAX, TEXTE_ENRICHI_MAX = 40, 4000
+
+
+class Block(BaseModel):
+    """Un morceau d'un message « enrichi », dans l'ordre d'affichage.
+
+    main      : le titre et le message (avec la petite image a droite)
+    fields    : les champs
+    buttons   : la rangee de boutons (ceux qui ne sont pas places a cote d'un texte)
+    text      : un texte de plus, avec a sa droite une petite image ou un bouton
+    images    : 1 a 10 images en mosaique
+    separator : un espace, avec ou sans trait
+    """
+
+    type: Literal["main", "fields", "buttons", "text", "images", "separator"]
+    text: str = Field(default="", max_length=TEXTE_ENRICHI_MAX)
+    image: Optional[str] = None
+    button: Optional[int] = None     # position du bouton d'action, dans `buttons`
+    urls: list[str] = Field(default_factory=list, max_length=10)
+    line: bool = True
+    large: bool = False
+
+
 class NotificationIn(BaseModel):
     """Payload de creation/modification d'une notification."""
 
@@ -105,6 +129,47 @@ class NotificationIn(BaseModel):
     importance: Importance = "normal"
     buttons: list[NotificationButton] = Field(default_factory=list)
     fields: list[NotificationField] = Field(default_factory=list)
+    # None : message classique (encadre). Sinon message enrichi, dans cet ordre.
+    blocks: Optional[list[Block]] = None
+
+    @model_validator(mode="after")
+    def _blocs_complets(self) -> "NotificationIn":
+        """Un message enrichi montre toujours tout : le titre et le message, et les
+        champs et boutons s'il y en a, meme si on a oublie leur place."""
+        if self.blocks is None:
+            return self
+        blocs: list[Block] = []
+        uniques, places = set(), set()
+        for b in self.blocks:
+            if b.type in ("main", "fields", "buttons"):
+                if b.type in uniques:
+                    continue
+                uniques.add(b.type)
+            if b.button is not None:
+                if b.type != "text" or b.image or b.button in places or not 0 <= b.button < len(self.buttons):
+                    b = b.model_copy(update={"button": None})
+                else:
+                    places.add(b.button)
+            blocs.append(b)
+        if "main" not in uniques:
+            blocs.insert(0, Block(type="main"))
+        rangee = len(self.buttons) - len(places) + self.snooze_button + self.delete_button
+        fin = next((i for i, b in enumerate(blocs) if b.type == "buttons"), len(blocs))
+        if self.fields and "fields" not in uniques:
+            blocs.insert(fin, Block(type="fields"))
+        if rangee and "buttons" not in uniques:
+            blocs.append(Block(type="buttons"))
+        self.blocks = blocs
+        # Cadre, mention et pied comptent toujours, pour qu'un changement
+        # d'importance ne fasse pas depasser la limite apres coup.
+        n = 3 + sum({"text": 3 if b.image or b.button is not None else 1,
+                     "main": 3 if self.icon_url else 1,
+                     "buttons": rangee + (rangee + 4) // 5}.get(b.type, 1) for b in blocs)
+        n += bool(self.image_url) and not any(b.type == "images" for b in blocs)
+        if n > ELEMENTS_ENRICHI_MAX:
+            raise ValueError(f"message trop chargé pour Discord : {n} éléments, {ELEMENTS_ENRICHI_MAX} au plus. "
+                             "Retire des blocs ou des boutons")
+        return self
 
     @field_validator("snooze_minutes")
     @classmethod

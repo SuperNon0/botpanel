@@ -38,6 +38,7 @@ from app.db.repositories import (
     ThreadRepository,
 )
 from app.heures import locale
+from app.notif_config import lire_blocs
 
 logger = logging.getLogger(__name__)
 INSTALL_DIR = Path(__file__).resolve().parents[1]
@@ -210,6 +211,29 @@ _FIELDS_SCHEMA = {
     },
 }
 
+_BLOCKS_SCHEMA = {
+    "type": "array",
+    "description": "Message « enrichi » : la suite des blocs, dans l'ordre d'affichage. Sans blocks (ou []), message "
+    "classique. main = titre et message ; fields = les champs ; buttons = la rangée de boutons ; text = un texte "
+    "de plus (text), avec à droite une petite image (image) ou un bouton (button = le texte d'un des buttons) ; "
+    "images = 1 à 10 images en mosaïque (urls) ; separator = espace, avec un trait sauf line=false, plus grand si "
+    "large=true. main, fields et buttons sont ajoutés s'ils manquent. Discord n'a pas de colonnes. "
+    "{var:...} et {state:...} acceptés dans text, image et urls. 4000 caractères et 40 éléments au plus.",
+    "items": {
+        "type": "object",
+        "properties": {
+            "type": {"type": "string", "enum": ["main", "fields", "buttons", "text", "images", "separator"]},
+            "text": {"type": "string"},
+            "image": {"type": "string"},
+            "button": {"type": "string"},
+            "urls": {"type": "array", "items": {"type": "string"}, "maxItems": 10},
+            "line": {"type": "boolean"},
+            "large": {"type": "boolean"},
+        },
+        "required": ["type"],
+    },
+}
+
 _IMPORTANCE_PROP = {
     "type": "string",
     "enum": ["discret", "normal", "important"],
@@ -274,6 +298,7 @@ TOOLS = [
                 "delete_button": {"type": "boolean", "description": "Ajoute le bouton intégré « Supprimer »."},
                 "snooze_button": {"type": "boolean", "description": "Ajoute le bouton intégré « Snooze »."},
                 "buttons": _BUTTONS_SCHEMA,
+                "blocks": _BLOCKS_SCHEMA,
             },
             "required": ["slug", "title", "message"],
         },
@@ -372,6 +397,11 @@ TOOLS = [
                     **_BUTTONS_SCHEMA,
                     "description": "Remplace TOUS les boutons par cette liste (voir create_notification).",
                 },
+                "blocks": {
+                    **_BLOCKS_SCHEMA,
+                    "description": "Remplace TOUS les blocs du message enrichi (voir create_notification) ; "
+                    "[] = redevient un message classique.",
+                },
             },
             "required": ["slug"],
         },
@@ -469,9 +499,12 @@ async def _tool_create_notification(args: dict) -> str:
         snooze_button=bool(args.get("snooze_button")),
         fields=fields,
         buttons=buttons,
+        blocks=_blocks_from_args(args.get("blocks"), buttons),
     )
     notif = await repo.create(payload)
     extra = []
+    if notif.blocks:
+        extra.append(f"message enrichi de {len(notif.blocks)} blocs")
     if buttons:
         extra.append(f"{len(buttons)} bouton(s)")
     if fields:
@@ -588,6 +621,14 @@ def _buttons_from_args(raw) -> list:
     return out
 
 
+def _blocks_from_args(raw, buttons) -> list | None:
+    soucis: list[str] = []
+    blocs = lire_blocs(raw, [b.label for b in buttons], soucis)
+    if soucis:
+        raise ValueError(" ".join(soucis))
+    return blocs
+
+
 async def _tool_delete_notification(args: dict) -> str:
     repo = NotificationRepository()
     slug = (args.get("slug") or "").strip()
@@ -639,6 +680,14 @@ async def _tool_update_notification(args: dict) -> str:
         data["fields"] = _fields_from_args(args["fields"])
     if "buttons" in args:
         data["buttons"] = _buttons_from_args(args["buttons"])
+        # Un bouton place a cote d'un texte y reste s'il garde le meme texte.
+        avant, apres = [b.label for b in existing.buttons], [b.label for b in data["buttons"]]
+        for bloc in data["blocks"] or []:
+            if bloc["button"] is not None:
+                label = avant[bloc["button"]]
+                bloc["button"] = apres.index(label) if label in apres else None
+    if "blocks" in args:
+        data["blocks"] = _blocks_from_args(args["blocks"], NotificationIn(**{**data, "blocks": None}).buttons)
     renamed = False
     if args.get("new_slug"):
         new_slug = args["new_slug"].strip()
@@ -1515,6 +1564,11 @@ async def _tool_preview_notification(args: dict) -> str:
         lines.append(f"Mention : {notif.mention}")
     if notif.importance != "normal":
         lines.append(f"Importance : {notif.importance}")
+    if notif.blocks:
+        noms = {"main": "titre et message", "fields": "champs", "buttons": "boutons", "separator": "séparateur"}
+        lines.append("Message enrichi, dans cet ordre : " + " / ".join([
+            f"texte « {(await r(b.text))[:80]} »" if b.type == "text"
+            else f"{len(b.urls)} image(s)" if b.type == "images" else noms[b.type] for b in notif.blocks]))
     lines.append(f"Destination : {_destination_summary(notif)} · couleur #{notif.color:06x}")
     return "Aperçu (non envoyé) :\n" + "\n".join(lines)
 

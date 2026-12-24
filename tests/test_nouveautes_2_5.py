@@ -56,7 +56,7 @@ class ImportanceTests(_Base):
         self.assertEqual(envoi["content"], "<@42>")
 
     async def test_discret_dans_un_nouveau_post_de_forum(self):
-        """discord.py 2.4 refuse `silent` à l'ouverture d'un post : l'envoi doit partir quand même."""
+        """Même le message qui ouvre le post arrive sans sonner."""
         forum = MagicMock(spec=discord.ForumChannel, id=10, threads=[], flags=SimpleNamespace(require_tag=False),
                           guild=SimpleNamespace(owner_id=777))
 
@@ -67,7 +67,7 @@ class ImportanceTests(_Base):
         forum.create_thread = AsyncMock(return_value=SimpleNamespace(
             message=SimpleNamespace(id=1), thread=SimpleNamespace(id=2, name="Infos")))
         await self._envoyer(forum, importance="discret", thread_mode="forum", group_name="Infos")
-        self.assertNotIn("silent", forum.create_thread.await_args.kwargs)
+        self.assertIs(forum.create_thread.await_args.kwargs["silent"], True)
 
     async def test_importance_inconnue_refusee(self):
         r = await self.client.post("/api/notifications", headers=PERSONNE,

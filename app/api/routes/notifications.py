@@ -48,6 +48,7 @@ class ResolvePreviewIn(BaseModel):
     icon_url: str = ""
     image_url: str = ""
     fields: list[PreviewField] = []
+    extras: list[str] = Field(default_factory=list, max_length=300)   # textes et images des blocs
 
 
 @router.post("/resolve-preview")
@@ -69,12 +70,14 @@ async def resolve_preview(payload: ResolvePreviewIn) -> dict:
         ha_client.ping(),
         _r(payload.title), _r(payload.message), _r(payload.footer), _r(payload.icon_url), _r(payload.image_url),
         *(_r(f.name) for f in payload.fields), *(_r(f.value_template) for f in payload.fields),
+        *(_r(t) for t in payload.extras),
     )
-    noms, valeurs = textes[5:5 + n], textes[5 + n:]
+    noms, valeurs, extras = textes[5:5 + n], textes[5 + n:5 + 2 * n], textes[5 + 2 * n:]
     return {
         "ha_ok": bool(ha_ok),
         **dict(zip(("title", "message", "footer", "icon_url", "image_url"), textes)),
         "fields": [{"name": nom, "value_template": v} for nom, v in zip(noms, valeurs)],
+        "extras": extras,
     }
 
 
@@ -152,7 +155,7 @@ class ModifLot(BaseModel):
 def _destination_lot(n: Notification, lot: ModifLot) -> dict:
     """La nouvelle destination, en gardant ce qui a encore un sens (fil, nom du post)."""
     if lot.forum:
-        nom = (lot.post or "").strip() or n.group_name or (n.title if "{" not in n.title else n.slug)
+        nom = (lot.post or "").strip() or n.group_name or notif_config.nom_du_post(n.title, n.slug)
         return {"channel_id": lot.channel_id, "thread_mode": "forum", "group_name": nom[:100]}
     if n.thread_mode == "forum":        # un salon texte n'a pas de post : envoi direct
         return {"channel_id": lot.channel_id, "thread_mode": "none", "group_name": None}

@@ -32,7 +32,7 @@ travaille sur le hub ou sur un site de la Passerelle. Il explique comment un sit
 4. Ne pas mettre d'id Discord en dur : donner le **nom** du salon dans `channel`.
    BotPanel le retrouve (sans `#`, emoji, accents ni casse). Si le nom est celui d'un
    forum, BotPanel passe en mode Forum ; donner alors `thread_name` (le post est
-   créé s'il n'existe pas). Si le salon n'existe pas, Noë le choisit à la main.
+   créé s'il n'existe pas ; sans nom, il prend le titre). Si le salon n'existe pas, Noë le choisit à la main.
 
 ## Le format
 
@@ -53,6 +53,7 @@ Les clés sont celles de l'outil MCP `create_notification`. Seuls `title` et
 | `fields` | `[{"name", "value", "inline"}]` |
 | `delete_button`, `snooze_button`, `snooze_minutes` | Boutons gérés par le bot |
 | `buttons` | `[{"label", "action", "style", "emoji", "confirm", ...}]` ; `confirm: true` demande « Tu es sûr ? » au clic ; `action` = `link` (`url`), `webhook` (`url` appelée en POST signé `X-BotPanel-Signature`) ou `ha` (`ha_service`, `ha_entity_id`, `ha_data`) |
+| `blocks` | Facultatif : message « enrichi », la suite des blocs dans l'ordre d'affichage (`main`, `fields`, `buttons`, `text`, `images`, `separator`) ; détail dans [CONFIG-NOTIFICATION.md](CONFIG-NOTIFICATION.md#message-enrichi-blocks). Sans `blocks` : message classique |
 
 Variables : `{var:nom}` (envoyée par le site), `{state:entite|repli}`,
 `{attr:entite:attribut}`, `{unit:entite}` (valeurs Home Assistant).

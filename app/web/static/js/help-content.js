@@ -13,22 +13,21 @@ function _cb(label, code) {
 
 /* ---------- Notifications ---------- */
 window.BP_HELP["slug"] = {
-  title: "Le slug",
+  title: "L'identifiant",
   html:
-    '<p>Le <b>slug</b> est l\'<b>identifiant unique</b> de la notification. C\'est lui que tu appelles pour la déclencher (Home Assistant, Proxmox, un script…).</p>' +
-    '<div class="hbox hbox-tip">Minuscules, chiffres et <code>_</code> uniquement. Ex : <code>notif_porte_entree</code>, <code>backup_ovh</code>.</div>' +
-    '<p>Une fois créé, garde-le stable : si tu le changes, mets à jour l\'appel côté HA / Proxmox.</p>',
+    '<p>C\'est lui que tu appelles pour envoyer la notification (Home Assistant, Proxmox, un script…). Il est tiré du titre, et tu peux le changer.</p>' +
+    '<div class="hbox hbox-tip">Minuscules, chiffres et <code>_</code> uniquement. Ex : <code>porte_entree</code>, <code>backup_ovh</code>.</div>' +
+    '<p>Une fois la notification créée, garde-le : si tu le changes, change aussi l\'appel dans Home Assistant ou Proxmox.</p>',
 };
 
 window.BP_HELP["send_mode"] = {
-  title: "Mode d'envoi",
+  title: "Où va le message",
   html:
     '<ul>' +
-    '<li><b>Direct</b> — message dans le channel choisi.</li>' +
-    '<li><b>Thread</b> — message dans un <b>fil</b> d\'un channel texte (regroupé par le nom du fil).</li>' +
-    '<li><b>Forum</b> — message dans un <b>post</b> d\'un channel forum Discord.</li>' +
+    '<li><b>Un salon</b> : le message arrive directement dedans. Coche <b>Dans un fil</b> pour le ranger dans un fil du salon.</li>' +
+    '<li><b>Un forum</b> : le message va dans un post, que tu choisis ou que tu nommes.</li>' +
     '</ul>' +
-    '<div class="hbox hbox-info">En Thread/Forum, toutes les notifs avec le même nom de fil/post vont au même endroit.</div>',
+    '<div class="hbox hbox-info">Les notifications qui ont le même nom de fil ou de post arrivent au même endroit.</div>',
 };
 
 window.BP_HELP["list_group"] = {
@@ -45,8 +44,7 @@ window.BP_HELP["importance"] = {
     '<li><b>Discret</b> : le message arrive sans son ni alerte (la fonction « message silencieux » de Discord).</li>' +
     '<li><b>Normal</b> : Discord fait comme tu as réglé le salon.</li>' +
     '<li><b>Important</b> : tu es mentionné, donc ça sonne même si le salon est en sourdine.</li>' +
-    '</ul>' +
-    '<div class="hbox hbox-info">Dans un forum, le premier message d\'un <b>nouveau</b> post suit toujours les réglages du forum. Les suivants sont bien discrets.</div>',
+    '</ul>',
 };
 
 window.BP_HELP["forum_post"] = {
@@ -56,6 +54,7 @@ window.BP_HELP["forum_post"] = {
     '<ul>' +
     '<li>Un post <b>rangé</b> est un post que Discord a archivé parce qu\'il était calme : le prochain envoi le rouvre.</li>' +
     '<li>Un nom qui n\'existe pas encore crée un nouveau post au premier envoi.</li>' +
+    '<li>Champ vide : le post prend le titre de la notification.</li>' +
     '</ul>',
 };
 
@@ -86,6 +85,26 @@ window.BP_HELP["buttons"] = {
     '<div class="hbox hbox-info">Les boutons survivent au redémarrage du bot (identifiants persistants).</div>',
 };
 
+window.BP_HELP["images"] = {
+  title: "Images",
+  html:
+    '<p>La <b>petite image</b> est à droite du texte, la <b>grande</b> dessous (une affiche de film, une caméra…).</p>' +
+    '<p>L\'adresse peut venir de l\'envoi : <code>{var:affiche}</code>. Vide ou invalide, l\'image est laissée de côté et le message part quand même.</p>',
+};
+
+window.BP_HELP["mise_en_page"] = {
+  title: "Mise en page",
+  html:
+    '<p><b>Classique</b> : l\'encadré habituel de Discord.</p>' +
+    '<p><b>Enrichie</b> : tu ajoutes des textes, des images (1 à 10 en mosaïque) et des séparateurs, puis tu ranges tout dans l\'ordre voulu, boutons compris.</p>' +
+    '<ul>' +
+    '<li>Un texte peut avoir une petite image ou un de tes boutons à sa droite.</li>' +
+    '<li>Discord n\'a pas de colonnes : les champs se suivent sur une ligne.</li>' +
+    '<li>4000 caractères et 40 éléments au plus par message.</li>' +
+    '</ul>' +
+    '<div class="hbox hbox-tip">Tes notifications existantes restent classiques tant que tu ne changes rien ici.</div>',
+};
+
 window.BP_HELP["btn_link"] = {
   title: "Bouton lien",
   html:
@@ -114,7 +133,7 @@ window.BP_HELP["webhook_secret"] = {
 };
 
 window.BP_HELP["fields"] = {
-  title: "Champs (fields)",
+  title: "Champs",
   html:
     '<p>Des <b>cases</b> affichées en grille dans l\'embed Discord (nom + valeur). Idéal pour présenter plusieurs infos proprement.</p>' +
     '<p>Le nom et la valeur acceptent les placeholders (<code>{state:...}</code>, <code>{var:...}</code>).</p>',

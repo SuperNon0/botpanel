@@ -1,0 +1,1025 @@
+/* Éditeur d'une notification (/notifications/new et /notifications/<id>).
+   - l'essentiel d'abord : où, titre, message, couleur, importance ; le reste est replié
+   - une nouvelle notification reprend les réglages de la dernière, son identifiant
+     vient du titre
+   - aperçu en direct, classique ou « enrichi » (blocs dans l'ordre choisi)
+   Briques communes aux éditeurs : editor.js. */
+const form = document.getElementById("notif-form");
+const NOTIF_ID = +form.dataset.id || null;
+const $ = (id) => document.getElementById(id);
+const builder = $("btn-builder");
+const montrer = (id, oui) => { $(id).hidden = !oui; };
+
+// ============================================================
+// Texte : Markdown, emoji, entité, variable
+// ============================================================
+function wrapSelection(textarea, wrap) {
+  const start = textarea.selectionStart;
+  const end = textarea.selectionEnd;
+  const before = textarea.value.slice(0, start);
+  const sel = textarea.value.slice(start, end) || "texte";
+  const after = textarea.value.slice(end);
+  textarea.value = before + wrap + sel + wrap + after;
+  textarea.focus();
+  textarea.selectionStart = start + wrap.length;
+  textarea.selectionEnd = start + wrap.length + sel.length;
+  textarea.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+document.querySelectorAll(".md-toolbar .md-btn[data-wrap]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    wrapSelection($("f-message"), btn.dataset.wrap);
+  });
+});
+
+$("msg-insert-emoji").addEventListener("click", () => {
+  openEmojiPicker((e) => insertAtCursor($("f-message"), e));
+});
+
+$("msg-insert-entity").addEventListener("click", () =>
+  pickEntityInto($("f-message")));
+
+$("msg-insert-var").addEventListener("click", async () => {
+  const nom = await Encre.demander("Insérer une variable", { label: "Nom", placeholder: "titre", ok: "Insérer" });
+  const propre = norm(nom || "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  if (propre) insertAtCursor($("f-message"), `{var:${propre}}`);
+});
+
+// ============================================================
+// Mode Proxmox : palette de variables + config à coller + test avec exemple
+// ============================================================
+const PVE_VARS = [
+  ["statut","statut"], ["resume","résumé VMs"], ["vmid","vmid"], ["nom","nom"],
+  ["duree","durée"], ["taille","taille"], ["datastore","datastore"], ["date","date"],
+  ["severite","gravité"], ["titre","titre"], ["message","message"],
+  // Spécifiques PBS (sync) — vides pour un backup PVE :
+  ["job_id","job (PBS)"], ["remote","remote (PBS)"], ["remote_store","destination (PBS)"],
+];
+const PVE_SAMPLE = {
+  statut:"✅ OK", vmid:"101", nom:"web-server", duree:"2m 15s", taille:"1,24 Go",
+  datastore:"local-store", date:"24/09/2026 03:00", severite:"info",
+  titre:"Sync job 'ovh-sync' successful",
+  resume:"✅ 108 · Cine · 33s · 1.021 Go\n❌ 109 · FuelLog · 47s · 1.328 Go",
+  message:"INFO: Backup job finished successfully\nVM 101 (web-server): ok, 1.24 GiB, 2m 15s",
+  job_id:"ovh-sync", remote:"self", remote_store:"ovh-offsite",
+};
+let proxmoxMode = false;
+let lastEditable = $("f-message");
+
+form.addEventListener("focusin", (e) => {
+  const t = e.target;
+  if (t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && t.type === "text"))) lastEditable = t;
+});
+
+function insertVar(name) {
+  const el = lastEditable || $("f-message");
+  insertAtCursor(el, `{var:${name}}`);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function renderProxmoxVarsInto(id) {
+  const wrap = $(id);
+  if (!wrap) return;
+  wrap.innerHTML = PVE_VARS.map(([n,l]) => `<button type="button" class="pvar-btn" data-v="${n}">{${esc(l)}}</button>`).join("");
+  wrap.querySelectorAll(".pvar-btn").forEach(b => b.addEventListener("click", () => insertVar(b.dataset.v)));
+}
+function renderProxmoxVars() {
+  renderProxmoxVarsInto("proxmox-vars");         // palette sous le message
+  renderProxmoxVarsInto("proxmox-vars-fields");  // palette dans la section Champs
+}
+
+function buildProxmoxHelp() {
+  const origin = window.location.origin;
+  const slug = champSlug.value.trim() || "<slug>";
+  const url = `${origin}/api/integration/proxmox/${slug}`;
+  const header = "Authorization: Bearer <clé de l'appareil « Proxmox »>";
+  // NB : on assemble par concaténation pour ne pas écrire la double-accolade
+  // ouvrante en clair (Jinja rend cette page et l'interpréterait).
+  const OB = "{";
+  const body = OB+OB+" severity }}\n" + OB+OB+" title }}\n" + OB+OB+" message }}";
+  const cb = (label, val) => `<p class="help-label">${label}</p><div class="code-block">` +
+    `<button type="button" class="copy-btn" data-copy="${esc(val)}">Copier</button><pre>${esc(val)}</pre></div>`;
+  window.BP_HELP["proxmox"] = {
+    title: "Mode Proxmox — comment ça marche",
+    html:
+      '<p>Proxmox VE / PBS envoie la notification <b>directement</b> à BotPanel (aucun script). Tout se configure dans <b>Datacenter → Notifications</b>.</p>' +
+      '<div class="hbox hbox-tip"><b>1.</b> Ajoute une cible <b>Webhook</b> avec l\'URL ci-dessous.<br>' +
+      '<b>2.</b> Ajoute l\'en-tête <code>Authorization</code> avec la clé d\'un appareil « Proxmox » (Paramètres → Intégrations → Appareils connectés, droit Home Assistant et Proxmox).<br>' +
+      '<b>3.</b> Mets le <b>corps</b> ci-dessous (format 3 lignes, ultra-robuste).<br>' +
+      '<b>4.</b> Ajoute un <b>Matcher</b> pour router tes backups / sync vers cette cible.</div>' +
+      cb("URL (webhook)", url) + cb("En-tête", header) + cb("Corps (Body)", body) +
+      '<p class="help-label">Variables à placer où tu veux</p>' +
+      '<p><code>{var:statut}</code> <code>{var:vmid}</code> <code>{var:nom}</code> <code>{var:duree}</code> ' +
+      '<code>{var:taille}</code> <code>{var:datastore}</code> <code>{var:message}</code></p>' +
+      '<div class="hbox hbox-ok">Couleur <b>rouge</b> automatique si le backup est en erreur, verte/ta couleur si OK.</div>' +
+      '<div class="hbox hbox-info">Le bouton <b>Tester</b> remplit des valeurs d\'exemple pour te montrer le rendu, sans attendre un vrai backup.</div>',
+  };
+}
+
+function setProxmoxMode(on) {
+  proxmoxMode = on;
+  $("proxmox-panel").style.display = on ? "" : "none";
+  const pf = $("proxmox-panel-fields");
+  if (pf) pf.style.display = on ? "" : "none";
+  $("msg-proxmox").classList.toggle("active", on);
+  if (on) { renderProxmoxVars(); buildProxmoxHelp(); }
+}
+
+$("msg-proxmox").addEventListener("click", () => setProxmoxMode(!proxmoxMode));
+
+function detectProxmox() {
+  const hay = [$("f-title").value, $("f-message").value,
+    $("f-footer").value, ...fields.map(f => (f.name||"")+" "+(f.value_template||""))].join(" ");
+  // Un seul {var:nom} ne suffit pas : bien d'autres messages ont un nom ou une durée.
+  return new Set(hay.match(/\{var:(statut|vmid|nom|duree|taille|datastore|severite)\}/g)).size > 1;
+}
+
+function fillProxmoxSample(text) {
+  return (text||"").replace(/\{var:([a-zA-Z0-9_]+)(?:\|([^}]*))?\}/g,
+    (_, n, def) => (PVE_SAMPLE[n] !== undefined ? PVE_SAMPLE[n] : (def !== undefined ? def : "")));
+}
+
+// ============================================================
+// Aperçu en direct
+// ============================================================
+let buttons = [];
+let fields = [];
+
+const estUneImage = (url) => /^https?:\/\/[^{}\s]+$/i.test(url);
+// Une adresse remplie à l'envoi ({var:affiche}) ne peut pas être montrée : on garde sa place.
+function imageHtml(brut, classe) {
+  const url = avecValeurs(brut).trim();
+  if (!url) return "";
+  return estUneImage(url) ? `<img class="${classe}" src="${esc(url)}" alt="">`
+    : `<div class="${classe} bp-image-a-venir">${esc(url)}</div>`;
+}
+
+function piedHtml() {
+  const f = avecValeurs($("f-footer").value);
+  const date = $("f-ts").checked ? formatTsFr(new Date()) : "";
+  const pied = [f, date].filter(Boolean).join(" · ");
+  return pied ? `<div class="embed-footer-row"><span class="embed-footer">${esc(pied)}</span></div>` : "";
+}
+function rangeeHtml(liste) {
+  const extra = [];
+  if ($("f-snz-btn").checked) extra.push("Snooze");
+  if ($("f-del-btn").checked) extra.push("Supprimer");
+  const html = previewButtonsHtml(liste, extra);
+  return html ? `<div class="embed-buttons">${html}</div>` : "";
+}
+const titreHtml = () => `<div class="embed-title">${renderDiscordMd(avecValeurs($("f-title").value) || "Titre")}</div>`;
+const messageHtml = () => `<div class="embed-desc">${renderDiscordMd(avecValeurs($("f-message").value) || "Message")}</div>`;
+
+function apercuClassique() {
+  const champs = fields.map(f => `
+    <div class="embed-field ${f.inline !== false ? "inline" : ""}">
+      <div class="embed-field-name">${renderDiscordMd(avecValeurs(f.name))}</div>
+      <div class="embed-field-val">${renderDiscordMd(avecValeurs(f.value_template))}</div>
+    </div>`).join("");
+  return `<div class="bp-a-cote"><div>${titreHtml()}${messageHtml()}</div>${imageHtml($("f-icon").value, "bp-vignette")}</div>`
+    + (champs ? `<div class="embed-fields">${champs}</div>` : "")
+    + imageHtml($("f-image").value, "bp-grande") + piedHtml() + rangeeHtml(buttons);
+}
+
+// Comme app/bot/mise_en_page.py : mêmes blocs, même ordre.
+function apercuEnrichi() {
+  const places = new Set(blocs.filter(b => b.droite === "bouton").map(b => b.bouton));
+  const html = {
+    main: () => `<div class="bp-a-cote"><div>${titreHtml()}${messageHtml()}</div>${imageHtml($("f-icon").value, "bp-vignette")}</div>`,
+    fields: () => {
+      const lignes = [];
+      let suite = [];
+      const finir = () => { if (suite.length) lignes.push(suite.join("\u2003")); suite = []; };
+      for (const f of fields) {
+        const nom = avecValeurs(f.name).trim(), valeur = avecValeurs(f.value_template).trim();
+        if (f.inline !== false && !valeur.includes("\n")) suite.push(nom ? `**${nom}** ${valeur}` : valeur);
+        else { finir(); lignes.push(nom ? `**${nom}**\n${valeur}` : valeur); }
+      }
+      finir();
+      return lignes.length ? `<div class="embed-desc">${renderDiscordMd(lignes.join("\n"))}</div>` : "";
+    },
+    text: (b) => {
+      const cote = b.droite === "image" ? imageHtml(b.image, "bp-vignette")
+        : b.droite === "bouton" && b.bouton ? `<div class="embed-buttons">${previewButtonsHtml([b.bouton])}</div>` : "";
+      return `<div class="bp-a-cote"><div class="embed-desc">${renderDiscordMd(avecValeurs(b.text) || "Texte")}</div>${cote}</div>`;
+    },
+    images: (b) => {
+      const vues = adresses(b).map(u => imageHtml(u, "bp-tuile"));
+      return vues.length ? `<div class="bp-mosaique" data-n="${vues.length}">${vues.join("")}</div>` : "";
+    },
+    separator: (b) => `<div class="bp-trait${b.line ? "" : " sans"}${b.large ? " grand" : ""}"></div>`,
+    buttons: () => rangeeHtml(buttons.filter(b => !places.has(b))),
+  };
+  return blocs.map(b => html[b.type](b)).join("") + piedHtml();
+}
+
+function updatePreview() {
+  montrer("snooze-wrap", $("f-snz-btn").checked);
+  const zone = $("preview");
+  zone.style.borderLeftColor = $("f-color").value || "#e8c547";
+  zone.classList.toggle("bp-enrichi", !!blocs);
+  const html = blocs ? apercuEnrichi() : apercuClassique();
+  if (zone.dataset.html !== html) { zone.innerHTML = html; zone.dataset.html = html; }  // les images ne clignotent pas
+  direPlis();
+}
+
+// Ce que contient chaque partie repliée, sans l'ouvrir.
+function direPlis() {
+  const dire = (id, texte) => { $(id).querySelector(".bp-pli-etat").textContent = texte; };
+  const n = (nb, mot) => `${nb} ${mot}${nb > 1 ? "s" : ""}`;
+  const images = [$("f-icon"), $("f-image")].filter(i => i.value.trim()).length;
+  dire("pli-champs", fields.length ? n(fields.length, "champ") : "Aucun");
+  dire("pli-images", [images ? n(images, "image") : "", $("f-footer").value.trim(), $("f-ts").checked ? "date" : ""]
+    .filter(Boolean).join(" · ") || "Rien");
+  dire("pli-page", blocs ? `Enrichie, ${n(blocs.length, "bloc")}` : "Classique");
+  dire("pli-groupe", $("f-list-group").value.trim() || "Sans groupe");
+}
+
+// ============================================================
+// Valeurs Home Assistant ({state:…}, {attr:…}, {unit:…}, Jinja). Les {var:…} restent visibles.
+// ============================================================
+const statusEl = $("resolve-status");
+let resolus = "";        // textes déjà résolus (inutile de redemander si rien n'a changé)
+let resolution = 0;      // numéro de la dernière demande (une réponse en retard est ignorée)
+
+async function refreshResolved(force) {
+  const extras = (blocs || []).flatMap(b => b.type === "text" ? [b.text, b.image] : b.type === "images" ? adresses(b) : [])
+    .filter(t => hasHaPlaceholder(t));
+  const textes = {
+    title: $("f-title").value, message: $("f-message").value, footer: $("f-footer").value,
+    icon_url: $("f-icon").value, image_url: $("f-image").value,
+    fields: fields.map(fl => ({ name: fl.name || "", value_template: fl.value_template || "" })),
+    extras,
+  };
+  const { fields: champs, extras: _, ...simples } = textes;
+  if (!extras.length && !hasHaPlaceholder(...Object.values(simples), ...champs.flatMap(f => [f.name, f.value_template]))) {
+    resolus = ""; resolution++; statusEl.textContent = ""; montrer("btn-refresh-preview", false); updatePreview(); return;
+  }
+  montrer("btn-refresh-preview", true);
+  const demande = JSON.stringify(textes);
+  if (demande === resolus && force !== true) return;
+  const n = ++resolution;
+  setResolveStatus(statusEl, "loading");
+  try {
+    const r = await API.post("/notifications/resolve-preview", textes);
+    if (n !== resolution) return;
+    resolus = demande;
+    Object.keys(simples).forEach(k => retenirValeurs(simples[k], r[k]));
+    champs.forEach((f, i) => {
+      const c = (r.fields || [])[i] || {};
+      retenirValeurs(f.name, c.name);
+      retenirValeurs(f.value_template, c.value_template);
+    });
+    extras.forEach((t, i) => retenirValeurs(t, (r.extras || [])[i]));
+    // ha_ok=false : les valeurs affichées sont des replis, pas du direct.
+    setResolveStatus(statusEl, r.ha_ok === false ? "err" : "ok");
+  } catch (e) {
+    if (n !== resolution) return;
+    setResolveStatus(statusEl, "err");
+  }
+  updatePreview();
+}
+const scheduleResolve = debounce(refreshResolved, 700);
+
+// ============================================================
+// Boutons et champs
+// ============================================================
+const btnBuilder = createHaButtonsBuilder(builder, () => buttons, () => { if (blocs) dessinerBlocs(); updatePreview(); });
+$("btn-add").addEventListener("click", () => {
+  btnBuilder.add();
+  const rangee = builder.lastElementChild;
+  rangee.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  rangee.querySelector('[data-bk="label"]').select();
+});
+
+const fieldBuilder = $("field-builder");
+
+function renderFields() {
+  fieldBuilder.innerHTML = fields.map((f, i) => `
+    <div class="button-row" data-fidx="${i}">
+      <div>
+        <label class="form-label">Nom du champ</label>
+        <input class="form-input" data-fk="name" value="${esc(f.name || '')}" placeholder="Serrure">
+        <label class="form-checkbox" style="margin-top:0.6rem;">
+          <input type="checkbox" data-fk="inline" ${f.inline !== false ? "checked" : ""}> En grille (côte à côte)
+        </label>
+      </div>
+      <div style="flex:2;">
+        <label class="form-label">Valeur (texte ou entité HA)</label>
+        <input class="form-input" data-fk="value_template" value="${esc(f.value_template || '')}" placeholder="{state:lock.porte_entree|--}">
+        <button type="button" class="md-btn" data-finsert="${i}" style="margin-top:0.4rem;">+ entité</button>
+      </div>
+      <button type="button" class="btn btn-danger btn-small" data-fremove="${i}">Retirer</button>
+    </div>
+  `).join("") || `<div class="hint" style="margin:0;">Aucun champ pour l'instant.</div>`;
+
+  fieldBuilder.querySelectorAll(".button-row").forEach(row => {
+    const idx = +row.dataset.fidx;
+    row.querySelectorAll("[data-fk]").forEach(inp => {
+      const sync = () => {
+        const v = inp.type === "checkbox" ? inp.checked : inp.value;
+        fields[idx][inp.dataset.fk] = v;
+        updatePreview();
+      };
+      inp.addEventListener("input", sync);
+      inp.addEventListener("change", sync);
+    });
+  });
+  fieldBuilder.querySelectorAll("[data-fremove]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      fields.splice(+btn.dataset.fremove, 1);
+      renderFields();
+      updatePreview();
+    });
+  });
+  fieldBuilder.querySelectorAll("[data-finsert]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const idx = +btn.dataset.finsert;
+      openEntityPicker((eid) => {
+        const inp = fieldBuilder.querySelector(`[data-fidx="${idx}"] [data-fk="value_template"]`);
+        const insert = `{state:${eid}|--}`;
+        inp.value = (inp.value || "") + (inp.value ? " " : "") + insert;
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+      }, "L'entité est ajoutée comme {state:…|--} : sa valeur en direct.");
+    });
+  });
+}
+
+$("field-add").addEventListener("click", () => {
+  fields.push({ name: "", value_template: "", inline: true });
+  renderFields();
+  updatePreview();
+});
+
+// ============================================================
+// Mise en page « enrichie » (Components V2 de Discord)
+//   blocs = null : message classique. Sinon la suite des blocs :
+//   {type, text, droite: ""|"image"|"bouton", image, bouton, urls (une par ligne), line, large}
+//   `bouton` est l'objet de `buttons`, pas son numéro : il suit s'il est déplacé.
+// ============================================================
+let blocs = null;
+let blocsGardes = null;     // retrouvés si on revient à « Enrichie » avant d'enregistrer
+const NOMS_BLOCS = {
+  main: "Titre et message", fields: "Champs", buttons: "Boutons",
+  text: "Texte", images: "Images", separator: "Séparateur",
+};
+const TRAITS = { trait: "Trait", "grand-trait": "Trait, plus d'espace", espace: "Espace", "grand-espace": "Grand espace" };
+const adresses = (b) => b.urls.split("\n").map(u => u.trim()).filter(Boolean).slice(0, 10);
+
+const unBloc = (type, plus = {}) =>
+  ({ type, text: "", droite: "", image: "", bouton: null, urls: "", line: true, large: false, ...plus });
+
+function lireBlocs(n) {
+  if (!n.blocks || !n.blocks.length) return null;
+  const lus = n.blocks.map(b => {
+    const bouton = b.button != null ? (n.buttons || [])[b.button] || null : null;
+    return unBloc(b.type, {
+      text: b.text || "", image: b.image || "", bouton, urls: (b.urls || []).join("\n"),
+      droite: b.image ? "image" : bouton ? "bouton" : "", line: b.line !== false, large: !!b.large,
+    });
+  });
+  // Ces trois-là ont toujours leur place, même vides : on peut la choisir d'avance.
+  if (!lus.some(b => b.type === "main")) lus.unshift(unBloc("main"));
+  if (!lus.some(b => b.type === "buttons")) lus.push(unBloc("buttons"));
+  if (!lus.some(b => b.type === "fields")) lus.splice(lus.findIndex(b => b.type === "buttons"), 0, unBloc("fields"));
+  return lus;
+}
+
+function ecrireBlocs() {
+  if (!blocs) return null;
+  const gardes = buttons.filter(isButtonComplete);     // comme cleanHaButtons
+  return blocs.map(b => {
+    const bouton = b.type === "text" && b.droite === "bouton" ? gardes.indexOf(b.bouton) : -1;
+    return {
+      type: b.type, line: b.line, large: b.large,
+      text: b.type === "text" ? b.text : "",
+      image: b.type === "text" && b.droite === "image" ? b.image.trim() || null : null,
+      button: bouton >= 0 ? bouton : null,
+      urls: b.type === "images" ? adresses(b) : [],
+    };
+  });
+}
+
+function corpsDuBloc(b) {
+  if (b.type === "text") {
+    const choix = [["", "Rien à droite"], ["image", "Petite image à droite"],
+      ...buttons.map((x, i) => [`b${i}`, `Bouton « ${x.label || "sans texte"} » à droite`])];
+    const actuel = b.droite === "bouton" ? `b${buttons.indexOf(b.bouton)}` : b.droite;
+    return `<textarea class="form-textarea bp-bloc-texte" data-k="text" maxlength="4000" placeholder="Texte (Markdown accepté)" aria-label="Texte">${esc(b.text)}</textarea>
+      <div class="bp-cote bp-dessous">
+        <button type="button" class="md-btn" data-entite>+ entité</button>
+        <select class="form-select" data-droite aria-label="À droite du texte">${choix.map(([v, t]) =>
+          `<option value="${v}" ${v === actuel ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+      </div>
+      ${b.droite === "image" ? `<input class="form-input bp-dessous" data-k="image" value="${esc(b.image)}" placeholder="https://…" inputmode="url" aria-label="Adresse de la petite image">` : ""}`;
+  }
+  if (b.type === "images") {
+    return `<textarea class="form-textarea bp-bloc-texte" data-k="urls" placeholder="https://…/affiche.jpg" aria-label="Adresses des images" spellcheck="false">${esc(b.urls)}</textarea>
+      <div class="form-hint">Une adresse par ligne, 10 au plus.</div>`;
+  }
+  if (b.type === "separator") {
+    const actuel = `${b.large ? "grand-" : ""}${b.line ? "trait" : "espace"}`;
+    return `<select class="form-select" data-trait aria-label="Séparateur">${Object.entries(TRAITS).map(([v, t]) =>
+      `<option value="${v}" ${v === actuel ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+  }
+  return "";
+}
+
+function dessinerBlocs() {
+  if (!blocs) return;
+  // Un bouton retiré plus haut n'est plus à côté de son texte.
+  blocs.forEach(b => { if (b.droite === "bouton" && !buttons.includes(b.bouton)) { b.droite = ""; b.bouton = null; } });
+  const vide = {
+    fields: !fields.length,
+    buttons: !$("f-del-btn").checked && !$("f-snz-btn").checked && buttons.every(x => blocs.some(b => b.bouton === x)),
+  };
+  $("blocs").innerHTML = blocs.map((b, i) => `
+    <div class="ha-btn-row" data-i="${i}">
+      <div class="bp-bloc-tete">
+        <span class="bp-bloc-nom">${NOMS_BLOCS[b.type]}${vide[b.type] ? '<span class="form-hint">rien à afficher</span>' : ""}</span>
+        <button type="button" class="md-btn" data-haut ${i === 0 ? "disabled" : ""} title="Monter" aria-label="Monter">↑</button>
+        <button type="button" class="md-btn" data-bas ${i === blocs.length - 1 ? "disabled" : ""} title="Descendre" aria-label="Descendre">↓</button>
+        ${["text", "images", "separator"].includes(b.type) ? '<button type="button" class="btn btn-danger btn-small" data-retirer>Retirer</button>' : ""}
+      </div>${corpsDuBloc(b)}
+    </div>`).join("");
+}
+function blocsChanges() {
+  dessinerBlocs();
+  updatePreview();
+  scheduleResolve();
+}
+
+$("blocs").addEventListener("input", (e) => {
+  const b = blocs[+e.target.closest("[data-i]").dataset.i];
+  if (e.target.dataset.k) { b[e.target.dataset.k] = e.target.value; updatePreview(); }
+});
+$("blocs").addEventListener("change", (e) => {
+  const b = blocs[+e.target.closest("[data-i]").dataset.i];
+  if (e.target.matches("[data-trait]")) {
+    b.line = e.target.value.endsWith("trait");
+    b.large = e.target.value.startsWith("grand");
+    updatePreview();
+  } else if (e.target.matches("[data-droite]")) {
+    const v = e.target.value;
+    b.droite = v.startsWith("b") ? "bouton" : v;
+    b.bouton = v.startsWith("b") ? buttons[+v.slice(1)] : null;
+    // Un bouton n'est qu'à une place.
+    if (b.bouton) blocs.forEach(x => { if (x !== b && x.bouton === b.bouton) { x.droite = ""; x.bouton = null; } });
+    blocsChanges();
+  }
+});
+$("blocs").addEventListener("click", (e) => {
+  const bouton = e.target.closest("button");
+  if (!bouton) return;
+  const i = +bouton.closest("[data-i]").dataset.i;
+  if ("entite" in bouton.dataset) { pickEntityInto(bouton.closest("[data-i]").querySelector("textarea")); return; }
+  const [b] = blocs.splice(i, 1);
+  if ("haut" in bouton.dataset) blocs.splice(i - 1, 0, b);
+  else if ("bas" in bouton.dataset) blocs.splice(i + 1, 0, b);
+  markDirty();
+  blocsChanges();
+});
+document.querySelectorAll("[data-bloc]").forEach(btn => btn.addEventListener("click", () => {
+  // Avant les boutons : c'est presque toujours là qu'on veut un texte ou une image.
+  const fin = blocs.findIndex(b => b.type === "buttons");
+  blocs.splice(fin < 0 ? blocs.length : fin, 0, unBloc(btn.dataset.bloc));
+  markDirty();
+  blocsChanges();
+  const ligne = $("blocs").querySelector(`[data-i="${fin < 0 ? blocs.length - 1 : fin}"]`);
+  ligne.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  const champ = ligne.querySelector("textarea");
+  if (champ) champ.focus({ preventScroll: true });
+}));
+
+const miseEnPage = segments($("mise-en-page"), (v) => {
+  const image = $("f-image");
+  if (v === "enrichi" && !blocs) {
+    blocs = blocsGardes || [unBloc("main"), unBloc("fields"),
+      ...(image.value.trim() ? [unBloc("images", { urls: image.value.trim() })] : []), unBloc("buttons")];
+    image.value = "";                       // elle est maintenant dans un bloc « Images »
+  } else if (v === "classique" && blocs) {
+    blocsGardes = blocs;
+    const premiere = blocs.filter(b => b.type === "images").flatMap(adresses)[0];
+    if (premiere && !image.value.trim()) image.value = premiere;
+    blocs = null;
+  }
+  montrer("blocs-zone", !!blocs);
+  montrer("grande-image", !blocs || !!image.value.trim());
+  blocsChanges();
+});
+
+// ============================================================
+// Où : un seul menu pour les favoris, les salons et les forums
+// ============================================================
+const COLLER_ID = "__id__";
+const champSalon = $("f-channel-id");
+let favoris = [], salons = [], forums = [];
+let mode = "none";          // none : dans le salon · thread : dans un fil · forum : dans un post
+
+function dessinerOu() {
+  const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
+  const salon = (c) => opt(c.id, `#${c.name}${c.category ? ` (${c.category})` : ""}`);
+  const groupe = (titre, options) => (options.length ? `<optgroup label="${titre}">${options.join("")}</optgroup>` : "");
+  $("ou").innerHTML = opt("", "Choisis un salon…")
+    + groupe("Favoris", favoris.map(f => opt(f.channel_id, `★ ${f.name}`)))
+    + groupe("Salons", salons.map(salon)) + groupe("Forums", forums.map(salon))
+    + groupe("Autre", [opt(NOUVEAU_SALON, "+ Nouveau salon ou forum…"), opt(COLLER_ID, "Coller l'ID d'un salon ou d'un fil…")]);
+  montrerOu();
+}
+
+let listesLues = false;
+function montrerOu(coller = false) {
+  const id = champSalon.value.trim();
+  const menu = $("ou");
+  let connu = id && [...menu.options].some(o => o.value === id);
+  // Listes pas encore arrivées de Discord : on montre l'ID, sans croire à un salon inconnu.
+  if (id && !connu && !listesLues) { menu.add(new Option(`Salon ${id}`, id), 1); connu = true; }
+  menu.value = connu ? id : id || coller ? COLLER_ID : "";
+  champSalon.hidden = menu.value !== COLLER_ID;
+  montrer("post-ligne", mode === "forum");
+  montrer("fil-ligne", mode !== "forum" && !!id);
+  $("f-fil").checked = mode === "thread";
+  montrer("f-group-thread", mode === "thread");
+}
+
+function choisirSalon(id) {
+  champSalon.value = id;
+  if (forums.some(f => f.id === id)) { mode = "forum"; loadForumPosts(id, champPost.value.trim()); }
+  else mode = $("f-fil").checked ? "thread" : "none";
+  montrerOu();
+}
+
+$("ou").addEventListener("change", async () => {
+  const v = $("ou").value;
+  if (v === NOUVEAU_SALON) {
+    const courant = champSalon.value.trim();
+    montrerOu();
+    const salon = await ouvrirNouveauSalon({ genres: ["text", "announcement", "forum"], pres: courant });
+    if (!salon) return;
+    (salon.kind === "forum" ? forums : salons).push({ id: salon.id, name: salon.name, category: salon.category });
+    dessinerOu();
+    choisirSalon(salon.id);
+    markDirty();
+  } else if (v === COLLER_ID) {
+    champSalon.value = "";
+    mode = "none";
+    montrerOu(true);
+    champSalon.focus();
+  } else choisirSalon(v);
+});
+champSalon.addEventListener("change", () => choisirSalon(champSalon.value.trim()));
+$("f-fil").addEventListener("change", (e) => {
+  mode = e.target.checked ? "thread" : "none";
+  montrerOu();
+  if (e.target.checked) $("f-group-thread").focus();
+});
+
+function chargerSalons() {
+  const lire = (chemin, poser) => API.voir(chemin, (d) => { poser(d); dessinerOu(); });
+  dessinerOu();
+  return Promise.allSettled([
+    lire("/settings/channels", (d) => { favoris = d; }),
+    lire("/discord/channels", (d) => { salons = d; }),
+    lire("/discord/forum-channels", (d) => { forums = d; }),
+  ]).then(() => { listesLues = true; montrerOu(!champSalon.hidden); });
+}
+
+// Le post se cherche et s'écrit dans le même champ : un nom connu (même rangé par
+// Discord) est repris, un autre crée un post au premier envoi, vide = le titre.
+const champPost = $("f-post");
+let postsConnus = Promise.resolve([]);   // posts du forum choisi ; null si la lecture a échoué
+let demandePosts = 0;
+
+attacherSuggestions(champPost, async () => (await postsConnus) || [], {
+  texte: p => p.name, valeur: p => p.name, tout: true,
+  note: p => [p.message_count ? `${p.message_count} message${p.message_count > 1 ? "s" : ""}` : "",
+    p.archived ? "rangé" : ""].filter(Boolean).join(", "),
+});
+
+function loadForumPosts(channelId, nom) {
+  champPost.value = nom || "";
+  demandePosts++;
+  postsConnus = channelId
+    ? API.get(`/discord/forum-posts?channel_id=${encodeURIComponent(channelId)}`).catch(() => null)
+    : Promise.resolve([]);
+  return direPost();
+}
+
+function nomDuPost() {
+  const titre = $("f-title").value.trim();
+  return champPost.value.trim() || (titre && !titre.includes("{") ? titre : champSlug.value).slice(0, 100);
+}
+
+async function direPost() {
+  const etat = $("post-etat");
+  const n = demandePosts;
+  const posts = await postsConnus;
+  if (n !== demandePosts) return;             // un autre forum a été choisi entre-temps
+  const nom = nomDuPost();
+  const p = (posts || []).find(x => x.name === nom);
+  etat.textContent = !nom ? "Vide : le post prendra le titre."
+    : !posts ? "Posts illisibles pour l'instant : ce nom sera repris ou créé à l'envoi."
+    : p && p.archived ? "Post rangé par Discord : le prochain envoi le rouvre."
+    : p ? `Post existant${champPost.value.trim() ? "" : ` : « ${nom} »`}.`
+    : champPost.value.trim() ? "Nouveau post, créé au premier envoi." : `Vide : le post s'appellera « ${nom} ».`;
+}
+champPost.addEventListener("input", direPost);
+champPost.addEventListener("change", direPost);
+
+// Nom du fil ou du post Discord, selon le mode (group_name).
+function getGroupName() {
+  if (mode === "thread") return $("f-group-thread").value.trim() || null;
+  return mode === "forum" ? nomDuPost() || null : null;
+}
+
+// ============================================================
+// Identifiant (slug) : tiré du titre tant qu'on ne l'a pas choisi
+// ============================================================
+const champSlug = $("f-slug");
+let slugAuto = !NOTIF_ID;
+let slugsPris = new Set();
+
+function slugDepuis(titre) {
+  const base = norm(titre.replace(/\{[^}]*\}/g, " ")).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60)
+    .replace(/_+$/, "") || "notification";
+  let slug = base;
+  for (let n = 2; slugsPris.has(slug); n++) slug = `${base}_${n}`;
+  return slug;
+}
+function direSlug() {
+  if (slugAuto) champSlug.value = $("f-title").value.trim() ? slugDepuis($("f-title").value) : "";
+  $("slug-vu").textContent = champSlug.value || "tiré du titre";
+  if (proxmoxMode) buildProxmoxHelp();
+}
+$("f-title").addEventListener("input", () => { direSlug(); if (mode === "forum" && !champPost.value.trim()) direPost(); });
+$("slug-changer").addEventListener("click", () => { champSlug.hidden = false; champSlug.focus(); });
+champSlug.addEventListener("input", () => { slugAuto = false; direSlug(); });
+
+// ============================================================
+// Importance et mention
+// ============================================================
+const IMPORTANCES = {
+  discret: "Le message arrive sans sonner.",
+  normal: "Ça sonne selon les réglages Discord du salon.",
+  important: "La personne est mentionnée : ça sonne même si le salon est en sourdine.",
+};
+function direMention() {
+  const type = $("f-mention-type");
+  // Important sans choix : BotPanel mentionne le propriétaire du serveur.
+  type.querySelector('[value="none"]').textContent = importance.lire() === "important" ? "Moi (propriétaire du serveur)" : "Personne";
+  montrer("mention-ligne", importance.lire() === "important" || type.value !== "none");
+}
+const importance = segments($("importance"), (v) => {
+  $("importance-dit").textContent = IMPORTANCES[v];
+  direMention();
+});
+importance.mettre("normal");
+
+$("f-mention-type").addEventListener("change", function() {
+  montrer("f-mention-id", ["role", "user"].includes(this.value));
+});
+
+function getMentionValue() {
+  const type = $("f-mention-type").value;
+  const id = $("f-mention-id").value.trim();
+  if (type === "none")     return null;
+  if (type === "everyone") return "@everyone";
+  if (type === "here")     return "@here";
+  if (type === "role")     return id ? `<@&${id}>` : null;
+  if (type === "user")     return id ? `<@${id}>` : null;
+  return null;
+}
+
+function restoreMention(mention) {
+  const typeEl = $("f-mention-type");
+  const idEl   = $("f-mention-id");
+  idEl.hidden = true;
+  if (!mention) { typeEl.value = "none"; return; }
+  if (mention === "@everyone") { typeEl.value = "everyone"; return; }
+  if (mention === "@here")     { typeEl.value = "here";     return; }
+  if (mention.startsWith("<@&")) {
+    typeEl.value = "role";
+    idEl.value = mention.replace(/^<@&/, "").replace(/>$/, "");
+    idEl.hidden = false;
+    return;
+  }
+  if (mention.startsWith("<@")) {
+    typeEl.value = "user";
+    idEl.value = mention.replace(/^<@/, "").replace(/>$/, "");
+    idEl.hidden = false;
+    return;
+  }
+  typeEl.value = "none";
+}
+
+// ============================================================
+// Remplir et lire le formulaire
+// ============================================================
+async function fillForm(n) {
+  for (const [key, val] of Object.entries(n)) {
+    const el = form.elements[key];
+    if (!el || el.type === "file") continue;
+    if (el.type === "checkbox") el.checked = !!val;
+    else if (key === "color") el.value = "#" + (val & 0xFFFFFF).toString(16).padStart(6, "0");
+    else el.value = val ?? "";
+  }
+  buttons = n.buttons || [];
+  fields = n.fields || [];
+  blocs = lireBlocs(n);
+  blocsGardes = null;
+  btnBuilder.render();
+  renderFields();
+  miseEnPage.mettre(blocs ? "enrichi" : "classique");
+  $("f-color").dispatchEvent(new Event("change"));  // aperçu et pastille active
+  restoreMention(n.mention || null);
+  importance.mettre(n.importance || "normal");
+
+  $("f-list-group").value = groupeDe(n).slice(0, 64);
+
+  mode = n.thread_mode || "none";
+  $("f-group-thread").value = mode === "thread" ? n.group_name || "" : "";
+  loadForumPosts(mode === "forum" ? n.channel_id : "", mode === "forum" ? n.group_name : "");
+  montrerOu();
+  direSlug();
+  refreshResolved();
+}
+
+function buildPayload() {
+  const fd = new FormData(form);
+  return {
+    slug: champSlug.value.trim(),
+    channel_id: champSalon.value.trim(),
+    title: fd.get("title"),
+    message: fd.get("message"),
+    color: parseInt(fd.get("color").replace("#", ""), 16),
+    icon_url: fd.get("icon_url") || null,
+    image_url: fd.get("image_url") || null,
+    footer: fd.get("footer") || null,
+    show_timestamp: $("f-ts").checked,
+    delete_button: $("f-del-btn").checked,
+    snooze_button: $("f-snz-btn").checked,
+    snooze_minutes: parseInt(fd.get("snooze_minutes") || "15", 10),
+    thread_mode: mode,
+    group_name: getGroupName(),
+    list_group: $("f-list-group").value.trim() || null,
+    mention: getMentionValue(),
+    importance: importance.lire(),
+    buttons: cleanHaButtons(buttons, true).map((b, i) => ({ ...b, position: i })),
+    fields: fields.map((f, i) => ({
+      position: i, name: f.name || "", value_template: f.value_template || "", inline: f.inline !== false,
+    })),
+    blocks: ecrireBlocs(),
+  };
+}
+
+// Ce que le formulaire HTML ne sait pas vérifier. Affiche le souci, montre l'endroit, renvoie false.
+function pretAEnvoyer() {
+  const refuser = (texte, el) => {
+    toast(texte, "error");
+    const pli = el.closest("details");
+    if (pli) pli.open = true;
+    el.hidden = false;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.focus({ preventScroll: true });
+    return false;
+  };
+  if (!champSalon.value.trim()) return refuser("Choisis un salon.", $("ou"));
+  if (mode === "thread" && !getGroupName()) return refuser("Donne un nom au fil.", $("f-group-thread"));
+  if (!/^[a-z0-9_]+$/.test(champSlug.value.trim()))
+    return refuser("L'identifiant n'accepte que des minuscules, des chiffres et _.", champSlug);
+  if (["role", "user"].includes($("f-mention-type").value) && !/^\d{5,32}$/.test($("f-mention-id").value.trim()))
+    return refuser("Colle l'ID à mentionner, ou choisis la première ligne de « Qui est mentionné ».", $("f-mention-id"));
+  for (const [i, b] of (blocs || []).entries()) {
+    const vide = b.type === "text" ? !b.text.trim() : b.type === "images" && !adresses(b).length;
+    if (vide) return refuser(`Mise en page : ${b.type === "text" ? "un texte" : "un bloc d'images"} est vide. Remplis-le ou retire-le.`,
+      $("blocs").querySelector(`[data-i="${i}"] textarea`));
+  }
+  return boutonsPrets(buttons, builder);
+}
+
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!pretAEnvoyer()) return;
+  occupe($("btn-save"), async () => {
+    const payload = buildPayload();
+    const n = NOTIF_ID
+      ? await API.put(`/notifications/${NOTIF_ID}`, payload)
+      : await API.post("/notifications", payload);
+    markSaved();
+    allerAvec(NOTIF_ID ? "Notification enregistrée." : `Notification créée. Identifiant : ${n.slug}`,
+      `/notifications#r-${NOTIF_ID || n.id}`);
+  });
+});
+
+$("btn-test-now").addEventListener("click", (e) => {
+  if (!form.checkValidity()) { form.reportValidity(); return; }
+  if (!pretAEnvoyer()) return;
+  const payload = buildPayload();
+  // En mode Proxmox : remplace les {var:...} par des valeurs d'exemple pour voir le rendu.
+  if (proxmoxMode) {
+    for (const cle of ["title", "message", "footer"]) payload[cle] = payload[cle] && fillProxmoxSample(payload[cle]);
+    payload.fields.forEach(f => {
+      f.name = fillProxmoxSample(f.name);
+      f.value_template = fillProxmoxSample(f.value_template);
+    });
+    (payload.blocks || []).forEach(b => { b.text = fillProxmoxSample(b.text); });
+  }
+  const url = NOTIF_ID ? `/notifications/preview?as_id=${NOTIF_ID}` : "/notifications/preview";
+  occupe(e.currentTarget, async () => {
+    await API.post(url, payload);
+    toast(proxmoxMode ? "Essai envoyé, avec des valeurs d'exemple." : "Essai envoyé sur Discord.");
+  });
+});
+
+// ============================================================
+// Nouvelle notification : on repart des réglages d'une autre
+// ============================================================
+let toutes = [];
+const REPRIS = ["channel_id", "thread_mode", "group_name", "list_group", "color", "footer", "show_timestamp",
+  "delete_button", "snooze_button", "snooze_minutes"];
+const DEPART = { channel_id: "", thread_mode: "none", group_name: null, list_group: null, color: 0xE8C547,
+  footer: "Home Assistant", show_timestamp: true, delete_button: false, snooze_button: false, snooze_minutes: 15 };
+
+async function reprendre(n) {
+  const repris = Object.fromEntries(REPRIS.map(c => [c, n[c]]));
+  // Un post ou un fil à elle seule (nommé comme elle) ne se partage pas : on garde l'endroit, pas le nom.
+  const partage = toutes.some(x => x.id !== n.id && x.channel_id === n.channel_id && x.group_name === n.group_name);
+  if (n.group_name && !partage) repris.group_name = null;
+  await fillForm({ ...buildPayload(), buttons, fields, ...repris });
+  $("reprise-nom").textContent = n.id ? `repris de « ${n.title} »` : "de départ";
+  montrer("reprise", true);
+}
+
+$("reprise-changer").addEventListener("click", () => {
+  const f = Encre.feuille({
+    titre: "Reprendre les réglages de…",
+    html: `<input class="form-input" placeholder="Rechercher une notification" aria-label="Rechercher">
+      <div class="bp-resume bp-dessous"></div>`,
+  });
+  const recherche = f.el.querySelector("input"), liste = f.el.querySelector(".bp-resume");
+  const recentes = [...toutes].sort((a, b) => b.id - a.id);
+  const dessiner = () => {
+    const q = norm(recherche.value.trim());
+    const trouvees = recentes.filter(n => norm(`${n.title} ${n.slug} ${groupeDe(n)}`).includes(q)).slice(0, 40);
+    liste.innerHTML = (q ? "" : '<button type="button" class="bp-choisir" data-id="0">Aucune (réglages de départ)</button>')
+      + trouvees.map(n => `<button type="button" class="bp-choisir" data-id="${n.id}">${esc(n.title)}
+          <span>${esc(groupeDe(n) || n.slug)}</span></button>`).join("");
+  };
+  recherche.addEventListener("input", dessiner);
+  liste.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-id]");
+    if (!b) return;
+    f.fermer();
+    reprendre(toutes.find(n => n.id === +b.dataset.id) || DEPART);
+  });
+  dessiner();
+});
+
+// Groupes, fils et identifiants déjà pris ; pour une nouvelle, les réglages de la dernière.
+let repriseFaite = !!NOTIF_ID;
+function chargerAutres() {
+  return API.voir("/notifications", (d) => {
+    toutes = d;
+    fillDatalist($("group-list"), d.map(n => n.list_group));
+    fillDatalist($("thread-name-list"), d.filter(n => n.thread_mode === "thread").map(n => n.group_name));
+    slugsPris = new Set(d.filter(n => n.id !== NOTIF_ID).map(n => n.slug));
+    if (!repriseFaite && d.length && !champSalon.value) {
+      repriseFaite = true;
+      reprendre(d.reduce((a, b) => (b.id > a.id ? b : a)));
+    } else direSlug();
+  }).catch(() => { /* de simples suggestions */ });
+}
+
+async function loadExisting() {
+  try {
+    const n = await API.get(`/notifications/${NOTIF_ID}`);
+    $("page-title").textContent = n.title || n.slug;
+    await fillForm(n);
+  } catch (e) {
+    // Rien à enregistrer par-dessus une notification qu'on n'a pas pu lire.
+    $("page-title").textContent = "Notification illisible";
+    $("btn-save").disabled = true;
+    $("btn-test-now").disabled = true;
+    toast(e.message, "error");
+  }
+}
+
+// ============================================================
+// Coller une configuration complète (format botpanel-notification/1)
+// Le serveur lit le texte (POST /notifications/config/lire) et renvoie une
+// notification : on remplit le formulaire, rien n'est enregistré avant
+// « Enregistrer ».
+// ============================================================
+async function copierModele() {
+  try {
+    const m = await API.get("/notifications/config/modele");
+    const ok = await copierTexte(m.texte);
+    toast(ok ? "Modèle copié : donne-le au site ou à l'assistant." : "Copie impossible.", ok ? undefined : "error");
+  } catch (e) { toast(e.message, "error"); }
+}
+
+async function copierConfigActuelle() {
+  try {
+    const cfg = await API.get(`/notifications/${NOTIF_ID}/config`);
+    const ok = await copierTexte(JSON.stringify(cfg, null, 2));
+    toast(ok ? "Configuration copiée." : "Copie impossible.", ok ? undefined : "error");
+  } catch (e) { toast(e.message, "error"); }
+}
+
+let feuilleColler = null;
+
+function ouvrirColler() {
+  if (!window.Encre) return;
+  if (feuilleColler && !feuilleColler.ferme) feuilleColler.fermer();
+  const extra = NOTIF_ID
+    ? '<button type="button" class="btn btn-secondary btn-small" id="cc-copier-actuelle">Copier la configuration de cette notification</button>'
+    : "";
+  feuilleColler = Encre.feuille({
+    titre: "Coller une configuration",
+    classe: "bp-coller",
+    html:
+      '<p class="hint">Colle le JSON produit par un site ou un assistant : tout le formulaire se remplit.' +
+      '<button type="button" class="help-dot" data-help="coller_config">?</button></p>' +
+      '<textarea class="form-textarea bp-coller-texte" id="cc-texte" spellcheck="false" ' +
+      'placeholder="{ &quot;title&quot;: &quot;…&quot;, &quot;message&quot;: &quot;…&quot; }"></textarea>' +
+      '<div class="bp-coller-actions">' +
+      '<button type="button" class="btn btn-primary" id="cc-remplir">Remplir le formulaire</button>' +
+      '<button type="button" class="btn btn-secondary btn-small" id="cc-modele">Copier le modèle pour un autre site</button>' +
+      extra + '</div>' +
+      '<div class="bp-coller-avert" id="cc-avert" hidden></div>',
+  });
+  const brancher = () => {
+    const ta = $("cc-texte");
+    if (!ta) return setTimeout(brancher, 30);
+    ta.focus();
+    $("cc-remplir").addEventListener("click", () => appliquerCollage(ta.value));
+    $("cc-modele").addEventListener("click", copierModele);
+    const a = $("cc-copier-actuelle");
+    if (a) a.addEventListener("click", copierConfigActuelle);
+  };
+  brancher();
+}
+
+async function appliquerCollage(texte) {
+  if (!(texte || "").trim()) { toast("Colle d'abord une configuration.", "error"); return; }
+  let res;
+  try {
+    res = await API.post("/notifications/config/lire", { texte, notif_id: NOTIF_ID });
+  } catch (e) { toast(e.message, "error"); return; }
+  const n = res.notification;
+  // En modification, on garde le slug : Home Assistant et les sites l'appellent déjà.
+  if (NOTIF_ID) n.slug = champSlug.value || n.slug;
+  slugAuto = false;
+  repriseFaite = true;
+  montrer("reprise", false);
+  await fillForm(n);
+  setProxmoxMode(detectProxmox());
+  markDirty();
+  form.dispatchEvent(new Event("input", { bubbles: true }));  // relance l'aperçu HA
+  const avert = res.avertissements || [];
+  if (!avert.length) {
+    if (feuilleColler && !feuilleColler.ferme) feuilleColler.fermer();
+    toast("Formulaire rempli : relis, puis enregistre.");
+    return;
+  }
+  const box = $("cc-avert");
+  if (box) {
+    box.hidden = false;
+    box.innerHTML = '<p class="help-label">Formulaire rempli, à vérifier :</p><ul>' +
+      avert.map(a => `<li>${esc(a)}</li>`).join("") + "</ul>";
+  }
+  toast(`Formulaire rempli, ${avert.length} point${avert.length > 1 ? "s" : ""} à vérifier`);
+}
+
+$("btn-coller-config").addEventListener("click", ouvrirColler);
+
+// ============================================================
+// Départ
+// ============================================================
+async function boot() {
+  form.addEventListener("input", () => { updatePreview(); scheduleResolve(); });
+  form.addEventListener("change", () => { updatePreview(); scheduleResolve(); });
+  ["f-del-btn", "f-snz-btn"].forEach(id => $(id).addEventListener("change", dessinerBlocs));
+  $("btn-refresh-preview").addEventListener("click", () => refreshResolved(true));
+  bindColorPresets($("f-color"), $("color-swatches"));
+  miseEnPage.mettre("classique");
+  btnBuilder.render();
+  renderFields();
+  direSlug();
+  // Tout part en même temps : la notification s'affiche sans attendre Discord, et le
+  // menu des salons se complète quand les listes arrivent.
+  chargerSalons();
+  if (NOTIF_ID) {
+    chargerAutres();
+    API.voir("/notifications/stats", (d) => { $("vie").innerHTML = vieHtml(d[NOTIF_ID]); })
+      .catch(() => { /* une ligne en moins */ });
+    await loadExisting();
+  } else {
+    if (matchMedia("(pointer: fine)").matches && location.hash !== "#coller") $("f-title").focus();
+    if (location.hash === "#coller") ouvrirColler();  // depuis la liste : « Coller une config »
+    await chargerAutres();
+    refreshResolved();
+  }
+  if (detectProxmox()) setProxmoxMode(true);  // mode Proxmox auto si variables présentes
+}
+boot();
