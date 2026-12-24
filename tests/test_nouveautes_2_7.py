@@ -19,6 +19,7 @@ from app.bot import ha_actions, rappels
 from app.bot import notifications as N
 from app.bot import views as V
 from app.bot.client import bot
+from app.bot.mise_en_page import _couper
 from app.bot.webhooks import store_message_vars
 from app.db.database import get_connection, init_db
 from app.db.models import HaButton, MonitoringBlockIn, NotificationButton, SlashCommandIn, choix_du_snooze
@@ -140,6 +141,22 @@ class PlisEtMenuTests(_Base):
         self.assertEqual([c["type"] for c in un["components"]], [TEXTE, GALERIE])
         self.assertEqual((deux["label"], deux["expanded"]), ("Espace restant", True))
         self.assertNotIn("description", deux)
+
+    async def test_long_rapport_coupe_garde_son_cadre_de_code(self):
+        _, cadre, _ = await self._envoyer({"journal": "INFO: une ligne\n" * 900}, footer="Proxmox", blocks=[
+            {"type": "main"}, {"type": "text", "text": "```\n{var:journal}\n```", "fold": "Rapport complet"}])
+        rapport = cadre[1]["items"][0]["components"][0]["content"]
+        self.assertTrue(rapport.startswith("```\n") and rapport.endswith("…\n```"), rapport[-20:])
+        self.assertEqual(rapport.count("```"), 2)
+        titre, pied = cadre[0]["content"], cadre[-1]["content"]
+        self.assertLessEqual(len(titre) + len("Rapport complet") + len(rapport) + len(pied), 4000)
+
+    def test_coupe_a_toutes_les_longueurs(self):
+        texte = "avant ```code``` puis ```\nlong journal\n``` fin"
+        for limite in range(len(texte) + 1):
+            coupe = _couper(texte, limite)
+            self.assertLessEqual(len(coupe), limite)
+            self.assertEqual(coupe.count("```") % 2, 0, (limite, coupe))
 
     async def test_plus_de_10_plis(self):
         _, cadre, _ = await self._envoyer(blocks=[{"type": "text", "text": "x", "fold": str(i)} for i in range(12)])
@@ -385,6 +402,12 @@ class AllerRetourTests(_Base):
         apercu = await mcp_outils.HANDLERS["preview_notification"]({"slug": "lum"})
         self.assertIn("{var:piece}", apercu)
         self.assertIn("dans le menu", apercu)
+        # Avec des détails repliés (« can only join an iterable » en 2.7.0).
+        await mcp_outils.HANDLERS["update_notification"]({"slug": "lum", "blocks": [
+            {"type": "main"}, {"type": "text", "text": "x", "fold": "Détail {var:n}"}, {"type": "separator", "fold": "Autre"}]})
+        for variables, attendu in (({"n": "5"}, "« Détail 5 », « Autre »"), (None, "« Détail {var:n} », « Autre »")):
+            apercu = await mcp_outils.HANDLERS["preview_notification"]({"slug": "lum", "variables": variables})
+            self.assertIn(f"Replié sous : {attendu}", apercu)
         await mcp_outils.HANDLERS["update_notification"]({"slug": "lum", "snooze_choices": []})
         self.assertEqual((await NotificationRepository().get_by_slug("lum")).snooze_choices, [])
 

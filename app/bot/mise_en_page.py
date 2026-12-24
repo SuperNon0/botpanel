@@ -28,7 +28,13 @@ Resoudre = Callable[[str], Awaitable[str]]
 def _couper(texte: str, limite: int) -> str:
     if len(texte) <= limite:
         return texte
-    return texte[:limite - 1].rstrip() + "…" if limite > 0 else ""
+    if limite <= 0:
+        return ""
+    if "```" not in texte:
+        return texte[:limite - 1].rstrip() + "…"
+    # Un bloc de code coupé (journal, rapport) est refermé, sinon Discord le montre en vrac.
+    coupe = texte[:max(0, limite - 5)].rstrip() + "…"
+    return coupe + "\n```" if coupe.count("```") % 2 else coupe
 
 
 def _une_ligne(texte: str, limite: int = 100) -> str:
