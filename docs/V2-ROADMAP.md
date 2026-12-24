@@ -18,6 +18,14 @@
   `{var:job_id}`, `{var:remote}`, `{var:remote_store}` + datastore source).
   `{var:message}`, `{var:statut}`, `{var:titre}` restent toujours garantis.
 
+## En attente des choix de Noë (2026-12-24)
+- **34 propositions à cocher** (dont les 8 idées de la relecture du 22/12 et celles
+  de cette page) : https://claude.ai/artifact/QFH9aFSBtxcvPR1ASqs9a4 (privé).
+  Rien n'est développé avant. Une fois cochées, les idées retenues sont décrites
+  ici, puis retirées quand elles sont livrées.
+- **Question ouverte** : qui est sur le serveur Discord ? Aujourd'hui, toute personne
+  qui voit un message peut appuyer sur ses boutons.
+
 ## Idées plus larges (à rediscuter)
 - **Passer des variables au déclenchement depuis Home Assistant** (on reste
   « par ID pur » pour l'instant).

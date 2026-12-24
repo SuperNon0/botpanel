@@ -6,7 +6,7 @@
 <!-- Topbar -->
 <div class="gf-topbar">
   <h2 class="gf-title">Tableau de bord</h2>
-  <span class="gf-refresh" id="last-refresh">—</span>
+  <span class="gf-refresh" id="last-refresh"></span>
 </div>
 
 <!-- Ligne 1 : statuts + stats rapides (5 colonnes) -->
@@ -36,58 +36,58 @@
     </div>
   </div>
 
-  <div class="gf-panel">
-    <div class="gf-panel-title">Envois aujourd'hui</div>
+  <a class="gf-panel gf-lien" href="/historique?kind=send">
+    <div class="gf-panel-title">Envois</div>
     <div class="gf-panel-body gf-stat-body">
       <div class="gf-stat-num" id="m-sent" style="color:var(--pending)">—</div>
-      <div class="gf-stat-sub" id="m-sent-sub"></div>
+      <div class="gf-stat-sub">aujourd'hui</div>
     </div>
-  </div>
+  </a>
 
-  <div class="gf-panel">
-    <div class="gf-panel-title">Erreurs</div>
+  <a class="gf-panel gf-lien" href="/historique?echecs=1">
+    <div class="gf-panel-title">Échecs</div>
     <div class="gf-panel-body gf-stat-body">
-      <div class="gf-stat-num" id="m-errors" style="color:var(--danger)">—</div>
-      <div class="gf-stat-sub" id="m-errors-sub"></div>
+      <div class="gf-stat-num" id="m-errors">—</div>
+      <div class="gf-stat-sub">aujourd'hui</div>
     </div>
-  </div>
+  </a>
 
-  <div class="gf-panel">
-    <div class="gf-panel-title">Clics boutons</div>
+  <a class="gf-panel gf-lien" href="/historique?kind=button">
+    <div class="gf-panel-title">Clics</div>
     <div class="gf-panel-body gf-stat-body">
       <div class="gf-stat-num" id="m-clicks" style="color:var(--accent3)">—</div>
-      <div class="gf-stat-sub">interactions</div>
+      <div class="gf-stat-sub">aujourd'hui</div>
     </div>
-  </div>
+  </a>
 
 </div>
 
 <!-- Ligne 2 : gauge monitoring + métriques globales (3 colonnes) -->
 <div class="gf-row gf-row-3">
 
-  <div class="gf-panel">
-    <div class="gf-panel-title">Monitoring actif</div>
-    <div class="gf-panel-body" style="display:flex;flex-direction:column;align-items:center;padding-top:0.35rem;padding-bottom:0.5rem;">
+  <a class="gf-panel gf-lien" href="/monitoring">
+    <div class="gf-panel-title">Monitoring</div>
+    <div class="gf-panel-body gf-jauge">
       <div id="m-gauge"></div>
-      <div id="m-gauge-label" style="font-size:12px;color:var(--muted);margin-top:0.1rem;text-align:center;"></div>
+      <div id="m-gauge-label" class="gf-stat-sub"></div>
     </div>
-  </div>
+  </a>
 
-  <div class="gf-panel">
+  <a class="gf-panel gf-lien" href="/notifications">
     <div class="gf-panel-title">Notifications</div>
     <div class="gf-panel-body gf-stat-body">
       <div class="gf-stat-num" id="m-notifs" style="color:var(--accent)">—</div>
-      <div class="gf-stat-sub">configurées au total</div>
+      <div class="gf-stat-sub">configurées</div>
     </div>
-  </div>
+  </a>
 
-  <div class="gf-panel">
-    <div class="gf-panel-title">Activité — 7 jours</div>
+  <a class="gf-panel gf-lien" href="/historique">
+    <div class="gf-panel-title">Activité</div>
     <div class="gf-panel-body gf-stat-body">
       <div class="gf-stat-num" id="m-week" style="color:var(--accent2)">—</div>
-      <div class="gf-stat-sub">événements enregistrés</div>
+      <div class="gf-stat-sub">événements en 7 jours</div>
     </div>
-  </div>
+  </a>
 
 </div>
 
@@ -105,34 +105,14 @@
   </div>
 </div>
 
-<!-- Ligne 4 : raccourcis -->
-<div class="gf-row gf-row-4" style="margin-bottom:0.6rem;">
-  <a class="gf-shortcut" href="/notifications">
-    <span class="gf-sc-num" id="sc-notif">—</span>
-    <span class="gf-sc-label">Notifications</span>
-  </a>
-  <a class="gf-shortcut" href="/commands">
-    <span class="gf-sc-num">→</span>
-    <span class="gf-sc-label">Commandes /</span>
-  </a>
-  <a class="gf-shortcut" href="/monitoring">
-    <span class="gf-sc-num" id="sc-mon">—</span>
-    <span class="gf-sc-label">Monitoring</span>
-  </a>
-  <a class="gf-shortcut" href="/historique">
-    <span class="gf-sc-num" id="sc-hist">—</span>
-    <span class="gf-sc-label">Historique</span>
-  </a>
-</div>
-
-<!-- Ligne 5 : activité récente -->
+<!-- Ligne 4 : activité récente -->
 <div class="gf-panel">
   <div class="gf-panel-title" style="display:flex;justify-content:space-between;align-items:center;">
     <span>Activité récente</span>
     <a href="/historique" class="btn btn-secondary btn-small">Voir tout</a>
   </div>
   <div class="gf-panel-body" style="padding-top:0;">
-    <div id="recent-list"><div class="empty-state">Chargement…</div></div>
+    <div id="recent-list"></div>
   </div>
 </div>
 
@@ -140,16 +120,6 @@
 
 {% block scripts %}
 <script>
-const KIND_COLOR = {
-  send:"var(--pending)", button:"var(--accent)",
-  snooze:"var(--accent3)", delete:"var(--danger)", monitoring:"var(--accent2)"
-};
-const KIND_LABEL = {
-  send:"envoi", button:"bouton", snooze:"snooze", delete:"suppression", monitoring:"monitoring"
-};
-
-function pad(n){ return String(n).padStart(2,"0"); }
-
 /* Jauge demi-cercle (style speedometer) */
 function gaugeSVG(v, max, color) {
   const pct  = max > 0 ? Math.min(v / max, 1) : 0;
@@ -171,7 +141,7 @@ function gaugeSVG(v, max, color) {
       stroke="var(--border)" stroke-width="1.5" stroke-linecap="round"/>`;
   }).join("");
 
-  return `<svg width="148" height="92" viewBox="0 0 148 92">
+  return `<svg width="148" height="92" viewBox="0 0 148 92" role="img" aria-label="${v} blocs actifs sur ${max}">
     ${ticks}
     <circle cx="${cx}" cy="${cy}" r="${r}" fill="none"
       stroke="var(--line)" stroke-width="9" stroke-linecap="butt"
@@ -183,7 +153,7 @@ function gaugeSVG(v, max, color) {
     <text x="${cx}" y="${cy - 17}" text-anchor="middle" fill="${color}"
       font-size="22" font-family="DM Serif Display,Georgia,serif">${v}</text>
     <text x="${cx}" y="${cy - 3}" text-anchor="middle" fill="var(--muted)"
-      font-size="8.5" font-family="DM Mono,monospace">/ ${max} blocs</text>
+      font-size="8.5" font-family="DM Mono,monospace">/ ${max} bloc${max > 1 ? "s" : ""}</text>
     <text x="${cx}" y="${cy + 12}" text-anchor="middle" fill="${color}"
       font-size="11.5" font-family="DM Mono,monospace">${pctTxt}</text>
   </svg>`;
@@ -191,7 +161,7 @@ function gaugeSVG(v, max, color) {
 
 /* Histogramme 7 jours avec axe Y */
 function barChart(daily) {
-  const maxVal = Math.max(...daily.map(d => d.sent), 1);
+  const maxVal = Math.max(...daily.map(d => d.sent + d.errors), 1);
   const ySteps = 4;
   const yMax   = Math.ceil(maxVal / ySteps) * ySteps || ySteps;
   const days   = ["Dim","Lun","Mar","Mer","Jeu","Ven","Sam"];
@@ -205,13 +175,15 @@ function barChart(daily) {
     return `<div class="gf-y-label">${v}</div>`;
   }).join("");
 
+  const total = (d) => d.sent + d.errors;
   bars.innerHTML = daily.map(d => {
-    const h     = Math.max(3, Math.round((d.sent / yMax) * 100));
-    const color = d.errors > 0 ? "var(--accent3)" : "var(--pending)";
-    const title = `${d.day} : ${d.sent} envoi${d.sent !== 1 ? "s" : ""}`
-                + (d.errors > 0 ? `, ${d.errors} erreur${d.errors > 1 ? "s" : ""}` : "");
+    const part = (n) => (n / yMax * 100).toFixed(1);
+    const title = `${d.sent} envoi${d.sent > 1 ? "s" : ""}`
+                + (d.errors ? `, ${d.errors} échec${d.errors > 1 ? "s" : ""}` : "");
     return `<div class="gf-bar-wrap" title="${title}">
-      <div class="gf-bar" style="height:${h}%;background:${color};"></div>
+      <span class="gf-bar-nb">${total(d) || ""}</span>
+      ${d.errors ? `<div class="gf-bar gf-bar-err" style="height:${part(d.errors)}%"></div>` : ""}
+      ${d.sent ? `<div class="gf-bar" style="height:${part(d.sent)}%"></div>` : ""}
     </div>`;
   }).join("");
 
@@ -221,111 +193,74 @@ function barChart(daily) {
   }).join("");
 }
 
-async function loadDashboard() {
-  let s;
-  try { s = await API.get("/dashboard/stats"); } catch { return; }
+const $id = (id) => document.getElementById(id);
 
-  /* Bot */
-  const botOk = s.bot_ready;
-  document.getElementById("bot-dot").className = "gf-status-dot " + (botOk ? "ok" : "err");
-  document.getElementById("bot-val").textContent = botOk ? "En ligne" : "Hors ligne";
-  document.getElementById("bot-val").style.color = botOk ? "var(--accent2)" : "var(--danger)";
-  document.getElementById("bot-meta").textContent = botOk && s.bot_latency_ms != null
-    ? "Latence : " + s.bot_latency_ms + " ms" : "";
-  document.getElementById("panel-bot").className = "gf-panel gf-panel-status " + (botOk ? "gf-ok" : "gf-err");
+function voyant(nom, ok, texte, detail) {
+  $id(`${nom}-dot`).className = "gf-status-dot " + (ok ? "ok" : "err");
+  $id(`${nom}-val`).textContent = texte;
+  $id(`${nom}-val`).style.color = ok ? "var(--accent2)" : "var(--danger)";
+  $id(`${nom}-meta`).textContent = detail;
+  $id(`panel-${nom}`).className = "gf-panel gf-panel-status " + (ok ? "gf-ok" : "gf-err");
+}
 
-  /* HA */
-  const haOk = s.ha_ok;
-  document.getElementById("ha-dot").className = "gf-status-dot " + (haOk ? "ok" : "err");
-  document.getElementById("ha-val").textContent = haOk ? "Connecté" : "Inaccessible";
-  document.getElementById("ha-val").style.color = haOk ? "var(--accent2)" : "var(--danger)";
-  document.getElementById("ha-meta").textContent = haOk ? "" : "Vérifier URL et token";
-  document.getElementById("panel-ha").className = "gf-panel gf-panel-status " + (haOk ? "gf-ok" : "gf-err");
+function dessinerStats(s) {
+  voyant("bot", s.bot_ready, s.bot_ready ? "En ligne" : "Hors ligne",
+    s.bot_ready && s.bot_latency_ms != null ? `${Math.round(s.bot_latency_ms)} ms` : "");
+  voyant("ha", s.ha_ok, s.ha_ok ? "Connecté" : "Injoignable", s.ha_ok ? "" : "Vérifie l'adresse et le jeton");
 
-  /* Envois */
-  document.getElementById("m-sent").textContent = s.sent_today;
-  const errColor = s.errors_today > 0 ? "var(--danger)" : "var(--accent2)";
-  document.getElementById("m-sent-sub").innerHTML =
-    `<span style="color:${errColor}">${s.errors_today > 0
-      ? "▲ " + s.errors_today + " erreur" + (s.errors_today > 1 ? "s" : "")
-      : "✓ sans erreur"}</span>`;
+  $id("m-sent").textContent = s.sent_today;
+  $id("m-errors").textContent = s.errors_today;
+  $id("m-errors").style.color = s.errors_today > 0 ? "var(--danger)" : "var(--accent2)";
+  $id("m-clicks").textContent = s.clicks_today || 0;
 
-  /* Erreurs */
-  document.getElementById("m-errors").textContent = s.errors_today;
-  document.getElementById("m-errors-sub").textContent =
-    s.errors_today === 0 ? "aucune ce jour" : "aujourd'hui";
+  const { monitoring_total: total, monitoring_enabled: actifs, monitoring_errors: soucis } = s;
+  $id("m-gauge").innerHTML = gaugeSVG(actifs, total,
+    !total ? "var(--muted)" : soucis ? "var(--danger)" : actifs === total ? "var(--accent2)" : "var(--accent3)");
+  const arretes = total - actifs;
+  $id("m-gauge-label").textContent = !total ? "Aucun bloc"
+    : soucis ? `${soucis} bloc${soucis > 1 ? "s" : ""} en échec`
+    : !arretes ? "Tous les blocs sont actifs"
+    : `${arretes} bloc${arretes > 1 ? "s" : ""} arrêté${arretes > 1 ? "s" : ""}`;
 
-  /* Clics */
-  document.getElementById("m-clicks").textContent = s.clicks_today || 0;
-
-  /* Gauge monitoring */
-  const mc = s.monitoring_total === 0 ? "var(--muted)"
-    : s.monitoring_enabled === s.monitoring_total ? "var(--accent2)"
-    : s.monitoring_enabled > 0 ? "var(--accent3)"
-    : "var(--danger)";
-  document.getElementById("m-gauge").innerHTML = gaugeSVG(s.monitoring_enabled, s.monitoring_total, mc);
-  const diff = s.monitoring_total - s.monitoring_enabled;
-  document.getElementById("m-gauge-label").textContent =
-    s.monitoring_total === 0 ? "Aucun bloc configuré" :
-    diff === 0 ? "Tous les blocs sont actifs" :
-    `${diff} bloc${diff > 1 ? "s" : ""} désactivé${diff > 1 ? "s" : ""}`;
-
-  /* Notifications */
-  document.getElementById("m-notifs").textContent = s.notifications_total;
-
-  /* Activité semaine */
-  document.getElementById("m-week").textContent = s.activity_week;
-
-  /* Chart */
+  $id("m-notifs").textContent = s.notifications_total;
+  $id("m-week").textContent = s.activity_week;
   if (s.daily) barChart(s.daily);
-
-  /* Raccourcis */
-  document.getElementById("sc-notif").textContent = s.notifications_total;
-  document.getElementById("sc-mon").textContent   = s.monitoring_total;
-  document.getElementById("sc-hist").textContent  = s.activity_week;
-
-  /* Horodatage */
-  const n = new Date();
-  document.getElementById("last-refresh").textContent =
-    `Mis à jour ${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}`;
 }
 
-async function loadRecent() {
-  const el = document.getElementById("recent-list");
-  try {
-    const logs = await API.get("/logs?limit=8");
-    if (!logs.length) { el.innerHTML = `<div class="empty-state">Aucune activité.</div>`; return; }
-    el.innerHTML = `<div class="gf-table">
-      <div class="gf-table-head">
-        <span>Type</span><span>Notification</span><span>Détail</span>
-        <span>Utilisateur</span><span>Heure</span>
-      </div>` +
-      logs.map(l => {
-        const color  = l.success ? (KIND_COLOR[l.kind] || "var(--muted)") : "var(--danger)";
-        const label  = KIND_LABEL[l.kind] || l.kind;
-        const slug   = l.notification_slug ? `<code>${esc(l.notification_slug)}</code>` : "—";
-        const detail = l.detail ? `<span style="color:var(--muted);font-size:12px;">${esc(l.detail.slice(0,40))}</span>` : "—";
-        const who    = l.user_name ? esc(l.user_name) : "—";
-        const [d, t] = (l.created_at || "").split(" ");
-        const when   = d && t ? `${d.slice(5)} ${t.slice(0,5)}` : "—";
-        const errBadge = !l.success
-          ? `<span style="color:var(--danger);margin-left:.25rem;font-size:11px;">ERR</span>` : "";
-        return `<div class="gf-table-row">
-          <span><span class="gf-tl-dot" style="background:${color};box-shadow:0 0 4px ${color};"></span>
-            <span style="color:${color};font-size:11px;font-family:var(--f-mono);text-transform:uppercase;letter-spacing:.05em;">${label}</span>${errBadge}</span>
-          <span>${slug}</span>
-          <span>${detail}</span>
-          <span>${who}</span>
-          <span style="color:var(--muted);">${when}</span>
-        </div>`;
-      }).join("") + `</div>`;
-  } catch (e) {
-    el.innerHTML = `<div class="empty-state">Erreur : ${esc(e.message)}</div>`;
-  }
+function dessinerRecents(logs) {
+  const el = $id("recent-list");
+  if (!logs.length) { el.innerHTML = `<div class="empty-state">Aucune activité.</div>`; return; }
+  el.innerHTML = `<div class="gf-table">
+    <div class="gf-table-head">
+      <span>Type</span><span>Notification</span><span>Détail</span><span>Qui</span><span>Heure</span>
+    </div>` +
+    logs.map(l => {
+      const ev = evenement(l.kind);
+      const couleur = l.success ? ev.couleur : "var(--danger)";
+      const quoi = l.notification_slug ? `<code>${esc(l.notification_slug)}</code>` : esc(l.button_label || "—");
+      const detail = l.success ? l.detail : (l.detail || "Échec");
+      return `<div class="gf-table-row">
+        <span class="gf-tl-type" style="color:${couleur}"><span class="gf-tl-dot" style="background:${couleur}"></span>${esc(ev.nom)}</span>
+        <span>${quoi}</span>
+        <span class="gf-tl-detail${detail ? "" : " bp-vide"}${l.success ? "" : " err"}" title="${esc(detail || "")}">${esc(detail || "—")}</span>
+        <span>${esc(l.user_name || "—")}</span>
+        <span class="gf-tl-heure" title="${esc(dateLongue(l.created_at))}">${dateCourte(l.created_at)}</span>
+      </div>`;
+    }).join("") + `</div>`;
 }
 
-loadDashboard();
-loadRecent();
-setInterval(() => { loadDashboard(); loadRecent(); }, 30000);
+async function rafraichir() {
+  const [stats, recents] = await Promise.allSettled([
+    API.voir("/dashboard/stats", dessinerStats),
+    API.voir("/logs?limit=8&monitoring=false", dessinerRecents),
+  ]);
+  const el = $id("last-refresh");
+  const rate = stats.reason || recents.reason;
+  el.textContent = rate ? rate.message : `Mis à jour à ${heureDe(new Date())}`;
+  el.classList.toggle("err", !!rate);
+}
+
+rafraichir();
+quandVisible(rafraichir, 30000);
 </script>
 {% endblock %}

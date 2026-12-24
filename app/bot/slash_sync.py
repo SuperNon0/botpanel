@@ -10,9 +10,11 @@ qui lit l'action dans la DB et appelle HA en consequence.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 
+import aiohttp
 import discord
 from discord import app_commands
 
@@ -111,7 +113,7 @@ async def call_command_webhook(cmd: SlashCommand, user=None, channel_id=None) ->
 
     context, variables = webhook_context(cmd, user, channel_id)
     answer = await call_webhook(cmd.url or "", data_json=cmd.ha_data_json, variables=variables, context=context)
-    return answer or (cmd.response_message or "").strip() or f"\u2705 /{cmd.name} execute."
+    return answer or (cmd.response_message or "").strip() or f"\u2705 /{cmd.name} : c'est fait."
 
 
 async def _run_webhook_command(interaction: discord.Interaction, cmd: SlashCommand) -> None:
@@ -169,10 +171,13 @@ async def render_command_response(cmd: SlashCommand) -> dict:
             logger.warning("Resolution reponse /%s echouee : %s", cmd.name, exc)
             return text
 
+    title, message, image = await asyncio.gather(
+        r(cmd.response_title), r(cmd.response_message), r(cmd.response_image_url),
+    )
     return {
-        "title": (await r(cmd.response_title))[:256],
-        "message": (await r(cmd.response_message))[: 4096 if cmd.response_embed else 2000],
-        "image_url": (await r(cmd.response_image_url)).strip(),
+        "title": title[:256],
+        "message": message[: 4096 if cmd.response_embed else 2000],
+        "image_url": image.strip(),
     }
 
 
@@ -183,7 +188,7 @@ async def build_command_response(
     from app.bot.views import cid_command_button
 
     data = await render_command_response(cmd)
-    view = await build_ha_buttons_view(cmd.buttons, lambda idx: cid_command_button(cmd.id, idx))
+    view = await build_ha_buttons_view(cmd.buttons, lambda idx, btn: cid_command_button(cmd.id, idx, btn))
 
     if not cmd.response_embed:
         return (data["message"] or None), None, view
@@ -231,11 +236,11 @@ async def _execute_action(cmd: SlashCommand) -> None:
     elif cmd.action_type == "notification":
         from app.bot.notifications import send_notification
         if not cmd.notification_slug:
-            raise HomeAssistantError("Aucune notification associee")
+            raise HomeAssistantError("Aucune notification associée")
         message = await send_notification(cmd.notification_slug, source="commande")
         if message is None:
             raise HomeAssistantError(
-                f"Echec d'envoi de la notification '{cmd.notification_slug}'"
+                f"Échec d'envoi de la notification '{cmd.notification_slug}'"
             )
 
     else:
@@ -413,7 +418,7 @@ def _build_generic_ha_command() -> app_commands.Command:
 
         target = f" sur `{entity}`" if entity else ""
         await interaction.followup.send(
-            f"✅ `{service}`{target} execute.", ephemeral=True
+            f"✅ `{service}`{target} : c'est fait.", ephemeral=True
         )
 
     return _generic_ha_command
@@ -423,7 +428,7 @@ def _build_clear_command() -> app_commands.Command:
     """Factory : commande /clear count:<n> pour purger un channel."""
 
     @app_commands.command(name="clear", description="Supprime les N derniers messages du channel ou post de forum courant")
-    @app_commands.describe(count="Nombre de messages a supprimer (1-1000)")
+    @app_commands.describe(count="Nombre de messages à supprimer (1-1000)")
     async def _clear(interaction: discord.Interaction, count: app_commands.Range[int, 1, 1000]) -> None:
         channel = interaction.channel
         # TextChannel (salon texte) OU Thread (post de forum / fil de discussion) :
@@ -439,7 +444,7 @@ def _build_clear_command() -> app_commands.Command:
         member = interaction.user
         if isinstance(member, discord.Member) and not channel.permissions_for(member).manage_messages:
             await interaction.response.send_message(
-                "❌ Tu as besoin de la permission `Manage Messages` pour utiliser cette commande.",
+                "❌ Tu as besoin de la permission « Gérer les messages » pour utiliser cette commande.",
                 ephemeral=True,
             )
             return
@@ -448,8 +453,8 @@ def _build_clear_command() -> app_commands.Command:
         me = channel.guild.me if channel.guild else None
         if me and not channel.permissions_for(me).manage_messages:
             await interaction.response.send_message(
-                "❌ Le bot n'a pas la permission `Manage Messages` sur ce channel. "
-                "Ajoute-la dans Server Settings > Roles ou re-invite le bot.",
+                "❌ Le bot n'a pas la permission « Gérer les messages » sur ce salon. "
+                "Ajoute-la dans Paramètres du serveur > Rôles, ou réinvite le bot.",
                 ephemeral=True,
             )
             return
@@ -464,14 +469,26 @@ def _build_clear_command() -> app_commands.Command:
             return
 
         await interaction.followup.send(
-            f"🧹 {len(deleted)} message(s) supprime(s).", ephemeral=True
+            f"🧹 {len(deleted)} message(s) supprimé(s).", ephemeral=True
         )
 
     return _clear
 
 
-async def sync_slash_commands(bot_: discord.Client) -> None:
-    """(Re)construit et pousse toutes les slash commands vers Discord.
+# Deux synchronisations en meme temps se marcheraient dessus (l'une vide l'arbre
+# pendant que l'autre le remplit).
+_verrou_sync = asyncio.Lock()
+
+
+async def sync_slash_commands(bot_: discord.Client) -> bool:
+    """(Re)construit et pousse toutes les slash commands vers Discord, une a la fois.
+    Renvoie False si Discord a refuse (la raison est dans le journal)."""
+    async with _verrou_sync:
+        return await _sync_slash_commands(bot_)
+
+
+async def _sync_slash_commands(bot_: discord.Client) -> bool:
+    """Le travail lui-meme.
 
     On cible la guild configuree pour avoir une sync instantanee (sinon
     les commandes globales prennent jusqu'a 1h a se propager).
@@ -515,5 +532,8 @@ async def sync_slash_commands(bot_: discord.Client) -> None:
             "%d commandes slash synchronisees sur la guild %s : %s",
             len(synced), settings.discord_guild_id, names,
         )
-    except discord.HTTPException as exc:
-        logger.error("Echec sync slash commands : %s", exc)
+        return True
+    # Refus de Discord, mais aussi coupure reseau : la commande reste enregistree ici.
+    except (discord.DiscordException, aiohttp.ClientError, OSError, asyncio.TimeoutError) as exc:
+        logger.error("Commandes slash non synchronisées avec Discord : %s", exc)
+        return False

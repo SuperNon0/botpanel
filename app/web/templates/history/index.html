@@ -4,129 +4,143 @@
 {% block content %}
 <div class="page-header">
   <h2>Historique</h2>
-  <span class="card-row-meta" id="log-count">0 evenement</span>
+  <div class="bp-entete-actions">
+    <button type="button" class="btn btn-secondary btn-small" id="refresh">Actualiser</button>
+    <button type="button" class="btn btn-danger btn-small" id="purge">Purger &gt; 30 jours</button>
+  </div>
 </div>
 
-<div class="card" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
-  <label class="form-label" style="margin:0;">Filtrer :</label>
-  <select class="form-select" id="filter-kind" style="flex:0 0 200px;">
-    <option value="">Tous les types</option>
-    <option value="send">Envois</option>
-    <option value="button">Clics boutons</option>
-    <option value="snooze">Snooze</option>
-    <option value="delete">Suppressions</option>
-    <option value="monitoring">Monitoring</option>
-    <option value="command">Commandes /</option>
-  </select>
-  <select class="form-select" id="filter-limit" style="flex:0 0 140px;">
-    <option value="100">100 dernieres</option>
-    <option value="200" selected>200 dernieres</option>
-    <option value="500">500 dernieres</option>
-    <option value="1000">1000 dernieres</option>
-  </select>
-  <button type="button" class="btn btn-secondary btn-small" id="refresh">Actualiser</button>
-  <span style="flex:1;"></span>
-  <button type="button" class="btn btn-danger btn-small" id="purge">Purger &gt; 30 jours</button>
+<div class="ent-domain-bar bp-filtres" id="filtres" role="group" aria-label="Filtrer l'historique">
+  <button type="button" class="ent-chip" data-f="">Tout</button>
+  <button type="button" class="ent-chip" data-f="echecs">Échecs</button>
+  <button type="button" class="ent-chip" data-f="send">Envois</button>
+  <button type="button" class="ent-chip" data-f="button">Boutons</button>
+  <button type="button" class="ent-chip" data-f="command">Commandes</button>
+  <button type="button" class="ent-chip" data-f="snooze">Snooze</button>
+  <button type="button" class="ent-chip" data-f="delete">Suppressions</button>
+  <button type="button" class="ent-chip" data-f="monitoring">Monitoring</button>
 </div>
 
-<div class="card" style="padding:0;">
+<div class="card bp-journal">
   <div id="log-list" data-skeleton="5"></div>
 </div>
+<div class="bp-suite"><button type="button" class="btn btn-secondary" id="suite" hidden>Voir plus</button></div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-const KIND_TAG = {
-  send:       { label: "ENVOI",      cls: "tag-purple" },
-  button:     { label: "BOUTON",     cls: "tag-yellow" },
-  snooze:     { label: "SNOOZE",     cls: "tag-orange" },
-  delete:     { label: "DELETE",     cls: "tag-red" },
-  monitoring: { label: "MONITORING", cls: "tag-green" },
-  command:    { label: "COMMANDE",   cls: "tag-orange" },
+const PAR_PAGE = 100;
+const SOURCES = {
+  home_assistant: "Home Assistant", proxmox: "Proxmox", api: "API", manuel: "Panel", test: "Essai",
+  commande: "Commande", snooze: "Snooze", mcp: "Claude", surveillance: "Surveillance",
 };
 
-function fmtDate(s) {
-  // s = "2026-04-28 14:05:12"
-  if (!s) return "";
-  const [d, t] = s.split(" ");
-  return `${d} ${t || ""}`.trim();
+const list = document.getElementById("log-list");
+const suite = document.getElementById("suite");
+const params = new URLSearchParams(location.search);
+let filtre = params.get("echecs") ? "echecs" : (params.get("kind") || "");
+let logs = [];
+
+function chemin(avant) {
+  // « Tout » : sans les mises à jour réussies du monitoring, qui noieraient le reste.
+  const f = filtre === "echecs" ? "&success=false" : filtre ? `&kind=${encodeURIComponent(filtre)}` : "&monitoring=false";
+  return `/logs?limit=${PAR_PAGE}${f}${avant ? `&avant_id=${avant}` : ""}`;
 }
 
-async function loadLogs() {
-  const list = document.getElementById("log-list");
-  const count = document.getElementById("log-count");
-  const kind = document.getElementById("filter-kind").value;
-  const limit = document.getElementById("filter-limit").value;
-  let url = `/logs?limit=${limit}`;
-  if (kind) url += `&kind=${kind}`;
-  try {
-    const logs = await API.get(url);
-    count.textContent = `${logs.length} evenement${logs.length > 1 ? "s" : ""}`;
-    if (!logs.length) {
-      list.innerHTML = emptyBox(ICONS.clock, "Aucun événement",
-        "L'historique se remplira au fil des notifications envoyées et des actions.", "");
-      return;
-    }
-    list.innerHTML = logs.map(l => {
-      const tag = KIND_TAG[l.kind] || { label: l.kind.toUpperCase(), cls: "tag-muted" };
-      const status = l.success
-        ? ""
-        : `<span class="tag tag-red" style="margin-left:0.3rem;">ERREUR</span>`;
-      const who = l.user_name
-        ? `&middot; <strong>${esc(l.user_name)}</strong>`
-        : "";
-      const btn = l.button_label ? `&middot; bouton <code>${esc(l.button_label)}</code>` : "";
-      const slug = l.notification_slug ? `&middot; <code>${esc(l.notification_slug)}</code>` : "";
-      const SRC_TAG = {
-        home_assistant: { label: "Home Assistant", cls: "tag-purple" },
-        proxmox:        { label: "Proxmox",         cls: "tag-orange" },
-        api:            { label: "API",            cls: "tag-muted"  },
-        manuel:         { label: "Manuel",         cls: "tag-muted"  },
-        test:           { label: "Test",           cls: "tag-muted"  },
-        commande:       { label: "Commande /",     cls: "tag-orange" },
-        snooze:         { label: "Snooze",         cls: "tag-muted"  },
-        mcp:            { label: "Claude",         cls: "tag-muted"  },
-        surveillance:   { label: "Surveillance",   cls: "tag-orange" },
-      };
-      const src = (l.kind === "send" && l.source && SRC_TAG[l.source])
-        ? `&middot; <span class="tag ${SRC_TAG[l.source].cls}">${SRC_TAG[l.source].label}</span>`
-        : "";
-      const detail = l.detail ? `<div class="card-row-meta" style="margin-top:0.2rem;">${esc(l.detail)}</div>` : "";
-      return `
-        <div class="card-row">
-          <div style="flex:1; min-width:0;">
-            <div>
-              <span class="tag ${tag.cls}">${tag.label}</span>
-              ${status}
-              ${slug}
-              ${src}
-              ${btn}
-              ${who}
-            </div>
-            ${detail}
-          </div>
-          <div class="card-row-meta">${fmtDate(l.created_at)}</div>
+function ligneHtml(l) {
+  const ev = evenement(l.kind);
+  const infos = [
+    l.notification_slug ? `<code>${esc(l.notification_slug)}</code>` : "",
+    l.button_label ? `« ${esc(l.button_label)} »` : "",
+    l.kind === "send" && SOURCES[l.source] ? esc(SOURCES[l.source]) : "",
+    l.user_name ? `<strong>${esc(l.user_name)}</strong>` : "",
+  ].filter(Boolean).join(" &middot; ");
+  const d = dateDe(l.created_at);
+  return `
+    <div class="card-row">
+      <div style="flex:1; min-width:0;">
+        <div class="bp-ev">
+          <span class="tag ${l.success ? ev.cls : "tag-red"}">${esc(ev.nom)}</span>
+          ${!l.success && l.kind !== "refus" ? '<span class="tag tag-red">Échec</span>' : ""}
+          <span>${infos}</span>
         </div>
-      `;
-    }).join("");
+        ${l.detail ? `<div class="card-row-meta${l.success ? "" : " bp-souci"}">${esc(l.detail)}</div>` : ""}
+      </div>
+      <div class="card-row-meta bp-heure" title="${esc(dateLongue(l.created_at))}">${d ? heureDe(d) : ""}</div>
+    </div>`;
+}
+
+function dessiner() {
+  if (!logs.length) {
+    list.innerHTML = filtre
+      ? emptyBox(ICONS.clock, filtre === "echecs" ? "Aucun échec" : "Rien de ce type", "", "")
+      : emptyBox(ICONS.clock, "Aucun événement", "L'historique se remplit au fil des envois et des clics.", "");
+    return;
+  }
+  let jour = "";
+  list.innerHTML = logs.map(l => {
+    const d = dateDe(l.created_at);
+    const j = d ? jourDe(d) : "";
+    const tete = j !== jour ? `<div class="bp-jour">${esc(j)}</div>` : "";
+    jour = j;
+    return tete + ligneHtml(l);
+  }).join("");
+}
+
+function marquerFiltre() {
+  document.querySelectorAll("#filtres [data-f]").forEach(b => {
+    const ici = b.dataset.f === filtre;
+    b.classList.toggle("active", ici);
+    b.setAttribute("aria-pressed", String(ici));
+  });
+}
+
+async function charger() {
+  const pour = filtre;
+  try {
+    await API.voir(chemin(), (d) => {
+      if (pour !== filtre) return;                 // un autre filtre a été choisi entre-temps
+      logs = d;
+      dessiner();
+      suite.hidden = d.length < PAR_PAGE;
+    }, "journal");
   } catch (e) {
-    list.innerHTML = `<div class="empty-state">Erreur : ${esc(e.message)}</div>`;
+    if (pour !== filtre) return;
+    if (logs.length) toast(e.message, "error");
+    else list.innerHTML = `<div class="empty-state">${esc(e.message)}</div>`;
   }
 }
 
-document.getElementById("filter-kind").addEventListener("change", loadLogs);
-document.getElementById("filter-limit").addEventListener("change", loadLogs);
-document.getElementById("refresh").addEventListener("click", loadLogs);
-
-document.getElementById("purge").addEventListener("click", async () => {
-  if (!await confirmBox("Supprimer tous les evenements vieux de plus de 30 jours ?")) return;
-  try {
-    await API.del("/logs/older/30");
-    toast("Lignes supprimees");
-    loadLogs();
-  } catch (e) { toast(e.message, "error"); }
+document.getElementById("filtres").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-f]");
+  if (!b || b.dataset.f === filtre) return;
+  filtre = b.dataset.f;
+  marquerFiltre();
+  suite.hidden = true;
+  history.replaceState(history.state, "", "/historique" + (filtre === "echecs" ? "?echecs=1" : filtre ? `?kind=${filtre}` : ""));
+  charger();
 });
 
-loadLogs();
+suite.addEventListener("click", () => occupe(suite, async () => {
+  const pour = filtre;
+  const d = await API.get(chemin(logs[logs.length - 1].id));
+  if (pour !== filtre) return;
+  logs = logs.concat(d);
+  dessiner();
+  suite.hidden = d.length < PAR_PAGE;
+}));
+
+document.getElementById("refresh").addEventListener("click", (e) => occupe(e.currentTarget, charger));
+
+document.getElementById("purge").addEventListener("click", (e) => occupe(e.currentTarget, async () => {
+  if (!await confirmBox("Supprimer tous les événements de plus de 30 jours ?")) return;
+  const r = await API.del("/logs/older/30");
+  const n = (r && r.deleted) || 0;
+  toast(n ? `${n} ligne${n > 1 ? "s" : ""} supprimée${n > 1 ? "s" : ""}.` : "Rien à supprimer.");
+  await charger();
+}));
+
+marquerFiltre();
+charger();
 </script>
 {% endblock %}

@@ -73,18 +73,28 @@ def _role_de(u: pa.Utilisateur) -> str:
 
 
 async def assurer_compte(u: pa.Utilisateur) -> Compte:
-    """Retrouve le compte par e-mail (minuscules) ou le crée (modèle exemple_comptes.py)."""
+    """Retrouve le compte par e-mail (minuscules) ou le crée (modèle exemple_comptes.py).
+
+    Appelée à chaque requête : on lit d'abord, et on n'écrit que s'il y a quelque
+    chose à changer (nom, rôle) ou si la dernière visite notée date de plus de 5 min.
+    Avant, une page faisait une dizaine d'écritures pour rien. La suspension, elle,
+    est relue à chaque fois.
+    """
     email = u.email.strip().lower()
+    nom, role = u.nom or "", _role_de(u)
+    lire = ("SELECT id, email, nom, role, actif, "
+            "vu_le < datetime('now', '-5 minutes') AS ancien FROM comptes WHERE email = ?")
     async with get_connection() as db:
-        await db.execute(
-            "INSERT INTO comptes (email, nom, role) VALUES (?, ?, ?) "
-            "ON CONFLICT(email) DO UPDATE SET nom = excluded.nom, role = excluded.role, "
-            "vu_le = datetime('now')",
-            (email, u.nom or "", _role_de(u)),
-        )
-        await db.commit()
-        cur = await db.execute("SELECT id, email, nom, role, actif FROM comptes WHERE email = ?", (email,))
-        r = await cur.fetchone()
+        r = await (await db.execute(lire, (email,))).fetchone()
+        if r is None or r["nom"] != nom or r["role"] != role or r["ancien"]:
+            await db.execute(
+                "INSERT INTO comptes (email, nom, role) VALUES (?, ?, ?) "
+                "ON CONFLICT(email) DO UPDATE SET nom = excluded.nom, role = excluded.role, "
+                "vu_le = datetime('now')",
+                (email, nom, role),
+            )
+            await db.commit()
+            r = await (await db.execute(lire, (email,))).fetchone()
     return Compte(id=r["id"], email=r["email"], nom=r["nom"], role=r["role"], actif=bool(r["actif"]))
 
 

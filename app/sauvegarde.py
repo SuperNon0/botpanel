@@ -48,8 +48,11 @@ TITRES = {
     "monitoring_blocks": "bloc(s) de monitoring",
     "settings": "réglage(s)",
 }
-# Réglages propres à cette instance : jamais remplacés par un import.
-_REGLAGES_GARDES = ("cles_api_reprise_faite",)
+# Réglages propres à cette instance : ni exportés, ni remplacés par un import.
+_REGLAGES_GARDES = ("cles_api_reprise_faite", "surveillance_passerelle")
+# Le secret des webhooks est connu des autres sites : un fichier qui l'a le remet en
+# place (restauration), un fichier qui ne l'a pas ne doit pas l'effacer.
+_SECRET_WEBHOOK = "webhook_secret"
 
 
 async def exporter_tables() -> dict:
@@ -86,13 +89,23 @@ def resume(tables: dict) -> str:
 async def importer_tables(tables: dict) -> dict[str, int]:
     """Remplace toute la configuration par celle du fichier (une seule transaction)."""
     imported: dict[str, int] = {}
+    gardes = list(_REGLAGES_GARDES)
+    if not any(isinstance(r, dict) and r.get("key") == _SECRET_WEBHOOK for r in tables.get("settings") or []):
+        gardes.append(_SECRET_WEBHOOK)
     async with get_connection() as db:
+        # Les messages Discord déjà épinglés ici : si le fichier vient de cette même
+        # instance, chaque bloc retrouve le sien (sinon un second message serait posté).
+        en_place = {
+            r["id"]: r for r in await db.execute_fetchall(
+                "SELECT id, channel_id, message_id, message_channel_id FROM monitoring_blocks "
+                "WHERE message_id IS NOT NULL")
+        }
         try:
             for table in reversed(EXPORT_TABLES):
                 if table == "settings":
                     await db.execute(
-                        f"DELETE FROM settings WHERE key NOT IN ({', '.join('?' for _ in _REGLAGES_GARDES)})",
-                        _REGLAGES_GARDES,
+                        f"DELETE FROM settings WHERE key NOT IN ({', '.join('?' for _ in gardes)})",
+                        gardes,
                     )
                 else:
                     await db.execute(f"DELETE FROM {table}")
@@ -105,10 +118,13 @@ async def importer_tables(tables: dict) -> dict[str, int]:
                         continue
                     if table == "settings" and row.get("key") in _REGLAGES_GARDES + ("integration_api_key",):
                         continue
-                    # Sur une nouvelle instance, l'ID de message Discord n'a plus
-                    # de sens : le bot recreera le message de monitoring.
                     if table == "monitoring_blocks":
-                        row = {**row, "message_id": None}
+                        ici = en_place.get(row.get("id"))
+                        meme = ici is not None and ici["message_id"] == row.get("message_id")
+                        # Sur une autre instance, l'id du message n'a plus de sens :
+                        # le bot en postera un nouveau.
+                        row = {**row, "message_id": ici["message_id"] if meme else None,
+                               "message_channel_id": ici["message_channel_id"] if meme else None}
                     cols = [c for c in row.keys() if c in valid_cols]
                     if not cols:
                         continue
@@ -122,8 +138,25 @@ async def importer_tables(tables: dict) -> dict[str, int]:
         except Exception:
             await db.rollback()
             raise
-    logger.info("Import effectue : %s", imported)
+    logger.info("Import effectué : %s", imported)
+    await _appliquer_sur_discord()
     return imported
+
+
+async def _appliquer_sur_discord() -> None:
+    """Après un import : relance les blocs de monitoring et renvoie les commandes
+    slash à Discord (avant, il fallait redémarrer BotPanel)."""
+    from app.bot.client import bot
+    from app.bot.monitoring import start_monitoring_tasks
+    from app.bot.slash_sync import sync_slash_commands
+
+    if not bot.is_ready():
+        return      # le bot fera tout cela en se connectant
+    try:
+        await start_monitoring_tasks(bot)
+        await sync_slash_commands(bot)
+    except Exception:  # noqa: BLE001 — l'import, lui, est bien fait
+        logger.exception("Import fait, mais Discord n'a pas pu être mis à jour")
 
 
 def ancien_vers_commun(corps: bytes) -> bytes:

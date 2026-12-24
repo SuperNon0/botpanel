@@ -36,6 +36,7 @@ from app.db.repositories import (
     SlashCommandRepository,
     ThreadRepository,
 )
+from app.heures import locale
 
 logger = logging.getLogger(__name__)
 INSTALL_DIR = Path(__file__).resolve().parents[1]
@@ -172,15 +173,15 @@ async def _destination_warning(channel_id: str, mode: str) -> str:
         import discord
 
         from app.bot.client import bot
-        from app.bot.notifications import _resolve_channel
+        from app.bot.notifications import SalonIndisponible, _resolve_channel
 
         if not bot.is_ready() or not channel_id:
             return ""
         ch = await _resolve_channel(channel_id)
+    except SalonIndisponible as exc:
+        return f"\n⚠️ {exc}"
     except Exception:  # noqa: BLE001 — simple vérification de confort
         return ""
-    if ch is None:
-        return f"\n⚠️ Salon {channel_id} introuvable pour le bot."
     if mode == "forum" and not isinstance(ch, discord.ForumChannel):
         return f"\n⚠️ {channel_id} n'est pas un salon forum : utilise list_channels kind=forum."
     if mode == "thread" and not isinstance(ch, discord.TextChannel):
@@ -301,17 +302,18 @@ TOOLS = [
     },
     {
         "name": "list_history",
-        "description": "Historique BotPanel (envois, commandes, monitoring, clics…), du plus récent "
-        "au plus ancien. Filtre optionnel par type.",
+        "description": "Historique BotPanel (envois, commandes, monitoring, clics, appels refusés), du plus récent "
+        "au plus ancien, à l'heure du serveur. Filtre optionnel par type.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "limit": {"type": "integer", "description": "Nombre d'entrées (1-100, défaut 20).", "minimum": 1, "maximum": 100},
                 "kind": {
                     "type": "string",
-                    "enum": ["all", "send", "command", "monitoring", "button", "snooze", "delete"],
+                    "enum": ["all", "send", "command", "monitoring", "button", "snooze", "delete", "refus"],
                     "description": "Type d'entrée : send=envoi de notification, command=commande slash, "
-                    "monitoring=mise à jour d'un bloc, button/snooze/delete=clics. Défaut : all.",
+                    "monitoring=mise à jour d'un bloc, button/snooze/delete=clics, refus=appel d'une machine refusé "
+                    "(mauvaise clé…). Défaut : all (sans les passages de monitoring réussis).",
                 },
             },
         },
@@ -503,7 +505,7 @@ async def _tool_get_state(args: dict) -> str:
     last = await log_repo.last_send()
     count = await NotificationRepository().count_all()
     last_txt = (
-        f"{last.get('slug')} ({last.get('source')}) le {last.get('created_at')}"
+        f"{last.get('slug')} ({last.get('source')}) le {locale(last.get('created_at'))}"
         if last else "aucune"
     )
     return (
@@ -519,7 +521,9 @@ async def _tool_list_history(args: dict) -> str:
     limit = int(args.get("limit") or 20)
     limit = max(1, min(100, limit))
     kind = (args.get("kind") or "all").strip()
-    logs = await LogRepository().list_recent(limit=limit, kind=None if kind == "all" else kind)
+    logs = await LogRepository().list_recent(
+        limit=limit, kind=None if kind == "all" else kind, sauf_monitoring_ok=kind == "all",
+    )
     if not logs:
         return "Rien dans l'historique."
     return f"{len(logs)} dernière(s) entrée(s) :\n" + "\n".join(_log_line(l) for l in logs)
@@ -529,7 +533,7 @@ def _log_line(l) -> str:
     who = f" · par {l.user_name}" if l.user_name else ""
     btn = f" · bouton « {l.button_label} »" if l.button_label else ""
     return (
-        f"{'✅' if l.success else '❌'} {l.created_at} · {l.kind} · {l.notification_slug or '—'} "
+        f"{'✅' if l.success else '❌'} {locale(l.created_at)} · {l.kind} · {l.notification_slug or '—'} "
         f"· {l.source or '—'}{who}{btn}" + (f" · {l.detail}" if l.detail else "")
     )
 
@@ -830,7 +834,7 @@ TOOLS.extend([
     {
         "name": "list_errors",
         "description": "Erreurs récentes : entrées en échec de l'historique + derniers avertissements "
-        "et erreurs du serveur (gardés en mémoire depuis le dernier redémarrage).",
+        "et erreurs du serveur (500 derniers, gardés d'un redémarrage à l'autre).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -953,8 +957,9 @@ async def _tool_create_command(args: dict) -> str:
     data: dict = {"name": name}
     _apply_command_args(data, args)
     cmd = await repo.create(SlashCommandIn(**data))
-    await _resync_discord()
-    return f"✅ Commande /{cmd.name} créée (id {cmd.id}). Teste-la avec run_command."
+    alerte = await _resync_discord()
+    return (f"✅ Commande /{cmd.name} créée (id {cmd.id}). Teste-la avec run_command."
+            + (f"\n⚠️ {alerte}" if alerte else ""))
 
 
 async def _tool_update_command(args: dict) -> str:
@@ -971,9 +976,9 @@ async def _tool_update_command(args: dict) -> str:
     payload = SlashCommandIn(**data)
     if await repo.update(cmd.id, payload) is None:
         raise RuntimeError("Mise à jour échouée.")
-    await _resync_discord()
+    alerte = await _resync_discord()
     suffix = f" (renommée /{payload.name})" if payload.name != cmd.name else ""
-    return f"✅ Commande /{cmd.name} mise à jour{suffix}."
+    return f"✅ Commande /{cmd.name} mise à jour{suffix}." + (f"\n⚠️ {alerte}" if alerte else "")
 
 
 async def _tool_delete_command(args: dict) -> str:
@@ -1134,8 +1139,9 @@ async def _tool_send_monitoring(args: dict) -> str:
         raise ValueError("Bloc inactif : active-le d'abord avec update_monitoring enabled=true.")
     if not bot.is_ready():
         raise RuntimeError("Bot Discord hors ligne.")
-    if not await refresh_block_now(bot, block.id):
-        raise RuntimeError("Mise à jour impossible (voir list_errors).")
+    ok, raison = await refresh_block_now(bot, block.id)
+    if not ok:
+        raise RuntimeError(f"Mise à jour impossible : {raison or 'voir list_errors'}.")
     return f"✅ Bloc « {block.name} » envoyé / mis à jour sur Discord."
 
 
@@ -1144,7 +1150,7 @@ async def _tool_list_errors(args: dict) -> str:
 
     limit = max(1, min(100, int(args.get("limit") or 20)))
     failed = await LogRepository().list_recent(limit=limit, success=False)
-    server = log_buffer.recent(limit)
+    server = await log_buffer.recent(limit)
     parts = []
     if failed:
         parts.append(f"❌ {len(failed)} échec(s) dans l'historique :\n" + "\n".join(_log_line(l) for l in failed))
@@ -1152,11 +1158,15 @@ async def _tool_list_errors(args: dict) -> str:
         parts.append("Aucun échec dans l'historique.")
     if server:
         parts.append(
-            f"⚠️ {len(server)} message(s) du serveur depuis le démarrage :\n"
-            + "\n".join(f"{r['time']} [{r['level']}] {r['logger']} : {r['message']}" for r in server)
+            f"⚠️ {len(server)} message(s) du serveur (gardés d'un redémarrage à l'autre) :\n"
+            + "\n".join(
+                f"{locale(r['dernier'], secondes=True)} [{r['niveau']}] {r['source']} : {r['message']}"
+                + (f" (× {r['fois']} depuis le {locale(r['premier'])})" if r["fois"] > 1 else "")
+                for r in server
+            )
         )
     else:
-        parts.append("Aucun avertissement ni erreur du serveur depuis le démarrage.")
+        parts.append("Aucun avertissement ni erreur du serveur.")
     return "\n\n".join(parts)
 
 
@@ -1419,7 +1429,7 @@ async def _tool_get_notification(args: dict) -> str:
 
 
 async def _tool_duplicate_notification(args: dict) -> str:
-    from app.api.routes.notifications import duplicate_notification
+    from app.api.routes.notifications import duplicate_notification, titre_copie
 
     repo = NotificationRepository()
     src = await _get_notification(repo, args)
@@ -1428,7 +1438,7 @@ async def _tool_duplicate_notification(args: dict) -> str:
         if await repo.get_by_slug(new_slug) is not None:
             raise ValueError(f"Le slug '{new_slug}' existe déjà.")
         payload = NotificationIn(
-            **{**src.model_dump(exclude={"id"}), "slug": new_slug, "title": f"{src.title} (copie)"}
+            **{**src.model_dump(exclude={"id"}), "slug": new_slug, "title": titre_copie(src.title)}
         )
         copy = await repo.create(payload)
     else:
@@ -1571,7 +1581,7 @@ async def _tool_list_threads(args: dict) -> str:
     if not threads:
         return "Aucun fil mémorisé."
     lines = [
-        f"- id {t.id} · groupe « {t.group_name} » · salon {t.channel_id} · fil {t.thread_id} · depuis {t.created_at}"
+        f"- id {t.id} · groupe « {t.group_name} » · salon {t.channel_id} · fil {t.thread_id} · depuis {locale(t.created_at)}"
         for t in threads
     ]
     return f"{len(threads)} fil(s) :\n" + "\n".join(lines)
@@ -1702,7 +1712,7 @@ async def _tool_list_devices(args: dict) -> str:
     lignes = []
     for c in cles:
         droits = ", ".join(c["droits"]) or "aucun droit"
-        etat = "révoquée" if c["revoquee"] else (f"dernier appel {c['dernier_appel']}" if c["dernier_appel"]
+        etat = "révoquée" if c["revoquee"] else (f"dernier appel {locale(c['dernier_appel'])}" if c["dernier_appel"]
                                                  else "jamais utilisée")
         lignes.append(f"- {c['nom']} (id {c['id']}) · {droits} · {etat}")
     return f"{len(cles)} appareil(s) :\n" + "\n".join(lignes)

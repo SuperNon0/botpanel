@@ -66,7 +66,12 @@ function applyListSearch(input) {
   if (!root) return;
   const q = norm(input.value.trim());
   let shown = 0;
+  // Pendant une recherche, les groupes trouvés s'ouvrent sans toucher au choix de la
+  // personne (renderGroupedList ne note rien) ; recherche effacée, ils reviennent comme avant.
+  root.classList.toggle("bp-recherche", !!q);
   root.querySelectorAll(".group-card").forEach(g => {
+    if (q && g.dataset.avant === undefined) g.dataset.avant = g.open ? "1" : "";
+    else if (!q && g.dataset.avant !== undefined) { g.open = !!g.dataset.avant; delete g.dataset.avant; }
     let n = 0;
     g.querySelectorAll(".card-row").forEach(r => {
       const ok = !q || norm(r.textContent).includes(q);

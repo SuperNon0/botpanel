@@ -21,138 +21,85 @@
 
 {% block scripts %}
 <script>
-const GROUP_OPEN_KEY = "bp_groups_open";
+const GROUPES = "bp_notif_groups_closed";
 
-function getOpenGroups() {
-  try { return new Set(JSON.parse(localStorage.getItem(GROUP_OPEN_KEY) || "[]")); }
-  catch { return new Set(); }
-}
-function saveOpenGroups(set) {
-  localStorage.setItem(GROUP_OPEN_KEY, JSON.stringify([...set]));
-}
+// Avant la 2.4.0, on notait les groupes ouverts (un nouveau groupe arrivait donc fermé).
+// Repris une fois : ce qui était fermé le reste.
+let ouvertsAvant = null;
+try {
+  if (localStorage.getItem(GROUPES) === null) ouvertsAvant = JSON.parse(localStorage.getItem("bp_groups_open"));
+} catch { /* stockage coupé ou illisible */ }
+
+const groupeDe = (n) => (n.list_group || n.group_name || "").trim();
 
 function rowHtml(n) {
+  const nb = n.buttons.length;
+  const boutons = [nb ? `${nb} bouton${nb > 1 ? "s" : ""}` : "", n.snooze_button ? "Snooze" : "",
+    n.delete_button ? "Supprimer" : ""].filter(Boolean).join(" + ");
   return `
-    <div class="card-row">
+    <div class="card-row" id="r-${n.id}">
       <div>
         <div><strong>${esc(n.title)}</strong></div>
         <div class="card-row-meta">
           <code>${esc(n.slug)}</code>
-          &nbsp;&middot;&nbsp; ${n.buttons.length} bouton${n.buttons.length > 1 ? "s" : ""}
-          ${n.delete_button ? '<span class="tag tag-red">DEL</span>' : ''}
-          ${n.snooze_button ? '<span class="tag tag-purple">SNOOZE</span>' : ''}
+          ${boutons ? `&nbsp;&middot;&nbsp; ${boutons}` : ""}
         </div>
       </div>
       <div class="row-actions">
-        <button class="btn btn-purple btn-small" data-test="${n.id}">Tester</button>
+        <button type="button" class="btn btn-purple btn-small" data-test="${n.id}" title="Envoyer un essai sur Discord">Tester</button>
         <a class="btn btn-edit btn-small" href="/notifications/${n.id}">Éditer</a>
         ${rowMenuHtml(n.id)}
       </div>
-    </div>
-  `;
+    </div>`;
 }
 
-function groupHtml(name, notifs, isOpen) {
-  const label = name || "Sans groupe";
-  const id = `g-${(name || "_none").replace(/[^a-z0-9]/gi, "_")}`;
-  return `
-    <details class="card group-card" id="${esc(id)}" data-group="${esc(name || "")}" ${isOpen ? "open" : ""}>
-      <summary>
-        <span class="group-arrow">&#9656;</span>
-        <span class="group-name">${esc(label)}</span>
-        <span class="group-count">${notifs.length}</span>
-      </summary>
-      <div class="group-list">
-        ${notifs.map(rowHtml).join("")}
-      </div>
-    </details>
-  `;
-}
+const root = document.getElementById("groups-root");
+let _notifs = [];
 
-async function loadNotifications() {
-  const root = document.getElementById("groups-root");
-  const count = document.getElementById("notif-count");
-  try {
-    const notifs = await API.get("/notifications");
-    count.textContent = `${notifs.length} notification${notifs.length > 1 ? "s" : ""}`;
-
-    if (notifs.length === 0) {
-      root.innerHTML = `<div class="card">` + emptyBox(ICONS.bell, "Aucune notification",
-        "Crée ta première notification pour l'envoyer sur Discord (déclenchée par HA / Proxmox).",
-        '<a class="btn btn-primary btn-small" href="/notifications/new">+ Nouvelle notification</a>') + `</div>`;
-      return;
-    }
-
-    // Regroupement : on utilise list_group (rangement site), avec fallback sur
-    // group_name pour les notifs anterieures a la separation des deux notions.
-    const byGroup = new Map();
-    for (const n of notifs) {
-      const key = n.list_group || n.group_name || "";
-      if (!byGroup.has(key)) byGroup.set(key, []);
-      byGroup.get(key).push(n);
-    }
-    // Ordre : groupes nommes (alpha), puis "Sans groupe" en dernier
-    const names = [...byGroup.keys()].sort((a, b) => {
-      if (a === "" && b !== "") return 1;
-      if (b === "" && a !== "") return -1;
-      return a.localeCompare(b);
-    });
-
-    const open = getOpenGroups();
-    // Par defaut : tous les groupes nommes ouverts au premier chargement
-    if (open.size === 0) {
-      names.forEach(n => { if (n) open.add(n); });
-      saveOpenGroups(open);
-    }
-
-    root.innerHTML = names
-      .map(n => groupHtml(n, byGroup.get(n), open.has(n)))
-      .join("");
-
-    // Persistance ouvert/ferme
-    root.querySelectorAll("details.group-card").forEach(d => {
-      d.addEventListener("toggle", () => {
-        const set = getOpenGroups();
-        const g = d.dataset.group;
-        if (d.open) set.add(g); else set.delete(g);
-        saveOpenGroups(set);
-      });
-    });
-
-    root.querySelectorAll("[data-del]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        if (!await confirmBox("Supprimer cette notification ?")) return;
-        try {
-          await API.del(`/notifications/${btn.dataset.del}`);
-          toast("Notification supprimee");
-          loadNotifications();
-        } catch (e) { toast(e.message, "error"); }
-      });
-    });
-
-    root.querySelectorAll("[data-test]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        try {
-          await API.post(`/notifications/${btn.dataset.test}/test`);
-          toast("Notification envoyee !");
-        } catch (e) { toast(e.message, "error"); }
-      });
-    });
-
-    root.querySelectorAll("[data-dup]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        try {
-          const copy = await API.post(`/notifications/${btn.dataset.dup}/duplicate`);
-          toast("Notification clonee");
-          window.location.href = `/notifications/${copy.id}`;
-        } catch (e) { toast(e.message, "error"); }
-      });
-    });
-  } catch (e) {
-    root.innerHTML = `<div class="card"><div class="empty-state">Erreur : ${esc(e.message)}</div></div>`;
+function dessiner(notifs) {
+  _notifs = notifs;
+  document.getElementById("notif-count").textContent = `${notifs.length} notification${notifs.length > 1 ? "s" : ""}`;
+  if (!notifs.length) {
+    root.innerHTML = `<div class="card">` + emptyBox(ICONS.bell, "Aucune notification",
+      "Crée ta première notification pour l'envoyer sur Discord (déclenchée par Home Assistant ou Proxmox).",
+      '<a class="btn btn-primary btn-small" href="/notifications/new">+ Nouvelle notification</a>') + `</div>`;
+    return;
   }
+  if (Array.isArray(ouvertsAvant)) {
+    const fermes = [...new Set(notifs.map(groupeDe))].filter(g => !ouvertsAvant.includes(g));
+    try { localStorage.setItem(GROUPES, JSON.stringify(fermes)); localStorage.removeItem("bp_groups_open"); } catch { /* ignore */ }
+    ouvertsAvant = null;
+  }
+  renderGroupedList(root, notifs, groupeDe, rowHtml, GROUPES);
 }
 
-loadNotifications();
+const charger = () => chargerListe(root, "/notifications", dessiner);
+
+root.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-test],[data-dup],[data-del]");
+  if (!t) return;
+  const id = +(t.dataset.test || t.dataset.dup || t.dataset.del);
+  const n = _notifs.find(x => x.id === id);
+  if (t.dataset.test) {
+    occupe(t, async () => {
+      await API.post(`/notifications/${id}/test`);
+      toast(`Essai envoyé${n ? ` : ${n.title}` : ""}`);
+    });
+  } else if (t.dataset.dup) {
+    occupe(t, async () => {
+      const copie = await API.post(`/notifications/${id}/duplicate`);
+      allerAvec("Notification clonée.", `/notifications/${copie.id}`);
+    });
+  } else {
+    occupe(t, async () => {
+      if (!await confirmBox(`Supprimer « ${n ? n.title : "cette notification"} » ?`)) return;
+      await API.del(`/notifications/${id}`);
+      toast("Notification supprimée.");
+      await charger();
+    });
+  }
+});
+
+charger();
 </script>
 {% endblock %}

@@ -6,7 +6,6 @@ droit du chemin (`app/cles_api.py`). Elles ne dependent JAMAIS du login humain.
 
 - GET  /api/integration/ping                    -> identite + version + la cle utilisee (toute cle)
 - GET  /api/integration/notifications           -> liste des notifs (droit notifications)
-- POST /api/integration/notifications           -> cree une notif (droit notifications, la Passerelle)
 - GET  /api/integration/monitoring              -> blocs de monitoring (droit monitoring)
 - POST /api/integration/monitoring/{id}/refresh -> met a jour un bloc tout de suite (droit monitoring)
 - GET  /api/integration/state                   -> capteurs (droit integration)
@@ -22,12 +21,13 @@ import re
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from app import refus
 from app.db.repositories import LogRepository, MonitoringRepository, NotificationRepository
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 
 _COLOR_ERROR = 0xE85C47    # rouge — override auto sur erreur
 _COLOR_WARNING = 0xE87C47  # orange — override auto sur avertissement
@@ -36,6 +36,13 @@ _COLOR_WARNING = 0xE87C47  # orange — override auto sur avertissement
 class TriggerIn(BaseModel):
     id: int | None = None
     slug: str | None = None
+
+
+async def _inconnue(request: Request, slug: str, source: str) -> None:
+    """Note dans l'historique un appel qui vise une notification qui n'existe pas."""
+    cle = getattr(request.state, "cle_api", None)
+    await refus.noter(kind="send", slug=slug, raison="Aucune notification de ce nom",
+                      chemin=request.url.path, qui=cle.nom if cle else "", source=source)
 
 
 @router.get("/ping")
@@ -98,22 +105,25 @@ async def integration_state() -> dict:
 
 
 @router.post("/trigger")
-async def trigger(payload: TriggerIn) -> dict:
+async def trigger(payload: TriggerIn, request: Request) -> dict:
     """Declenche une notification par `id` ou `slug` (origine = home_assistant)."""
     from app.bot.notifications import send_notification
 
-    slug = payload.slug
-    if slug is None and payload.id is not None:
-        notif = await NotificationRepository().get_by_id(payload.id)
-        if notif is None:
-            raise HTTPException(404, "Notification introuvable")
-        slug = notif.slug
-    if not slug:
+    repo = NotificationRepository()
+    if payload.slug:
+        notif = await repo.get_by_slug(payload.slug)
+    elif payload.id is not None:
+        notif = await repo.get_by_id(payload.id)
+    else:
         raise HTTPException(422, "Fournis un id ou un slug de notification.")
+    if notif is None:
+        await _inconnue(request, payload.slug or f"id {payload.id}", "home_assistant")
+        raise HTTPException(404, f"Notification '{payload.slug or payload.id}' introuvable")
 
+    slug = notif.slug
     msg = await send_notification(slug, source="home_assistant")
     if msg is None:
-        raise HTTPException(500, "Echec d'envoi (voir logs)")
+        raise HTTPException(502, "Échec d'envoi (voir Historique de BotPanel)")
     return {"status": "sent", "slug": slug, "message_id": str(msg.id)}
 
 
@@ -290,6 +300,7 @@ async def proxmox_webhook(slug: str, request: Request) -> dict:
 
     notif = await NotificationRepository().get_by_slug(slug)
     if notif is None:
+        await _inconnue(request, slug, "proxmox")
         raise HTTPException(404, f"Notification '{slug}' introuvable")
 
     # Tableau recap compact : une ligne courte par VM (multi-VM).
@@ -310,5 +321,5 @@ async def proxmox_webhook(slug: str, request: Request) -> dict:
     variables["resume"] = resume  # {var:resume} = tableau recap de toutes les VMs
     msg = await send_notification_object(target, variables=variables, source="proxmox")
     if msg is None:
-        raise HTTPException(500, "Echec d'envoi (voir logs)")
+        raise HTTPException(502, "Échec d'envoi (voir Historique de BotPanel)")
     return {"status": "sent", "slug": slug, "message_id": str(msg.id)}

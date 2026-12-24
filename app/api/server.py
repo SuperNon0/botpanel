@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
 
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -30,7 +28,9 @@ from app.api.routes import (
 from app import cles_api
 from app import kit as K
 from app import passerelle as P
+from app import refus, statique
 from app.config import settings
+from app.statique import Compression, FichiersStatiques
 
 logger = logging.getLogger(__name__)
 
@@ -86,12 +86,20 @@ async def _garde_machine(request, call_next, path: str):
     presentee = cles_api.lire_cle(request.headers)
     cle = await cles_api.verifier(presentee) if presentee else None
     if cle is None or cle.revoquee:
-        if presentee:
-            logger.warning("Cle API refusee (%s…) sur %s", cles_api.debut(presentee), path)
+        if cle is not None:
+            raison, qui = "Clé révoquée", cle.nom
+        elif presentee:
+            raison, qui = f"Clé inconnue ({cles_api.debut(presentee)}…)", ""
+        else:
+            raison, qui = "Aucune clé présentée", ""
+        logger.warning("Appel refusé sur %s : %s", path[:200], raison)
+        await refus.noter(kind="refus", slug=refus.slug_du_chemin(path), raison=raison, chemin=path, qui=qui)
         return JSONResponse({"detail": "Clé API manquante, fausse ou révoquée."}, status_code=401)
     methode = request.method
     if cles_api.depasse_limite(cle.id):
         await cles_api.noter_appel(cle.id, methode, path, 429)
+        await refus.noter(kind="refus", slug=refus.slug_du_chemin(path), chemin=path, qui=cle.nom,
+                          raison=f"Plus de {cles_api.LIMITE_PAR_MINUTE} appels par minute")
         return JSONResponse(
             {"detail": f"Trop d'appels pour la clé « {cle.nom} » : {cles_api.LIMITE_PAR_MINUTE} par minute "
                        "au plus. Réessaie dans une minute."},
@@ -100,6 +108,8 @@ async def _garde_machine(request, call_next, path: str):
     droit = cles_api.droit_pour(path)
     if not cle.a_le_droit(droit):
         await cles_api.noter_appel(cle.id, methode, path, 403)
+        await refus.noter(kind="refus", slug=refus.slug_du_chemin(path), chemin=path, qui=cle.nom,
+                          raison=f"Droit « {droit} » manquant" if droit else "Il faut tous les droits")
         quoi = f"le droit « {droit} »" if droit else "tous les droits"
         return JSONResponse(
             {"detail": f"La clé « {cle.nom} » n'a pas {quoi} (BotPanel → Paramètres → Intégrations "
@@ -160,6 +170,7 @@ def create_app() -> FastAPI:
     # connexion (passerelle Authentik), puis redirection vers l'assistant de config.
     app.add_middleware(BaseHTTPMiddleware, dispatch=_auth_guard)
     app.add_middleware(BaseHTTPMiddleware, dispatch=_setup_guard)
+    app.add_middleware(Compression)
 
     # --- API ---
     app.include_router(auth_routes.router, prefix="/api/auth", tags=["auth"])
@@ -180,9 +191,7 @@ def create_app() -> FastAPI:
     app.include_router(web.router, tags=["web"])
 
     # --- Assets statiques ---
-    static_dir = Path(__file__).resolve().parent.parent / "web" / "static"
-    if static_dir.exists():
-        app.mount("/static", StaticFiles(directory=static_dir), name="static")
+    app.mount("/static", FichiersStatiques(directory=statique.DOSSIER), name="static")
 
     @app.get("/", include_in_schema=False)
     async def _root() -> RedirectResponse:

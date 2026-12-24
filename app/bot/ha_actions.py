@@ -5,13 +5,16 @@ lien Discord natif) et `webhook` (POST vers une URL, voir `webhooks.py`).
 
 Les notifications ont leurs boutons en table (avec un id) ; les commandes et
 les blocs de monitoring les stockent en JSON et les identifient par leur
-position. Ce module regroupe :
+position ET l'empreinte de leur action (`empreinte_action`), pour qu'un ancien
+message n'execute jamais l'action d'un autre bouton. Ce module regroupe :
   - l'appel du service HA d'un bouton (`call_ha_button`) ;
   - la construction d'une View Discord persistante (`build_ha_buttons_view`).
 """
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import logging
 from typing import Callable, Iterable
@@ -84,6 +87,29 @@ async def resolve_link_url(button: HaButton, variables: dict | None = None) -> s
     return url[:512]  # limite Discord
 
 
+def empreinte_action(button: HaButton) -> str:
+    """Empreinte courte de CE QUE FAIT le bouton (pas de son libelle ni de sa couleur)."""
+    morceaux = (button.action, button.ha_service, button.ha_entity_id, button.ha_data_json, button.url)
+    return hashlib.sha256("\x1f".join(m or "" for m in morceaux).encode()).hexdigest()[:8]
+
+
+def retrouver_bouton(buttons: list, idx: int, empreinte: str | None):
+    """Le bouton vise par un clic, ou None s'il n'existe plus.
+
+    Les boutons des commandes et du monitoring n'ont pas d'id en base. Avant, seule
+    la position comptait : retirer ou deplacer un bouton faisait executer une AUTRE
+    action aux messages deja envoyes. L'empreinte tranche : on cherche le bouton qui
+    fait la meme chose, ou qu'il soit. Sans empreinte (messages d'avant la 2.4.0),
+    la position reste le seul indice.
+    """
+    a_sa_place = buttons[idx] if 0 <= idx < len(buttons) else None
+    if empreinte is None:
+        return a_sa_place
+    if a_sa_place is not None and empreinte_action(a_sa_place) == empreinte:
+        return a_sa_place
+    return next((b for b in buttons if empreinte_action(b) == empreinte), None)
+
+
 def make_button(button: HaButton, custom_id: str, link_url: str | None = None) -> Button | None:
     """Bouton Discord pour une action (lien natif ou bouton route par custom_id)."""
     label = (button.label or "")[:80] or "Action"
@@ -102,22 +128,24 @@ def make_button(button: HaButton, custom_id: str, link_url: str | None = None) -
 
 async def build_ha_buttons_view(
     buttons: Iterable[HaButton],
-    custom_id: Callable[[int], str],
+    custom_id: Callable[[int, HaButton], str],
     extra: Iterable[Button] = (),
     variables: dict | None = None,
 ) -> View | None:
     """View persistante (timeout=None) : un bouton Discord par bouton d'action.
 
-    `custom_id(idx)` donne l'identifiant stable du bouton n°idx (route par le
-    dispatcher de `views.py`). `extra` ajoute des boutons systeme (ex.
+    `custom_id(idx, bouton)` donne l'identifiant stable du bouton n°idx (route par
+    le dispatcher de `views.py`). `extra` ajoute des boutons systeme (ex.
     « Actualiser »). Renvoie None s'il n'y a aucun bouton (Discord refuse
     une View vide sur certains envois).
     """
     view = View(timeout=None)
-    for idx, btn in enumerate(buttons):
+    buttons = list(buttons)
+    liens = await asyncio.gather(*(resolve_link_url(b, variables) for b in buttons))
+    for idx, (btn, lien) in enumerate(zip(buttons, liens)):
         if len(view.children) >= 25:  # limite Discord
             break
-        item = make_button(btn, custom_id(idx), await resolve_link_url(btn, variables))
+        item = make_button(btn, custom_id(idx, btn), lien)
         if item is not None:
             view.add_item(item)
     for item in extra:

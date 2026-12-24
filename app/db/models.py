@@ -214,6 +214,7 @@ class MonitoringBlockIn(BaseModel):
 class MonitoringBlock(MonitoringBlockIn):
     id: int
     message_id: Optional[str] = None
+    message_channel_id: Optional[str] = None    # salon ou se trouve ce message
 
 
 # ==========================================================

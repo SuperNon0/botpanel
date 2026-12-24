@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-header">
   <h2><span id="page-title">Nouveau bloc</span><button type="button" class="help-dot" data-help="monitoring_intro">?</button></h2>
-  <a href="/monitoring" class="btn btn-secondary">Retour</a>
+  <a href="/monitoring{% if block_id %}#r-{{ block_id }}{% endif %}" class="btn btn-secondary">Retour</a>
 </div>
 
 <form id="block-form" class="editor-2col" data-dirty-guard>
@@ -13,12 +13,12 @@
     <div class="form-row">
       <div class="form-group">
         <label class="form-label">Nom (titre du message)</label>
-        <input class="form-input" name="name" required maxlength="128" id="f-name" placeholder="Météo, Conso, Températures...">
+        <input class="form-input" name="name" required maxlength="128" id="f-name" placeholder="Météo, Conso, Températures…">
       </div>
       <div class="form-group">
         <label class="form-label">Icône (emoji ou URL d'image)</label>
         <div style="display:flex; gap:0.4rem;">
-          <input class="form-input" name="icon" id="f-icon" placeholder="🌡️ ou https://..." style="flex:1;">
+          <input class="form-input" name="icon" id="f-icon" placeholder="🌡️ ou https://…" style="flex:1;">
           <button type="button" class="md-btn" id="icon-pick">😀</button>
         </div>
       </div>
@@ -26,11 +26,11 @@
     <div class="form-row">
       <div class="form-group">
         <label class="form-label">Groupe (rangement sur le site)<button type="button" class="help-dot" data-help="list_group">?</button></label>
-        <input class="form-input" name="list_group" list="group-list" maxlength="64" placeholder="Maison / Serveurs …">
+        <input class="form-input" name="list_group" list="group-list" maxlength="64" placeholder="Maison, Serveurs…">
         <datalist id="group-list"></datalist>
       </div>
       <div class="form-group" style="display:flex; align-items:flex-end;">
-        <label class="form-checkbox"><input type="checkbox" name="enabled"> Bloc actif (envoie / met à jour le message Discord)</label>
+        <label class="form-checkbox"><input type="checkbox" name="enabled"> Bloc actif</label>
       </div>
     </div>
   </div>
@@ -42,7 +42,7 @@
         <label class="form-label">Channel Discord</label>
         <select class="form-select" id="channel-select"></select>
         <input class="form-input" name="channel_id" id="f-channel-id" inputmode="numeric"
-               placeholder="vide = channel monitoring du .env" style="margin-top:0.4rem;">
+               placeholder="vide = salon monitoring habituel" style="margin-top:0.4rem;">
       </div>
       <div class="form-group">
         <label class="form-label">Mise à jour toutes les<button type="button" class="help-dot" data-help="monitoring_interval">?</button></label>
@@ -66,8 +66,8 @@
     <div class="form-group">
       <label class="form-label">Texte sous le titre (optionnel)<button type="button" class="help-dot" data-help="placeholders">?</button></label>
       <div class="md-toolbar">
-        <button type="button" class="md-btn" id="desc-emoji" title="Inserer un emoji">😀</button>
-        <button type="button" class="md-btn" id="desc-entity" title="Inserer la valeur d'une entite HA">+ entité</button>
+        <button type="button" class="md-btn" id="desc-emoji" title="Insérer un emoji">😀</button>
+        <button type="button" class="md-btn" id="desc-entity" title="Insérer la valeur d'une entité HA">+ entité</button>
       </div>
       <textarea class="form-textarea" id="f-desc" rows="2" maxlength="4000" placeholder="Dernière alerte : {state:sensor.alerte|aucune}"></textarea>
     </div>
@@ -78,20 +78,20 @@
         <div class="swatches" id="color-swatches"></div>
       </div>
       <div class="form-group">
-        <label class="form-label">Footer</label>
-        <input class="form-input" name="footer" id="f-footer" placeholder="Mise a jour">
+        <label class="form-label">Pied de message</label>
+        <input class="form-input" name="footer" id="f-footer" placeholder="Mise à jour">
         <label class="form-checkbox" style="margin-top:0.5rem;"><input type="checkbox" id="f-ts" checked> Afficher l'heure de mise à jour</label>
       </div>
     </div>
     <div class="form-row">
       <div class="form-group">
         <label class="form-label">Miniature (petite image, URL)</label>
-        <input class="form-input" id="f-thumb" placeholder="https://.../icone.png">
+        <input class="form-input" id="f-thumb" placeholder="https://…/icone.png">
       </div>
       <div class="form-group">
         <label class="form-label">Grande image (URL)</label>
-        <input class="form-input" id="f-image" placeholder="https://.../camera.jpg">
-        <div class="form-hint">Les deux acceptent les placeholders HA (ex. image d'une caméra).</div>
+        <input class="form-input" id="f-image" placeholder="https://…/camera.jpg">
+        <div class="form-hint">Les deux acceptent une valeur HA (image d'une caméra…).</div>
       </div>
     </div>
   </div>
@@ -121,7 +121,7 @@
 
   <div class="card">
     <h3>Valeurs affichées<button type="button" class="help-dot" data-help="monitoring_fields">?</button></h3>
-    <p class="hint">Chaque ligne affiche la valeur d'une entité HA, ou un texte libre avec plusieurs valeurs (ex. <code>{state:sensor.temp|--} °C · {state:sensor.hum|--} %</code>).</p>
+    <p class="hint">Une ligne par valeur : une entité, ou un texte libre qui en contient plusieurs.</p>
     <div class="buttons-builder" id="fields-builder"></div>
     <button type="button" class="btn btn-secondary" id="field-add" style="margin-top: 0.8rem;">+ Ajouter une valeur</button>
   </div>
@@ -129,16 +129,16 @@
   <div class="card">
     <h3>Boutons sous le message<button type="button" class="help-dot" data-help="buttons">?</button></h3>
     <label class="form-checkbox" style="margin-bottom:0.8rem;"><input type="checkbox" id="f-refresh-btn"> Bouton « 🔄 Actualiser » (met le bloc à jour tout de suite)</label>
-    <p class="hint">Boutons d'action Home Assistant : après un clic, le bloc se met à jour pour montrer le nouvel état.</p>
+    <p class="hint">Après un clic, le bloc se met à jour tout seul.</p>
     <div class="buttons-builder" id="btn-builder"></div>
     <button type="button" class="btn btn-secondary" id="btn-add" style="margin-top: 0.8rem;">+ Ajouter un bouton</button>
   </div>
 
-  <div class="savebar" style="display:flex; gap:0.7rem; justify-content:flex-end; flex-wrap:wrap;">
+  <div class="savebar">
     <span class="dirty-flag">● Modifications non enregistrées</span>
-    <a href="/monitoring" class="btn btn-secondary">Annuler</a>
-    <button type="button" class="btn btn-purple" id="btn-push" style="display:none;">Mettre à jour Discord maintenant</button>
-    <button type="submit" class="btn btn-primary" title="Enregistrer (Ctrl+S)">Enregistrer</button>
+    <a href="/monitoring{% if block_id %}#r-{{ block_id }}{% endif %}" class="btn btn-secondary">Annuler</a>
+    <button type="button" class="btn btn-purple" id="btn-push" title="Mettre à jour le message Discord maintenant (version enregistrée)" hidden>Actualiser</button>
+    <button type="submit" class="btn btn-primary" id="btn-save" title="Enregistrer (Ctrl+S)">Enregistrer</button>
   </div>
 </form>
 {% endblock %}
@@ -356,7 +356,7 @@ function localRender(p) {
         inline: f.inline,
       };
     }),
-    footer: p.footer || "Mise a jour",
+    footer: p.footer || "Mise à jour",
     show_timestamp: cfg.show_timestamp,
     thumbnail_url: cfg.thumbnail_url || (isUrl ? icon : ""),
     image_url: cfg.image_url,
@@ -380,7 +380,10 @@ function updatePreview() {
   document.getElementById("p-ts").textContent = r.show_timestamp ? " · " + formatTsFr(new Date()) : "";
   const setImg = (id, url) => {
     const img = document.getElementById(id);
-    if (url && /^https?:\/\//i.test(url)) { img.src = url; img.style.display = ""; }
+    if (/^https?:\/\/[^{}\s]+$/i.test(url || "")) {
+      if (img.getAttribute("src") !== url) img.src = url;
+      img.style.display = "";
+    }
     else { img.removeAttribute("src"); img.style.display = "none"; }
   };
   setImg("p-thumb", r.thumbnail_url);
@@ -390,17 +393,24 @@ function updatePreview() {
 }
 
 const statusEl = document.getElementById("resolve-status");
+let rendu = 0;   // numéro de la dernière demande (une réponse en retard est ignorée)
 async function refreshRendered() {
+  const n = ++rendu;
   setResolveStatus(statusEl, "loading");
   try {
-    rendered = await API.post("/monitoring/preview", buildPayload());
-    lastRendered = rendered;
-    setResolveStatus(statusEl, rendered.ha_ok === false ? "err" : "ok");
-  } catch { rendered = null; setResolveStatus(statusEl, "err"); }
+    const r = await API.post("/monitoring/preview", buildPayload());
+    if (n !== rendu) return;
+    rendered = lastRendered = r;
+    setResolveStatus(statusEl, r.ha_ok === false ? "err" : "ok");
+  } catch {
+    if (n !== rendu) return;
+    rendered = null;
+    setResolveStatus(statusEl, "err");
+  }
   updatePreview();
 }
 const scheduleRender = debounce(refreshRendered, 700);
-function changed() { rendered = null; updatePreview(); scheduleRender(); }
+function changed() { rendered = null; rendu++; updatePreview(); scheduleRender(); }
 form.addEventListener("input", (e) => { if (!e.target.closest(".mon-field, .ha-btn-row")) changed(); });
 form.addEventListener("change", (e) => { if (!e.target.closest(".mon-field, .ha-btn-row")) changed(); });
 document.getElementById("btn-refresh-preview").addEventListener("click", refreshRendered);
@@ -423,7 +433,7 @@ async function loadExisting() {
   }
   try {
     const b = await API.get(`/monitoring/${BLOCK_ID}`);
-    document.getElementById("page-title").textContent = `Modifier — ${b.name}`;
+    document.getElementById("page-title").textContent = b.name;
     form.elements["name"].value = b.name || "";
     form.elements["icon"].value = b.icon || "";
     form.elements["color"].value = colorToHex(b.color ?? 0x49a0df);
@@ -441,47 +451,57 @@ async function loadExisting() {
     document.getElementById("f-image").value = cfg.image_url || "";
     document.getElementById("f-ts").checked = cfg.show_timestamp !== false;
     document.getElementById("f-refresh-btn").checked = !!cfg.refresh_button;
-    const sel = document.getElementById("channel-select");
-    if (b.channel_id) sel.value = b.channel_id;
-    document.getElementById("btn-push").style.display = b.enabled ? "" : "none";
+    document.getElementById("btn-push").hidden = !b.enabled;
   } catch (e) {
-    toast("Erreur chargement : " + e.message, "error");
+    // Rien à enregistrer par-dessus un bloc qu'on n'a pas pu lire.
+    document.getElementById("page-title").textContent = "Bloc illisible";
+    document.getElementById("btn-save").disabled = true;
+    toast(e.message, "error");
   }
 }
 
-form.addEventListener("submit", async (e) => {
+const vierge = (f) => !(f.label || "").trim() && !(f.entity_id || "").trim() && !(f.value_template || "").trim();
+
+form.addEventListener("submit", (e) => {
   e.preventDefault();
-  const payload = buildPayload();
-  try {
-    if (BLOCK_ID) await API.put(`/monitoring/${BLOCK_ID}`, payload);
-    else          await API.post("/monitoring", payload);
-    markSaved();
-    toast(payload.enabled ? "Enregistré ! Le message Discord se met à jour." : "Enregistré (bloc inactif).");
-    setTimeout(() => { window.location.href = "/monitoring"; }, 700);
-  } catch (err) {
-    toast(err.message, "error");
+  // Une ligne vide est retirée ; une ligne à moitié remplie est signalée.
+  fields = fields.filter(f => !vierge(f));
+  const i = fields.findIndex(f => fieldMode(f) === "text" ? !(f.value_template || "").trim() : !(f.entity_id || "").trim());
+  renderFields();
+  if (i >= 0) {
+    toast(`Valeur ${i + 1}${fields[i].label ? ` « ${fields[i].label} »` : ""} : ${fieldMode(fields[i]) === "text" ? "écris son texte" : "choisis son entité"} (ou retire-la).`, "error");
+    fieldsRoot.querySelector(`[data-idx="${i}"]`).scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
   }
+  if (!boutonsPrets(buttons, document.getElementById("btn-builder"))) return;
+  const payload = buildPayload();
+  occupe(document.getElementById("btn-save"), async () => {
+    const b = BLOCK_ID ? await API.put(`/monitoring/${BLOCK_ID}`, payload) : await API.post("/monitoring", payload);
+    markSaved();
+    allerAvec(payload.enabled ? "Bloc enregistré : le message Discord se met à jour." : "Bloc enregistré (arrêté).",
+      `/monitoring#r-${b.id}`);
+  });
 });
 
-document.getElementById("btn-push").addEventListener("click", async () => {
-  try {
+document.getElementById("btn-push").addEventListener("click", (e) => {
+  occupe(e.currentTarget, async () => {
     await API.post(`/monitoring/${BLOCK_ID}/refresh`);
-    toast("Message Discord mis à jour (version enregistrée)");
-  } catch (err) { toast(err.message, "error"); }
+    toast(formDirty ? "Message Discord mis à jour (sans tes modifications non enregistrées)." : "Message Discord mis à jour.");
+  });
 });
 
 (async () => {
-  const [, blocks] = await Promise.all([
-    bindChannelSelect(document.getElementById("channel-select"), document.getElementById("f-channel-id"),
-      "— channel monitoring du .env —"),
-    API.get("/monitoring").catch(() => []),
-  ]);
-  fillDatalist(document.getElementById("group-list"), blocks.map(b => b.list_group));
+  bindColorPresets(document.getElementById("f-color"), document.getElementById("color-swatches"));
+  bindChannelSelect(document.getElementById("channel-select"), document.getElementById("f-channel-id"),
+    "— salon monitoring habituel —");
+  API.voir("/monitoring", (blocs) => fillDatalist(document.getElementById("group-list"), blocs.map(b => b.list_group)))
+    .catch(() => { /* de simples suggestions */ });
   await loadExisting();
+  document.getElementById("f-channel-id").dispatchEvent(new Event("input"));  // le menu suit l'ID
   syncIntervalPreset();
   renderFields();
   btnBuilder.render();
-  bindColorPresets(document.getElementById("f-color"), document.getElementById("color-swatches"));
+  document.getElementById("f-color").dispatchEvent(new Event("change"));  // pastille active
   updatePreview();
   refreshRendered();
 })();

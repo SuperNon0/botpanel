@@ -139,6 +139,7 @@ CREATE TABLE IF NOT EXISTS monitoring_blocks (
     enabled         INTEGER NOT NULL DEFAULT 0,
     channel_id      TEXT,
     message_id      TEXT,
+    message_channel_id TEXT,                          -- salon ou se trouve ce message
     interval_seconds INTEGER NOT NULL DEFAULT 300,
     footer          TEXT,
     config_json     TEXT NOT NULL DEFAULT '{}',
@@ -194,7 +195,8 @@ CREATE TABLE IF NOT EXISTS notification_threads (
 -- ==========================================================
 -- HISTORIQUE
 -- Log des notifications envoyees et des clics sur les boutons.
--- kind = 'send' | 'button' | 'snooze' | 'delete'
+-- kind = 'send' | 'button' | 'snooze' | 'delete' | 'command' | 'monitoring'
+--      | 'refus' (appel d'une machine refuse : cle fausse, droit manquant)
 -- ==========================================================
 CREATE TABLE IF NOT EXISTS notification_logs (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -247,6 +249,22 @@ CREATE TABLE IF NOT EXISTS cles_api_appels (
     FOREIGN KEY (cle_id) REFERENCES cles_api(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_cles_appels ON cles_api_appels(cle_id, id);
+
+-- ==========================================================
+-- JOURNAL DU SERVEUR (app/log_buffer.py)
+-- Avertissements et erreurs, 500 lignes au plus. Un message identique revu
+-- dans les 24 h augmente `fois` au lieu d'ajouter une ligne.
+-- ==========================================================
+CREATE TABLE IF NOT EXISTS journal_serveur (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    premier         TEXT NOT NULL DEFAULT (datetime('now')),
+    dernier         TEXT NOT NULL DEFAULT (datetime('now')),
+    niveau          TEXT NOT NULL DEFAULT 'WARNING',
+    source          TEXT NOT NULL DEFAULT '',
+    message         TEXT NOT NULL DEFAULT '',
+    fois            INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_journal_dernier ON journal_serveur(dernier);
 """
 
 
@@ -275,6 +293,7 @@ _MIGRATIONS_ALTER: list[str] = [
     "ALTER TABLE notification_buttons ADD COLUMN action TEXT NOT NULL DEFAULT 'ha'",
     "ALTER TABLE notification_buttons ADD COLUMN url TEXT",
     "ALTER TABLE slash_commands ADD COLUMN url TEXT",
+    "ALTER TABLE monitoring_blocks ADD COLUMN message_channel_id TEXT",
 ]
 
 
@@ -335,6 +354,13 @@ async def _migrate(db: aiosqlite.Connection) -> None:
             ALTER TABLE monitoring_blocks_new RENAME TO monitoring_blocks;
             """
         )
+        await db.execute("ALTER TABLE monitoring_blocks ADD COLUMN message_channel_id TEXT")
+
+    # 3) Messages postes avant la 2.4.0 : ils sont dans le salon actuel du bloc.
+    await db.execute(
+        "UPDATE monitoring_blocks SET message_channel_id = channel_id "
+        "WHERE message_id IS NOT NULL AND message_channel_id IS NULL AND channel_id IS NOT NULL"
+    )
 
 
 async def init_db() -> None:

@@ -12,12 +12,21 @@ router = APIRouter()
 repo = SlashCommandRepository()
 
 
-async def _resync_discord() -> None:
-    """Appelle la sync Discord apres toute modif."""
+async def _resync_discord() -> str:
+    """Renvoie la liste des commandes a Discord apres une modif. Rend "" ou un
+    avertissement : la commande est enregistree ici, mais Discord ne l'a pas prise."""
     from app.bot.client import bot
     from app.bot.slash_sync import sync_slash_commands
-    if bot.is_ready():
-        await sync_slash_commands(bot)
+    if not bot.is_ready():
+        return "Le bot est hors ligne : Discord aura la commande à sa prochaine connexion."
+    if await sync_slash_commands(bot):
+        return ""
+    return "Discord n'a pas pris la liste des commandes : réenregistre dans quelques minutes."
+
+
+def _vue_par_discord(cmd: SlashCommand) -> tuple:
+    """Ce que Discord connait d'une commande ; le reste est relu en base a chaque appel."""
+    return cmd.name, cmd.description, cmd.enabled
 
 
 async def _check_name(payload: SlashCommandIn, cmd_id: int | None = None) -> None:
@@ -25,10 +34,10 @@ async def _check_name(payload: SlashCommandIn, cmd_id: int | None = None) -> Non
     from app.bot.slash_sync import RESERVED_NAMES
 
     if payload.name in RESERVED_NAMES:
-        raise HTTPException(400, f"/{payload.name} est une commande fixe de BotPanel (nom reserve)")
+        raise HTTPException(400, f"/{payload.name} est une commande fixe de BotPanel (nom réservé)")
     other = await repo.get_by_name(payload.name)
     if other is not None and other.id != cmd_id:
-        raise HTTPException(409, f"/{payload.name} existe deja")
+        raise HTTPException(409, f"/{payload.name} existe déjà")
 
 
 @router.get("", response_model=list[SlashCommand])
@@ -50,8 +59,8 @@ async def get_command(cmd_id: int) -> SlashCommand:
     return cmd
 
 
-@router.post("", response_model=SlashCommand, status_code=201)
-async def create_command(payload: SlashCommandIn) -> SlashCommand:
+@router.post("", status_code=201)
+async def create_command(payload: SlashCommandIn) -> dict:
     count = await repo.count()
     if count >= MAX_SLASH_COMMANDS:
         raise HTTPException(
@@ -59,18 +68,19 @@ async def create_command(payload: SlashCommandIn) -> SlashCommand:
         )
     await _check_name(payload)
     cmd = await repo.create(payload)
-    await _resync_discord()
-    return cmd
+    return {**cmd.model_dump(), "avertissement": await _resync_discord()}
 
 
-@router.put("/{cmd_id}", response_model=SlashCommand)
-async def update_command(cmd_id: int, payload: SlashCommandIn) -> SlashCommand:
+@router.put("/{cmd_id}")
+async def update_command(cmd_id: int, payload: SlashCommandIn) -> dict:
     await _check_name(payload, cmd_id)
+    avant = await repo.get_by_id(cmd_id)
     cmd = await repo.update(cmd_id, payload)
-    if cmd is None:
+    if avant is None or cmd is None:
         raise HTTPException(404, "Commande introuvable")
-    await _resync_discord()
-    return cmd
+    # Changer l'action ou la reponse ne regarde pas Discord : enregistrement immediat.
+    change = _vue_par_discord(avant) != _vue_par_discord(cmd)
+    return {**cmd.model_dump(), "avertissement": await _resync_discord() if change else ""}
 
 
 @router.delete("/{cmd_id}", status_code=204, response_class=Response)
@@ -135,10 +145,10 @@ async def test_command(cmd_id: int) -> dict:
         try:
             texte = await call_command_webhook(cmd)
         except WebhookError as exc:
-            raise HTTPException(502, f"Action echouee : {exc}")
+            raise HTTPException(502, f"Action échouée : {exc}")
         return {"status": "ok", "title": "", "message": texte, "image_url": ""}
     try:
         await _execute_action(cmd)
     except HomeAssistantError as exc:
-        raise HTTPException(502, f"Action echouee : {exc}")
+        raise HTTPException(502, f"Action échouée : {exc}")
     return {"status": "ok", **(await render_command_response(cmd))}
