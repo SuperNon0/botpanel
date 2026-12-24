@@ -122,7 +122,7 @@ class ConfirmationTests(_Base):
         i = _interaction(oui, message_id=999)
         self.assertTrue(await V.dispatch_interaction(i))
         self.action.assert_awaited_once()
-        self.assertEqual(self.action.await_args.kwargs["message_id"], "555")
+        self.assertEqual(self.action.await_args.args[0].message_id, "555")
         i.edit_original_response.assert_awaited_once()
         self.assertIsNone(i.edit_original_response.await_args.kwargs["view"])
         clics = await LogRepository().list_recent(kind="button")

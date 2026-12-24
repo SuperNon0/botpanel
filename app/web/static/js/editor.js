@@ -96,15 +96,30 @@ function debounce(fn, ms) {
   return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
 }
 
-// Boutons de l'apercu Discord
-function previewButtonsHtml(buttons, extra) {
+// Boutons de l'apercu Discord ; `menu` : ceux ranges derriere « … » (messages enrichis).
+function previewButtonsHtml(buttons, extra, menu) {
   const out = (extra || []).map(label => `<span class="d-btn d-btn-secondary">${esc(label)}</span>`);
+  if (menu && menu.length) out.push(previewMenuHtml(menu));
   [...(buttons || [])].reverse().forEach(b => {
     const isLink = b.action === "link";
     const bg = isLink ? STYLE_BG.secondary : (STYLE_BG[b.style] || STYLE_BG.primary);
     out.unshift(`<span class="d-btn" style="background:${bg};">${b.emoji ? esc(b.emoji) + " " : ""}${esc(b.label || "Action")}${isLink ? " ↗" : ""}</span>`);
   });
   return out.join("");
+}
+
+function previewMenuHtml(menu) {
+  const groupes = new Map();
+  menu.forEach(b => {
+    const titre = (b.menu_group || "").trim();
+    groupes.set(titre, [...(groupes.get(titre) || []), b]);
+  });
+  const ligne = (b) => `<div class="d-menu-ligne${b.style === "danger" && b.action !== "link" ? " danger" : ""}">
+      ${b.emoji ? `<span>${esc(b.emoji)}</span>` : ""}<span class="d-menu-texte">${esc(b.label || "Action")}
+      ${(b.description || "").trim() ? `<small>${esc(avecValeurs(b.description))}</small>` : ""}</span>${b.action === "link" ? "<span>↗</span>" : ""}</div>`;
+  return `<details class="d-menu" data-cle="menu"><summary class="d-btn d-btn-secondary" aria-label="Autres actions">•••</summary>
+    <div class="d-menu-liste">${[...groupes].map(([titre, liste]) =>
+      `<div class="d-menu-groupe">${titre ? `<div class="d-menu-titre">${esc(titre)}</div>` : ""}${liste.map(ligne).join("")}</div>`).join("")}</div></details>`;
 }
 
 // ============================================================
@@ -513,6 +528,8 @@ function segments(el, surChoix) {
 //              ha_service, ha_entity_id, ha_data_json}
 //              (modifie sur place : les champs inconnus, ex. id, sont conserves)
 //   onChange : rappel apres chaque modif (apercu)
+//   menu     : notifications seulement, { actif(), activer() } : les boutons
+//              peuvent aller dans le menu « … » d'un message enrichi
 // ============================================================
 const BTN_ACTIONS = [
   ["ha", "Home Assistant"],
@@ -520,8 +537,14 @@ const BTN_ACTIONS = [
   ["webhook", "Webhook"],
 ];
 
-function createHaButtonsBuilder(container, getList, onChange) {
+function createHaButtonsBuilder(container, getList, onChange, menu) {
   const changed = () => { if (onChange) onChange(); };
+  const dansLeMenu = (b) => !!(menu && b.menu && menu.actif());
+  brancherQuestions(container, el => getList()[+el.closest("[data-bidx]").dataset.bidx], () => {
+    changed();
+    container.querySelectorAll("[data-bconfirm]").forEach(c => { c.closest("label").hidden = !!formDe(c).length; });
+  });
+  const formDe = (el) => getList()[+el.closest("[data-bidx]").dataset.bidx].form || [];
 
   function actionFields(b) {
     const act = b.action || "ha";
@@ -583,8 +606,22 @@ function createHaButtonsBuilder(container, getList, onChange) {
           <summary>${act === "ha" ? "Options avancées (data JSON)" : "Données envoyées (JSON)"}</summary>
           <input class="form-input" data-bk="ha_data_json" value="${esc(b.ha_data_json || "")}" placeholder='${act === "ha" ? '{"brightness": 255}' : '{"recette": "{var:id}"}'}'>
         </details>`}
+        ${act === "link" ? "" : `
+        <details class="ha-btn-adv" ${(b.form || []).length ? "open" : ""}>
+          <summary>Questions posées au clic<button type="button" class="help-dot" data-help="btn_form">?</button></summary>
+          <div data-questions>${questionsHtml(b.form || [])}</div>
+          <button type="button" class="md-btn" data-qajouter ${(b.form || []).length >= QUESTIONS_MAX ? "hidden" : ""}>+ Question</button>
+        </details>`}
+        ${dansLeMenu(b) ? `
+        <div class="bp-cote bp-dessous">
+          <input class="form-input" data-bk="menu_group" value="${esc(b.menu_group || "")}" maxlength="80" placeholder="Titre au-dessus (facultatif)" aria-label="Titre au-dessus, dans le menu">
+          <input class="form-input" data-bk="description" value="${esc(b.description || "")}" maxlength="300" placeholder="Petite ligne dessous (facultatif)" aria-label="Petite ligne dessous, dans le menu">
+        </div>` : ""}
         <div class="ha-btn-tools">
-          ${act === "link" ? "" : `<label class="form-checkbox bp-question"><input type="checkbox" data-bconfirm ${b.confirm ? "checked" : ""}> Demander « Tu es sûr ? »</label>`}
+          <div class="bp-question">
+            ${menu ? `<label class="form-checkbox"><input type="checkbox" data-bmenu ${dansLeMenu(b) ? "checked" : ""}> Dans le menu •••<button type="button" class="help-dot" data-help="btn_menu">?</button></label>` : ""}
+            ${act === "link" ? "" : `<label class="form-checkbox" ${(b.form || []).length ? "hidden" : ""}><input type="checkbox" data-bconfirm ${b.confirm ? "checked" : ""}> Demander « Tu es sûr ? »</label>`}
+          </div>
           <button type="button" class="md-btn" data-bup ${i === 0 ? "disabled" : ""} title="Monter">↑</button>
           <button type="button" class="md-btn" data-bdown ${i === list.length - 1 ? "disabled" : ""} title="Descendre">↓</button>
           <button type="button" class="btn btn-danger btn-small" data-bdel>Retirer</button>
@@ -602,6 +639,12 @@ function createHaButtonsBuilder(container, getList, onChange) {
       });
       const question = row.querySelector("[data-bconfirm]");
       if (question) question.addEventListener("change", () => { item().confirm = question.checked; changed(); });
+      const rangeAuMenu = row.querySelector("[data-bmenu]");
+      if (rangeAuMenu) rangeAuMenu.addEventListener("change", () => {
+        item().menu = rangeAuMenu.checked;
+        if (rangeAuMenu.checked) menu.activer();
+        render(); changed();
+      });
       row.querySelectorAll("[data-bact]").forEach(btn => btn.addEventListener("click", () => {
         if ((item().action || "ha") === btn.dataset.bact) return;
         item().action = btn.dataset.bact;
@@ -661,8 +704,9 @@ function manqueAuBouton(b) {
   if (!(b.label || "").trim()) return "il manque son texte";
   if (action === "ha" && !(b.ha_service || "").trim()) return "choisis une action Home Assistant (ou retire-le)";
   if (action !== "ha" && !(b.url || "").trim()) return "il manque son adresse";
-  if (action !== "link" && !jsonCorrect(b.ha_data_json, action === "ha")) return "ses données ne sont pas du JSON correct";
-  return "";
+  if (action === "link") return "";
+  if (!jsonCorrect(b.ha_data_json, action === "ha")) return "ses données ne sont pas du JSON correct";
+  return manqueAuxQuestions(b.form);
 }
 
 // Données au format JSON, ou vide (`objet` : {"clé": valeur} obligatoire, pour Home
@@ -709,14 +753,20 @@ function cleanHaButton(b) {
     out.url = b.url.trim();
     if (action === "webhook") out.ha_data_json = (b.ha_data_json || "").trim() || null;
   }
+  if (action !== "link" && (b.form || []).length) {
+    out.form = nettoyerQuestions(b.form);
+    out.confirm = false;                        // « Envoyer » ou « Annuler » : la question est déjà posée
+  }
   return out;
 }
 
-// `avecId` : notifications seulement (0 = bouton nouveau). L'id garde les clics des
-// messages déjà envoyés, même si les boutons sont réordonnés ou retirés.
-function cleanHaButtons(list, avecId) {
-  return (list || []).filter(isButtonComplete)
-    .map(b => (avecId ? { ...cleanHaButton(b), id: b.id || 0 } : cleanHaButton(b)));
+// `deNotif` : notifications seulement. L'id (0 = bouton nouveau) garde les clics des messages
+// déjà envoyés, même si les boutons sont réordonnés ou retirés ; et la place dans le menu.
+function cleanHaButtons(list, deNotif) {
+  return (list || []).filter(isButtonComplete).map(b => (deNotif ? {
+    ...cleanHaButton(b), id: b.id || 0, menu: !!b.menu,
+    menu_group: (b.menu_group || "").trim() || null, description: (b.description || "").trim() || null,
+  } : cleanHaButton(b)));
 }
 
 // ============================================================

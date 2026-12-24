@@ -19,7 +19,7 @@
 :root {
   /* Aperçu Discord : reproduit l'app Discord (même rendu en clair et en sombre). */
   --dc-bg: #2b2d31; --dc-title: #ffffff; --dc-text: #dbdee1; --dc-muted: #949ba4;
-  --dc-blurple: #5865f2; --dc-grey: #4e5058;
+  --dc-blurple: #5865f2; --dc-grey: #4e5058; --dc-rouge: #f38688;
   --r-card: var(--r-lg);
   --r-ctl: 12px;
 }
@@ -222,7 +222,11 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 8px; }
 .ha-btn-adv > summary { cursor: pointer; font-size: 13px; color: var(--soft); margin-bottom: 6px; }
 .ha-btn-tools { display: flex; gap: 6px; justify-content: flex-end; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 .bp-question { margin-right: auto; font-size: 13.5px; }
-@media (max-width: 480px) { .ha-btn-tools .bp-question { flex: 1 1 100%; } }
+@media (max-width: 480px) { .ha-btn-tools div.bp-question { flex: 1 1 100%; } }
+/* Une question du formulaire d'un bouton */
+.bp-form-question { margin-bottom: 10px; padding-left: 12px; border-left: 2px solid var(--line2); }
+.bp-form-question .md-btn.bp-question { font-family: var(--f-mono); font-size: 12.5px; }
+.bp-snooze { margin: -4px 0 12px; }
 
 /* Pastilles de couleur des messages Discord (presets) */
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -285,6 +289,25 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 8px; }
 .bp-trait { border-top: 1px solid var(--dc-grey); }
 .bp-trait.sans { border-color: transparent; }
 .bp-trait.grand { margin: 8px 0; }
+
+/* Détail replié et menu « … », comme Discord les montre. */
+.d-pli > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--dc-title); font-size: 14px; }
+.d-pli > summary::-webkit-details-marker, .d-menu > summary::-webkit-details-marker { display: none; }
+.d-pli > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px; border: solid var(--dc-title); border-width: 2px 2px 0 0; transform: rotate(45deg); transition: transform .15s; }
+.d-pli[open] > summary::after { transform: rotate(135deg); }
+.d-pli small, .d-menu small { display: block; font-size: 12px; color: var(--dc-muted); }
+.d-pli + .d-pli { border-top: 1px solid var(--dc-grey); padding-top: 10px; }
+.d-pli-corps { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.embed-preview .d-pli-corps > * { margin-top: 0; }
+.d-menu > summary { list-style: none; cursor: pointer; }
+.d-menu[open] { flex: 1 1 100%; }
+.d-menu-liste { width: fit-content; min-width: 190px; max-width: 100%; margin-top: 6px; padding: 6px 12px; border-radius: 8px; background: color-mix(in srgb, var(--dc-bg) 80%, var(--dc-grey)); border: 1px solid var(--dc-grey); }
+.d-menu-groupe + .d-menu-groupe { border-top: 1px solid var(--dc-grey); }
+.d-menu-groupe { padding: 4px 0; }
+.d-menu-titre { padding: 4px 0; font-size: 12px; color: var(--dc-muted); }
+.d-menu-ligne { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 14px; color: var(--dc-title); }
+.d-menu-texte { flex: 1; min-width: 0; }
+.d-menu-ligne.danger { color: var(--dc-rouge); }
 
 /* Parties repliées d'un éditeur : le nom, ce qu'il y a dedans, puis le détail. */
 .bp-pli { padding: 0; }

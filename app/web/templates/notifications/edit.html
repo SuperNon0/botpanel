@@ -125,7 +125,9 @@
       <label class="form-checkbox"><input type="checkbox" name="snooze_button" id="f-snz-btn"> Snooze</label>
       <label class="form-checkbox" id="snooze-wrap" hidden>pendant
         <input class="form-input" name="snooze_minutes" type="number" min="1" value="15" inputmode="numeric" aria-label="Durée du Snooze en minutes"> min</label>
+      <label class="form-checkbox" id="snooze-demander" hidden><input type="checkbox" id="f-snz-choix"> Me demander quand<button type="button" class="help-dot" data-help="snooze_choix">?</button></label>
     </div>
+    <div class="ent-domain-bar bp-snooze" id="snooze-choix" role="group" aria-label="Choix proposés par le Snooze" hidden></div>
     <div class="buttons-builder" id="btn-builder"></div>
     <button type="button" class="btn btn-secondary bp-dessous" id="btn-add">+ Ajouter un bouton</button>
   </div>
@@ -173,6 +175,7 @@
       <div class="buttons-builder bp-dessous" id="blocs"></div>
       <div class="bp-cote bp-dessous">
         <button type="button" class="btn btn-secondary btn-small" data-bloc="text">+ Texte</button>
+        <button type="button" class="btn btn-secondary btn-small" data-bloc="text" data-replie>+ Détail repliable</button>
         <button type="button" class="btn btn-secondary btn-small" data-bloc="images">+ Images</button>
         <button type="button" class="btn btn-secondary btn-small" data-bloc="separator">+ Séparateur</button>
       </div>
@@ -195,5 +198,6 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ statique('js/questions.js') }}"></script>
 <script src="{{ statique('js/notif-editeur.js') }}"></script>
 {% endblock %}

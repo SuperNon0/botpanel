@@ -51,9 +51,9 @@ Les clés sont celles de l'outil MCP `create_notification`. Seuls `title` et
 | `mention` | `"@everyone"`, `"@here"`, `"<@&ID_ROLE>"`, `"<@ID_USER>"` |
 | `footer`, `show_timestamp`, `icon_url`, `image_url`, `list_group` | Pied, horodatage, miniature, grande image, rangement dans BotPanel |
 | `fields` | `[{"name", "value", "inline"}]` |
-| `delete_button`, `snooze_button`, `snooze_minutes` | Boutons gérés par le bot |
-| `buttons` | `[{"label", "action", "style", "emoji", "confirm", ...}]` ; `confirm: true` demande « Tu es sûr ? » au clic ; `action` = `link` (`url`), `webhook` (`url` appelée en POST signé `X-BotPanel-Signature`) ou `ha` (`ha_service`, `ha_entity_id`, `ha_data`) |
-| `blocks` | Facultatif : message « enrichi », la suite des blocs dans l'ordre d'affichage (`main`, `fields`, `buttons`, `text`, `images`, `separator`) ; détail dans [CONFIG-NOTIFICATION.md](CONFIG-NOTIFICATION.md#message-enrichi-blocks). Sans `blocks` : message classique |
+| `delete_button`, `snooze_button`, `snooze_minutes`, `snooze_choices` | Boutons gérés par le bot ; `snooze_choices` (`["15", "60", "20:00"]`) laisse choisir quand |
+| `buttons` | `[{"label", "action", "style", "emoji", "confirm", ...}]` ; `confirm: true` demande « Tu es sûr ? » au clic ; `action` = `link` (`url`), `webhook` (`url` appelée en POST signé `X-BotPanel-Signature`) ou `ha` (`ha_service`, `ha_entity_id`, `ha_data`) ; `form` = questions posées au clic, `menu` = rangé derrière « ••• » ; détail dans [CONFIG-NOTIFICATION.md](CONFIG-NOTIFICATION.md#questions-menu-et-snooze-au-choix) |
+| `blocks` | Facultatif : message « enrichi », la suite des blocs dans l'ordre d'affichage (`main`, `fields`, `buttons`, `text`, `images`, `separator`) ; détail dans [CONFIG-NOTIFICATION.md](CONFIG-NOTIFICATION.md#message-enrichi-blocks). `fold: "Titre"` replie un bloc. Sans `blocks` : message classique |
 
 Variables : `{var:nom}` (envoyée par le site), `{state:entite|repli}`,
 `{attr:entite:attribut}`, `{unit:entite}` (valeurs Home Assistant).

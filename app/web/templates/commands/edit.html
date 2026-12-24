@@ -167,6 +167,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ statique('js/questions.js') }}"></script>
 <script>
 const CMD_ID = {% if cmd_id %}{{ cmd_id }}{% else %}null{% endif %};
 const form = document.getElementById("cmd-form");

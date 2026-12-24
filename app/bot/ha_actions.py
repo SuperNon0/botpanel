@@ -20,8 +20,10 @@ import logging
 from typing import Callable, Iterable
 
 import discord
+from discord import ui
 from discord.ui import Button, View
 
+from app.bot.webhooks import resolve_in
 from app.db.models import HaButton
 from app.ha import ha_client
 from app.ha.client import HomeAssistantError
@@ -38,10 +40,13 @@ DISCORD_STYLES: dict[str, discord.ButtonStyle] = {
 
 
 async def call_ha_service(
-    service: str | None, entity_id: str | None = None, data_json: str | None = None
+    service: str | None, entity_id: str | None = None, data_json: str | None = None,
+    variables: dict | None = None,
 ) -> None:
     """Appelle `domaine.action` avec entity_id + data JSON optionnels.
 
+    `variables` : valeurs des {var:...} de l'entite et des donnees (celles de l'envoi
+    et les reponses au formulaire). Le service, lui, est toujours celui qui est ecrit.
     Leve HomeAssistantError si le service est invalide ou si HA refuse.
     """
     if not service or "." not in service:
@@ -56,14 +61,17 @@ async def call_ha_service(
                 data = parsed
         except json.JSONDecodeError:
             logger.warning("ha_data_json invalide ignore : %r", data_json)
+    data = resolve_in(data, variables or {})
     if entity_id:
-        data["entity_id"] = entity_id
+        data["entity_id"] = resolve_in(entity_id, variables or {})
+        if not data["entity_id"]:       # rien de choisi : ne pas viser toute la maison
+            raise HomeAssistantError(f"aucune entité à la place de {entity_id}")
 
     await ha_client.call_service(domain, srv, data)
 
 
-async def call_ha_button(button: HaButton) -> None:
-    await call_ha_service(button.ha_service, button.ha_entity_id, button.ha_data_json)
+async def call_ha_button(button: HaButton, variables: dict | None = None) -> None:
+    await call_ha_service(button.ha_service, button.ha_entity_id, button.ha_data_json, variables)
 
 
 def _valid_link(url: str | None) -> bool:
@@ -126,6 +134,16 @@ def make_button(button: HaButton, custom_id: str, link_url: str | None = None) -
     )
 
 
+def sans_suivi(view: ui.View | ui.LayoutView) -> ui.View | ui.LayoutView:
+    """Une vue que discord.py envoie sans la retenir.
+
+    Les clics passent tous par `views.dispatch_interaction`, grace au `custom_id`. Sans
+    ca, discord.py gardait en memoire chaque message envoye, jusqu'au redemarrage.
+    """
+    view.stop()
+    return view
+
+
 async def build_ha_buttons_view(
     buttons: Iterable[HaButton],
     custom_id: Callable[[int, HaButton], str],
@@ -152,4 +170,4 @@ async def build_ha_buttons_view(
         if len(view.children) >= 25:
             break
         view.add_item(item)
-    return view if view.children else None
+    return sans_suivi(view) if view.children else None

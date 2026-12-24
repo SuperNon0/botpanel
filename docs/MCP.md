@@ -125,7 +125,17 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 | `{type: "images", urls: [...]}` | 1 à 10 images en mosaïque |
 | `{type: "separator", line, large}` | Un trait (ou un espace avec `line: false`), plus grand avec `large: true` |
 
+Sur tout bloc sauf `main`, `fold: "Titre"` le replie sous ce titre (`fold_hint` = petite ligne dessous, `fold_open: true` = ouvert à l'arrivée) : pour un journal ou une longue liste.
+
 Discord n'a pas de colonnes. 40 éléments et 4000 caractères au plus par message.
+
+### Questions au clic, menu et Snooze au choix
+
+| Réglage | Effet |
+|---|---|
+| `form` (sur un bouton HA ou webhook) | 1 à 5 questions posées au clic : `{name, label, type, options, required}`, `type` = `choice`, `checks` ou `text`. La réponse remplit `{var:<name>}` dans `ha_entity_id`, `ha_data` ou `url`. Aussi pour les commandes et le monitoring |
+| `menu: true` (bouton de notification) | Rangé derrière « ••• », 8 au plus ; `menu_group` = titre au-dessus, `description` = petite ligne dessous. Le message devient enrichi |
+| `snooze_choices` | 2 à 10 minutes ou heures (`["15", "60", "20:00"]`) proposées par « Me le rappeler… » ; `[]` revient à la durée fixe |
 
 ### Boutons risqués
 

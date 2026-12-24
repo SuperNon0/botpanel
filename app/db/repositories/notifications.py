@@ -24,10 +24,45 @@ JOURS_ENDORMIE = 90
 CHAMPS_LOT = ("channel_id", "thread_mode", "group_name", "color", "list_group", "importance")
 
 
-def _blocs_json(payload: NotificationIn) -> str | None:
-    if payload.blocks is None:
-        return None
-    return json.dumps([b.model_dump(exclude_defaults=True) for b in payload.blocks], ensure_ascii=False)
+def _json(valeur: list) -> str | None:
+    """Une liste de modeles en JSON court (sans les valeurs par defaut), None si vide."""
+    return json.dumps([v.model_dump(exclude_defaults=True) for v in valeur], ensure_ascii=False) if valeur else None
+
+
+def _ligne(n: NotificationIn) -> dict:
+    """Une notification en colonnes de la table `notifications`."""
+    return {
+        "slug": n.slug, "channel_id": n.channel_id, "title": n.title, "message": n.message,
+        "color": n.color, "icon_url": n.icon_url, "image_url": n.image_url or None, "footer": n.footer,
+        "show_timestamp": int(n.show_timestamp), "delete_button": int(n.delete_button),
+        "snooze_button": int(n.snooze_button), "snooze_minutes": n.snooze_minutes,
+        "snooze_choices": json.dumps(n.snooze_choices) if n.snooze_choices else None,
+        "group_name": n.group_name or None, "thread_mode": n.thread_mode,
+        "mention": n.mention or None, "list_group": n.list_group or None,
+        "importance": n.importance, "blocks_json": _json(n.blocks),
+    }
+
+
+def _ligne_bouton(b: NotificationButton, position: int) -> dict:
+    """Un bouton en colonnes de la table `notification_buttons`."""
+    return {
+        "position": position, "label": b.label, "style": b.style, "emoji": b.emoji,
+        "ha_service": b.ha_service or "", "ha_entity_id": b.ha_entity_id, "ha_data_json": b.ha_data_json,
+        "action": b.action, "url": b.url, "confirm": int(b.confirm), "form_json": _json(b.form),
+        "menu": int(b.menu), "menu_group": b.menu_group or None, "description": b.description or None,
+    }
+
+
+async def _ajouter(db, table: str, ligne: dict) -> int:
+    cursor = await db.execute(
+        f"INSERT INTO {table} ({', '.join(ligne)}) VALUES ({', '.join('?' * len(ligne))})", tuple(ligne.values()))
+    return cursor.lastrowid
+
+
+async def _modifier(db, table: str, id_: int, ligne: dict, plus: str = "") -> int:
+    cursor = await db.execute(
+        f"UPDATE {table} SET {', '.join(f'{c} = ?' for c in ligne)}{plus} WHERE id = ?", (*ligne.values(), id_))
+    return cursor.rowcount
 
 
 class NotificationRepository:
@@ -64,25 +99,7 @@ class NotificationRepository:
 
     async def create(self, payload: NotificationIn) -> Notification:
         async with get_connection() as db:
-            cursor = await db.execute(
-                """
-                INSERT INTO notifications (
-                    slug, channel_id, title, message, color, icon_url, footer,
-                    show_timestamp, delete_button, snooze_button, snooze_minutes,
-                    group_name, thread_mode, mention, list_group, image_url, importance, blocks_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    payload.slug, payload.channel_id, payload.title, payload.message,
-                    payload.color, payload.icon_url, payload.footer,
-                    int(payload.show_timestamp), int(payload.delete_button),
-                    int(payload.snooze_button), payload.snooze_minutes,
-                    payload.group_name or None, payload.thread_mode,
-                    payload.mention or None, payload.list_group or None,
-                    payload.image_url or None, payload.importance, _blocs_json(payload),
-                ),
-            )
-            notif_id = cursor.lastrowid
+            notif_id = await _ajouter(db, "notifications", _ligne(payload))
             await self._replace_buttons(db, notif_id, payload.buttons)
             await self._replace_fields(db, notif_id, payload.fields)
             await db.commit()
@@ -92,27 +109,7 @@ class NotificationRepository:
 
     async def update(self, notif_id: int, payload: NotificationIn) -> Optional[Notification]:
         async with get_connection() as db:
-            cursor = await db.execute(
-                """
-                UPDATE notifications SET
-                    slug = ?, channel_id = ?, title = ?, message = ?, color = ?,
-                    icon_url = ?, footer = ?, show_timestamp = ?, delete_button = ?,
-                    snooze_button = ?, snooze_minutes = ?, group_name = ?,
-                    thread_mode = ?, mention = ?, list_group = ?, image_url = ?,
-                    importance = ?, blocks_json = ?, updated_at = datetime('now')
-                WHERE id = ?
-                """,
-                (
-                    payload.slug, payload.channel_id, payload.title, payload.message,
-                    payload.color, payload.icon_url, payload.footer,
-                    int(payload.show_timestamp), int(payload.delete_button),
-                    int(payload.snooze_button), payload.snooze_minutes,
-                    payload.group_name or None, payload.thread_mode,
-                    payload.mention or None, payload.list_group or None,
-                    payload.image_url or None, payload.importance, _blocs_json(payload), notif_id,
-                ),
-            )
-            if cursor.rowcount == 0:
+            if not await _modifier(db, "notifications", notif_id, _ligne(payload), ", updated_at = datetime('now')"):
                 return None
             await self._replace_buttons(db, notif_id, payload.buttons)
             await self._replace_fields(db, notif_id, payload.fields)
@@ -170,7 +167,8 @@ class NotificationRepository:
         rows = await db.execute_fetchall(
             f"""
             SELECT notification_id, id, position, label, style, emoji, action, url,
-                   ha_service, ha_entity_id, ha_data_json, confirm
+                   ha_service, ha_entity_id, ha_data_json, confirm,
+                   form_json, menu, menu_group, description
             FROM notification_buttons
             {"" if notif_id is None else "WHERE notification_id = ?"}
             ORDER BY position, id
@@ -183,7 +181,9 @@ class NotificationRepository:
             nid = data.pop("notification_id")
             data["action"] = data.get("action") or "ha"
             data["ha_service"] = data.get("ha_service") or None
+            formulaire = data.pop("form_json")
             try:
+                data["form"] = json.loads(formulaire) if formulaire else []
                 out.setdefault(nid, []).append(NotificationButton(**data))
             except ValueError:  # ligne incoherente : on l'ignore plutot que tout casser
                 logger.warning("Bouton %s invalide ignore", data.get("id"))
@@ -261,33 +261,12 @@ class NotificationRepository:
 
         for bid in libres:
             await db.execute("DELETE FROM notification_buttons WHERE id = ?", (bid,))
-        for idx, btn in enumerate(buttons):
-            valeurs = (
-                idx, btn.label, btn.style, btn.emoji,
-                btn.ha_service or "", btn.ha_entity_id, btn.ha_data_json,
-                btn.action, btn.url, int(btn.confirm),
-            )
-            if cibles[idx] is not None:
-                await db.execute(
-                    """
-                    UPDATE notification_buttons SET
-                        position = ?, label = ?, style = ?, emoji = ?,
-                        ha_service = ?, ha_entity_id = ?, ha_data_json = ?, action = ?, url = ?,
-                        confirm = ?
-                    WHERE id = ?
-                    """,
-                    (*valeurs, cibles[idx]),
-                )
+        for idx, (btn, bid) in enumerate(zip(buttons, cibles)):
+            ligne = _ligne_bouton(btn, idx)
+            if bid is not None:
+                await _modifier(db, "notification_buttons", bid, ligne)
             else:
-                await db.execute(
-                    """
-                    INSERT INTO notification_buttons (
-                        notification_id, position, label, style, emoji,
-                        ha_service, ha_entity_id, ha_data_json, action, url, confirm
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (notif_id, *valeurs),
-                )
+                await _ajouter(db, "notification_buttons", {"notification_id": notif_id, **ligne})
 
     async def _replace_fields(self, db, notif_id: int, fields: list[NotificationField]) -> None:
         await db.execute(
@@ -328,6 +307,7 @@ class NotificationRepository:
         image_url = row["image_url"] if "image_url" in keys else None
         importance = row["importance"] if "importance" in keys else None
         blocks_json = row["blocks_json"] if "blocks_json" in keys else None
+        snooze_choices = row["snooze_choices"] if "snooze_choices" in keys else None
         return Notification(
             id=row["id"],
             slug=row["slug"],
@@ -342,6 +322,7 @@ class NotificationRepository:
             delete_button=bool(row["delete_button"]),
             snooze_button=bool(row["snooze_button"]),
             snooze_minutes=row["snooze_minutes"],
+            snooze_choices=json.loads(snooze_choices) if snooze_choices else [],
             group_name=group_name,
             list_group=list_group,
             thread_mode=thread_mode or "none",

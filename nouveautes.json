@@ -1,4 +1,13 @@
 [
+  {"version": "2.7.0", "date": "2026-12-24", "titre": "Détail à déplier, menu d'actions et petit formulaire dans Discord",
+   "points": [
+     "Détail repliable : un journal ou une liste reste caché, tu touches son titre pour le voir.",
+     "Menu ••• : les actions moins utiles se rangent au bout des boutons. Home Assistant, webhook et lien peuvent s'y mélanger.",
+     "Questions au clic : un bouton peut demander la pièce, la durée ou un texte, puis agir avec ta réponse. Aussi pour les commandes et le monitoring.",
+     "Snooze au choix : « Me le rappeler… » propose les durées et les heures que tu as choisies, avec ou sans son.",
+     "Un rappel n'est plus perdu quand BotPanel redémarre.",
+     "Si Discord refuse une mise en page enrichie, la notification arrive quand même, en classique, et l'Historique dit pourquoi."
+   ]},
   {"version": "2.6.0", "date": "2026-12-24", "titre": "Créer une notification plus vite, et des messages plus beaux",
    "points": [
      "Nouvelle notification : le salon, le titre et le message d'abord ; champs, images, mise en page et rangement sont repliés, avec ce qu'ils contiennent.",

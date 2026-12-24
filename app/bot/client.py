@@ -37,12 +37,14 @@ class BotPanelBot(commands.Bot):
         from app.bot.views import register_persistent_views
         from app.bot.slash_sync import sync_slash_commands
         from app.bot.monitoring import start_monitoring_tasks
+        from app.bot.rappels import reprendre
 
         if not self._ecoute:    # une seule fois, meme apres une connexion ratee
             await register_persistent_views(self)
             self._ecoute = True
         await sync_slash_commands(self)
         await start_monitoring_tasks(self)
+        await reprendre()
 
     async def on_ready(self) -> None:
         logger.info("Bot connecte : %s (id=%s)", self.user, self.user.id if self.user else "?")

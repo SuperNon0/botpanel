@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     delete_button   INTEGER NOT NULL DEFAULT 0,       -- 0/1
     snooze_button   INTEGER NOT NULL DEFAULT 0,       -- 0/1
     snooze_minutes  INTEGER NOT NULL DEFAULT 15,
+    snooze_choices  TEXT,                             -- liste JSON (minutes ou heures), NULL = duree fixe
     group_name      TEXT,                             -- nom du fil (thread) / post (forum) Discord
     list_group      TEXT,                             -- rangement sur la liste du site (independant de Discord)
     thread_mode     TEXT DEFAULT 'none',              -- none / thread / forum
@@ -61,6 +62,10 @@ CREATE TABLE IF NOT EXISTS notification_buttons (
     action          TEXT NOT NULL DEFAULT 'ha',       -- ha / link / webhook
     url             TEXT,                             -- lien ou webhook ({var:...} acceptes)
     confirm         INTEGER NOT NULL DEFAULT 0,       -- 1 = « Tu es sur ? » avant d'agir
+    form_json       TEXT,                             -- questions posees au clic (liste JSON)
+    menu            INTEGER NOT NULL DEFAULT 0,       -- 1 = dans le menu « … » (message enrichi)
+    menu_group      TEXT,                             -- titre au-dessus, dans le menu
+    description     TEXT,                             -- petite ligne dessous, dans le menu
     FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE CASCADE
 );
 
@@ -69,13 +74,27 @@ CREATE INDEX IF NOT EXISTS idx_buttons_notif
 
 -- ==========================================================
 -- VARIABLES D'UN MESSAGE ENVOYE
--- Les {var:...} passees a /api/notify, gardees pour les boutons webhook
--- (resolus au clic). Purge automatique apres 30 jours.
+-- Les {var:...} passees a /api/notify, gardees pour les boutons (resolues au
+-- clic) et le Snooze. Purge automatique apres 30 jours.
 -- ==========================================================
 CREATE TABLE IF NOT EXISTS message_vars (
     message_id      TEXT PRIMARY KEY,
     vars_json       TEXT NOT NULL,
     created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- ==========================================================
+-- RAPPELS (SNOOZE) EN ATTENTE
+-- En base pour survivre a un redemarrage (« demain matin »). La ligne est
+-- retiree au moment de l'envoi. quand : secondes depuis 1970.
+-- ==========================================================
+CREATE TABLE IF NOT EXISTS rappels (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    notification_id INTEGER NOT NULL,
+    quand           INTEGER NOT NULL,
+    discret         INTEGER NOT NULL DEFAULT 0,       -- 1 = sans sonner
+    vars_json       TEXT,
+    FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE CASCADE
 );
 
 -- ==========================================================
@@ -316,6 +335,11 @@ _MIGRATIONS_ALTER: list[str] = [
     "ALTER TABLE notifications ADD COLUMN importance TEXT NOT NULL DEFAULT 'normal'",
     "ALTER TABLE notifications ADD COLUMN blocks_json TEXT",
     "ALTER TABLE notification_buttons ADD COLUMN confirm INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE notifications ADD COLUMN snooze_choices TEXT",
+    "ALTER TABLE notification_buttons ADD COLUMN form_json TEXT",
+    "ALTER TABLE notification_buttons ADD COLUMN menu INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE notification_buttons ADD COLUMN menu_group TEXT",
+    "ALTER TABLE notification_buttons ADD COLUMN description TEXT",
 ]
 
 # Compteurs repris de l'historique deja en base. Une seule fois : ensuite chaque ligne

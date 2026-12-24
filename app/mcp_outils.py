@@ -38,7 +38,7 @@ from app.db.repositories import (
     ThreadRepository,
 )
 from app.heures import locale
-from app.notif_config import lire_blocs
+from app.notif_config import enrichir_si_menu, lire_blocs, questions_et_menu
 
 logger = logging.getLogger(__name__)
 INSTALL_DIR = Path(__file__).resolve().parents[1]
@@ -74,6 +74,39 @@ _BUTTONS_SCHEMA = {
             "ha_data": {"type": "object", "description": "Données du service HA, ou données envoyées au webhook (optionnel)."},
             "confirm": {"type": "boolean", "description": "Au clic, demander « Tu es sûr ? » avant d'agir "
                         "(garage, alarme, redémarrage…). Sans effet sur un lien."},
+            "form": {
+                "type": "array", "maxItems": 5,
+                "description": "Au clic, poser ces questions avant d'agir (action ha ou webhook). Chaque réponse remplit "
+                "{var:<name>} dans ha_entity_id, ha_data et url ; un webhook les reçoit aussi dans \"form\".",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string", "description": "Nom de la variable (a-z0-9_), sinon tiré de label."},
+                        "label": {"type": "string", "description": "La question, 45 caractères au plus."},
+                        "type": {"type": "string", "enum": ["choice", "checks", "text"],
+                                 "description": "choice = un seul choix (défaut, 2 à 10 options) ; checks = cases à "
+                                 "cocher (1 à 10, la réponse est une liste) ; text = texte libre."},
+                        "description": {"type": "string"},
+                        "options": {"type": "array", "items": {
+                            "type": "object",
+                            "properties": {
+                                "label": {"type": "string"},
+                                "value": {"type": "string", "description": "Ce que reçoit l'action (défaut : label)."},
+                                "description": {"type": "string"},
+                                "default": {"type": "boolean", "description": "Choisi d'avance."},
+                            },
+                            "required": ["label"],
+                        }},
+                        "required": {"type": "boolean", "description": "Réponse obligatoire (défaut true)."},
+                    },
+                    "required": ["label"],
+                },
+            },
+            "menu": {"type": "boolean", "description": "Notifications seulement : range l'action dans le menu « … » au "
+                     "bout des boutons (8 au plus ; le message devient enrichi)."},
+            "menu_group": {"type": "string", "description": "Dans le menu : titre au-dessus de l'action (groupe)."},
+            "description": {"type": "string", "description": "Dans le menu : petite ligne sous l'action "
+                            "({state:...} et {var:...} acceptés)."},
         },
         "required": ["label"],
     },
@@ -94,18 +127,20 @@ def _button_kwargs(b: dict) -> dict:
         "ha_entity_id": b.get("ha_entity_id") or None,
         "ha_data_json": (json.dumps(data, ensure_ascii=False) if isinstance(data, dict) else None),
         "confirm": bool(b.get("confirm")),
+        **questions_et_menu(b),
     }
 
 
 def _button_summary(b) -> str:
     action = getattr(b, "action", "ha") or "ha"
-    if action == "link":
-        return f"« {b.label} » (lien {b.url})"
-    question = ", avec confirmation" if b.confirm else ""
-    if action == "webhook":
-        return f"« {b.label} » (webhook {b.url}{question})"
-    return f"« {b.label} » ({b.ha_service}{question})"
-
+    fait = f"lien {b.url}" if action == "link" else f"webhook {b.url}" if action == "webhook" else b.ha_service
+    if b.confirm:
+        fait += ", avec confirmation"
+    if b.form:
+        fait += ", formulaire : " + ", ".join(f"{q.label} → {{var:{q.name}}}" for q in b.form)
+    if getattr(b, "menu", False):
+        fait += ", dans le menu"
+    return f"« {b.label} » ({fait})"
 
 
 # Destination d'une notification / d'un message rapide : salon, fil ou post forum.
@@ -218,7 +253,10 @@ _BLOCKS_SCHEMA = {
     "de plus (text), avec à droite une petite image (image) ou un bouton (button = le texte d'un des buttons) ; "
     "images = 1 à 10 images en mosaïque (urls) ; separator = espace, avec un trait sauf line=false, plus grand si "
     "large=true. main, fields et buttons sont ajoutés s'ils manquent. Discord n'a pas de colonnes. "
-    "{var:...} et {state:...} acceptés dans text, image et urls. 4000 caractères et 40 éléments au plus.",
+    "fold = titre : replie le bloc (sauf main) sous ce titre, à ouvrir d'un toucher ; pour un détail long (journal, "
+    "liste). Deux blocs de suite au même fold vont dans le même pli. "
+    "{var:...} et {state:...} acceptés dans text, image, urls, fold et fold_hint. "
+    "4000 caractères et 40 éléments au plus.",
     "items": {
         "type": "object",
         "properties": {
@@ -229,6 +267,9 @@ _BLOCKS_SCHEMA = {
             "urls": {"type": "array", "items": {"type": "string"}, "maxItems": 10},
             "line": {"type": "boolean"},
             "large": {"type": "boolean"},
+            "fold": {"type": "string", "maxLength": 100},
+            "fold_hint": {"type": "string", "maxLength": 100, "description": "Petite ligne sous le titre du pli."},
+            "fold_open": {"type": "boolean", "description": "Ouvert à l'arrivée (défaut : fermé)."},
         },
         "required": ["type"],
     },
@@ -245,6 +286,9 @@ _NOTIF_EXTRA_PROPS = {
     "importance": _IMPORTANCE_PROP,
     "show_timestamp": {"type": "boolean", "description": "Affiche la date/heure d'envoi en pied de l'embed."},
     "snooze_minutes": {"type": "integer", "minimum": 1, "description": "Durée du bouton Snooze en minutes (défaut 15)."},
+    "snooze_choices": {"type": "array", "items": {"type": "string"}, "maxItems": 10,
+                       "description": "Le Snooze demande quand rappeler, parmi 2 à 10 choix : des minutes (\"60\") ou "
+                       "une heure (\"20:00\", la prochaine fois). [] = durée fixe (snooze_minutes)."},
 }
 
 
@@ -488,6 +532,7 @@ async def _tool_create_notification(args: dict) -> str:
         importance=args.get("importance") or "normal",
         show_timestamp=bool(args.get("show_timestamp")),
         snooze_minutes=int(args.get("snooze_minutes") or 15),
+        snooze_choices=args.get("snooze_choices"),
         title=args.get("title", ""),
         message=args.get("message", ""),
         color=_parse_color(args.get("color")),
@@ -626,7 +671,7 @@ def _blocks_from_args(raw, buttons) -> list | None:
     blocs = lire_blocs(raw, [b.label for b in buttons], soucis)
     if soucis:
         raise ValueError(" ".join(soucis))
-    return blocs
+    return enrichir_si_menu(blocs, any(b.menu for b in buttons))
 
 
 async def _tool_delete_notification(args: dict) -> str:
@@ -673,6 +718,8 @@ async def _tool_update_notification(args: dict) -> str:
         data["show_timestamp"] = bool(args["show_timestamp"])
     if args.get("snooze_minutes"):
         data["snooze_minutes"] = int(args["snooze_minutes"])
+    if "snooze_choices" in args:
+        data["snooze_choices"] = args["snooze_choices"]
     if args.get("importance"):
         data["importance"] = args["importance"]
     _apply_destination(args, data)
@@ -686,6 +733,7 @@ async def _tool_update_notification(args: dict) -> str:
             if bloc["button"] is not None:
                 label = avant[bloc["button"]]
                 bloc["button"] = apres.index(label) if label in apres else None
+        data["blocks"] = enrichir_si_menu(data["blocks"], any(b.menu for b in data["buttons"]))
     if "blocks" in args:
         data["blocks"] = _blocks_from_args(args["blocks"], NotificationIn(**{**data, "blocks": None}).buttons)
     renamed = False
@@ -1560,6 +1608,8 @@ async def _tool_preview_notification(args: dict) -> str:
             lines.append(f"{label} : {await r(url)}")
     if notif.buttons:
         lines.append("Boutons : " + ", ".join(_button_summary(b) for b in notif.buttons))
+    if notif.snooze_button and notif.snooze_choices:
+        lines.append("Snooze au choix : " + ", ".join(notif.snooze_choices))
     if notif.mention:
         lines.append(f"Mention : {notif.mention}")
     if notif.importance != "normal":
@@ -1568,7 +1618,10 @@ async def _tool_preview_notification(args: dict) -> str:
         noms = {"main": "titre et message", "fields": "champs", "buttons": "boutons", "separator": "séparateur"}
         lines.append("Message enrichi, dans cet ordre : " + " / ".join([
             f"texte « {(await r(b.text))[:80]} »" if b.type == "text"
-            else f"{len(b.urls)} image(s)" if b.type == "images" else noms[b.type] for b in notif.blocks]))
+            else f"{len(b.urls)} image(s)" if b.type == "images" else noms[b.type]
+            for b in notif.blocks]))
+        if plis := list(dict.fromkeys(b.fold for b in notif.blocks if b.fold)):
+            lines.append("Replié sous : " + ", ".join(f"« {await r(p)} »" for p in plis))
     lines.append(f"Destination : {_destination_summary(notif)} · couleur #{notif.color:06x}")
     return "Aperçu (non envoyé) :\n" + "\n".join(lines)
 

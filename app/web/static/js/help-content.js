@@ -81,8 +81,45 @@ window.BP_HELP["buttons"] = {
     '<li><b>Lien</b> : ouvre une page (ex. la recette reçue). Gris dans Discord, c\'est imposé.</li>' +
     '<li><b>Webhook</b> : BotPanel appelle une adresse de ton site, qui fait l\'action.</li>' +
     '</ul>' +
+    '<p><b>Questions posées au clic</b> : un petit formulaire (quelle pièce ? combien de temps ?), puis l\'action part avec ta réponse.</p>' +
     '<p><b>Demander « Tu es sûr ? »</b> : au clic, une question que toi seul vois. Rien ne se passe avant « Oui ». Pratique pour le garage, l\'alarme ou un redémarrage.</p>' +
     '<div class="hbox hbox-info">Les boutons survivent au redémarrage du bot (identifiants persistants).</div>',
+};
+
+window.BP_HELP["btn_form"] = {
+  title: "Questions posées au clic",
+  html:
+    '<p>Discord ouvre une petite fenêtre. Quand tu touches « Envoyer », l\'action part avec tes réponses.</p>' +
+    '<p>Chaque réponse remplit une variable, par exemple <code>{var:quelle_piece}</code>. Mets-la dans l\'entité, les données ou l\'adresse du bouton : touche la variable pour la copier.</p>' +
+    '<p class="help-label">Écrire les choix, un par ligne</p>' +
+    '<pre>* Salon = light.salon\nCuisine = light.cuisine | Allumée le soir</pre>' +
+    '<ul>' +
+    '<li><b>= valeur</b> : ce que reçoit l\'action. Sans elle, le texte du choix.</li>' +
+    '<li><b>| précision</b> : une petite ligne sous le choix.</li>' +
+    '<li><b>*</b> au début : choisi d\'avance.</li>' +
+    '</ul>' +
+    '<p>Des cases à cocher envoient une liste : dans l\'entité, l\'action vise toutes les entités cochées.</p>' +
+    '<div class="hbox hbox-info">Un webhook reçoit aussi les réponses à part, dans <code>form</code>. 5 questions et 10 choix par question au plus.</div>',
+};
+
+window.BP_HELP["btn_menu"] = {
+  title: "Menu •••",
+  html:
+    '<p>Le bouton quitte la rangée et se range derrière « ••• », au bout des boutons. Pratique pour garder l\'action utile devant.</p>' +
+    '<ul>' +
+    '<li>Les actions au même « Titre au-dessus » sont regroupées.</li>' +
+    '<li>La petite ligne dessous accepte une valeur Home Assistant : <code>{state:light.salon}</code>.</li>' +
+    '<li>8 actions au plus. Une action rouge s\'affiche en rouge, les autres couleurs ne comptent pas.</li>' +
+    '</ul>' +
+    '<div class="hbox hbox-info">Discord ne l\'accepte que dans un message enrichi : la mise en page change toute seule.</div>',
+};
+
+window.BP_HELP["snooze_choix"] = {
+  title: "Snooze au choix",
+  html:
+    '<p>Le bouton devient « Me le rappeler… » et demande quand : une durée (15 min, 1 h) ou une heure (20:00 = la prochaine fois qu\'il est 20 h).</p>' +
+    '<p>Tu peux aussi demander un rappel sans sonner.</p>' +
+    '<div class="hbox hbox-ok">Le rappel est gardé même si BotPanel redémarre.</div>',
 };
 
 window.BP_HELP["images"] = {
@@ -99,6 +136,7 @@ window.BP_HELP["mise_en_page"] = {
     '<p><b>Enrichie</b> : tu ajoutes des textes, des images (1 à 10 en mosaïque) et des séparateurs, puis tu ranges tout dans l\'ordre voulu, boutons compris.</p>' +
     '<ul>' +
     '<li>Un texte peut avoir une petite image ou un de tes boutons à sa droite.</li>' +
+    '<li><b>Replié sous un titre</b> : le bloc est caché, on touche le titre pour le voir. Pour un journal ou une longue liste. Deux blocs de suite au même titre vont ensemble.</li>' +
     '<li>Discord n\'a pas de colonnes : les champs se suivent sur une ligne.</li>' +
     '<li>4000 caractères et 40 éléments au plus par message.</li>' +
     '</ul>' +
@@ -120,7 +158,7 @@ window.BP_HELP["btn_webhook"] = {
     '<p>Au clic, BotPanel envoie un <b>POST JSON</b> à cette adresse. Ton site fait l\'action et peut répondre <code>{"message": "Ajouté !"}</code>, affiché à la personne qui a cliqué.</p>' +
     '<p>Corps envoyé :</p>' +
     '<pre>{"event": "button_click", "source": "notification",\n "source_name": "nouvelle_recette", "button": "Ajouter",\n "user": {"id": "…", "name": "…"},\n "vars": {…}, "data": {…}}</pre>' +
-    '<p><code>vars</code> = les variables de l\'envoi. <code>data</code> = le JSON « Données envoyées » (accepte <code>{var:...}</code>). L\'adresse accepte aussi <code>{var:...}</code>.</p>' +
+    '<p><code>vars</code> = les variables de l\'envoi. <code>data</code> = le JSON « Données envoyées » (accepte <code>{var:...}</code>). L\'adresse accepte aussi <code>{var:...}</code>. <code>form</code> = tes réponses, si le bouton pose des questions.</p>' +
     '<div class="hbox hbox-warn">Vérifie la signature côté site : en-tête <code>X-BotPanel-Signature</code> = <code>sha256=</code> HMAC-SHA256 de <code>&lt;X-BotPanel-Timestamp&gt;.&lt;corps&gt;</code> avec le secret (Paramètres → Intégrations).</div>',
 };
 
