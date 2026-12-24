@@ -199,7 +199,7 @@ def lire_config(texte: str, salons: Optional[list[dict]] = None,
     if mode is None:
         avert.append(f"Destination « {dest} » inconnue : envoi direct dans le salon.")
         mode = "none"
-    group_name = _texte(cfg.get("thread_name") or cfg.get("group_name")).strip()[:64] or None
+    group_name = _texte(cfg.get("thread_name") or cfg.get("group_name")).strip()[:100] or None
     channel_id = _texte(cfg.get("channel_id")).strip()
     thread_id = _texte(cfg.get("thread_id")).strip()
     nom_salon = _texte(cfg.get("channel") or cfg.get("channel_name") or cfg.get("forum")).strip()

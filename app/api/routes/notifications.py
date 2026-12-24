@@ -142,7 +142,7 @@ class ModifLot(BaseModel):
     # Un champ absent (ou null) n'est pas touché.
     channel_id: Optional[str] = Field(default=None, pattern=r"^\d{1,32}$")
     forum: bool = False                 # channel_id est un forum
-    post: Optional[str] = Field(default=None, max_length=64)   # post du forum, le même pour toutes
+    post: Optional[str] = Field(default=None, max_length=100)   # post du forum, le même pour toutes
     color: Optional[int] = Field(default=None, ge=0, le=0xFFFFFF)
     list_group: Optional[str] = Field(default=None, max_length=64)   # "" : sans groupe
     importance: Optional[Importance] = None
@@ -153,7 +153,7 @@ def _destination_lot(n: Notification, lot: ModifLot) -> dict:
     """La nouvelle destination, en gardant ce qui a encore un sens (fil, nom du post)."""
     if lot.forum:
         nom = (lot.post or "").strip() or n.group_name or (n.title if "{" not in n.title else n.slug)
-        return {"channel_id": lot.channel_id, "thread_mode": "forum", "group_name": nom[:64]}
+        return {"channel_id": lot.channel_id, "thread_mode": "forum", "group_name": nom[:100]}
     if n.thread_mode == "forum":        # un salon texte n'a pas de post : envoi direct
         return {"channel_id": lot.channel_id, "thread_mode": "none", "group_name": None}
     return {"channel_id": lot.channel_id}

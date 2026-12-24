@@ -18,13 +18,18 @@
   `{var:job_id}`, `{var:remote}`, `{var:remote_store}` + datastore source).
   `{var:message}`, `{var:statut}`, `{var:titre}` restent toujours garantis.
 
-## En attente des choix de Noë (2026-12-24)
-- **34 propositions à cocher** (dont les 8 idées de la relecture du 22/12 et celles
-  de cette page) : https://claude.ai/artifact/QFH9aFSBtxcvPR1ASqs9a4 (privé).
-  Rien n'est développé avant. Une fois cochées, les idées retenues sont décrites
-  ici, puis retirées quand elles sont livrées.
-- **Question ouverte** : qui est sur le serveur Discord ? Aujourd'hui, toute personne
-  qui voit un message peut appuyer sur ses boutons.
+## Choisi par Noë, à faire ensuite (2026-12-24)
+Choix faits parmi 34 propositions (https://claude.ai/artifact/QFH9aFSBtxcvPR1ASqs9a4,
+privé) ; les sept autres sont livrées dans la 2.5.0.
+- **Créer une notification plus simplement** : revoir l'éditeur pour aller plus vite
+  (demande de Noë : « que tu revois l'optimisation pour créer une notification »).
+- **Messages plus beaux (Components V2 de Discord)** : plusieurs images, colonnes,
+  séparateurs ; textes, images et boutons dans l'ordre voulu. Demande discord.py 2.6
+  ou plus. Les notifications actuelles ne changent pas. Fait en même temps que
+  l'éditeur, car c'est la même page. À lever au passage : avec discord.py 2.4, un
+  message discret qui ouvre un nouveau post de forum n'est pas silencieux.
+- **Pas de limite des boutons par rôle** : Noë est seul sur son serveur Discord. À
+  revoir si quelqu'un d'autre y entre.
 
 ## Idées plus larges (à rediscuter)
 - **Passer des variables au déclenchement depuis Home Assistant** (on reste
@@ -65,3 +70,6 @@
   Cloudflare Access et le mot de passe LAN), comptes par e-mail, **MCP en OAuth**
   sur `/api/mcp` ; **PWA** ; animations.
 - **Boutons d'action au choix** : Home Assistant, **lien** ou **webhook** signé.
+- **Choix de Noë du 24/12** (2.5.0) : discret / normal / important, « Tu es sûr ? », alerte
+  Home Assistant et monitoring, message retiré avec son bloc, vie de chaque notification,
+  modification de plusieurs à la fois, posts de forum rangés.

@@ -61,12 +61,12 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 ## Outils exposés
 | Outil | Rôle |
 |-------|------|
-| `list_notifications` | Liste les notifications (slug, titre, groupe) |
+| `list_notifications` | Liste les notifications (slug, titre, groupe, importance, nombre d'envois, d'échecs et de clics, dernier envoi) |
 | `send_notification` | Déclenche une notif existante (par slug, + variables) |
-| `create_notification` | Crée une nouvelle notification (titre, message, **destination** salon / fil / post forum, mention, couleur, champs, **images**, **boutons d'action** HA / lien / webhook, boutons Supprimer/Snooze, horodatage) |
+| `create_notification` | Crée une nouvelle notification (titre, message, **destination** salon / fil / post forum, **importance**, mention, couleur, champs, **images**, **boutons d'action** HA / lien / webhook avec `confirm` au choix, boutons Supprimer/Snooze, horodatage) |
 | `update_notification` | Modifie une notification existante (par slug) — seuls les champs fournis changent (destination comprise) ; peut la renommer |
 | `delete_notification` | Supprime définitivement une notification (par slug) |
-| `send_quick_message` | Envoie un message ponctuel (sans sauvegarder) dans un salon, un **fil** ou un **post forum**, nouveau ou existant ; champs, mention, boutons **lien** |
+| `send_quick_message` | Envoie un message ponctuel (sans sauvegarder) dans un salon, un **fil** ou un **post forum**, nouveau ou existant ; champs, importance, mention, boutons **lien** |
 | `get_state` | État : bot en ligne, envois du jour / total, dernière alerte |
 | `list_history` | Historique (envois, commandes, monitoring, clics, appels refusés), filtrable par type. `all` laisse de côté les passages de monitoring réussis |
 | `list_errors` | Erreurs récentes : échecs de l'historique (dont les appels refusés) + avertissements/erreurs du serveur, gardés d'un redémarrage à l'autre |
@@ -79,20 +79,20 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 | `list_monitoring` | Liste les blocs de monitoring (id, nom, actif, salon, fréquence) |
 | `get_monitoring` | Détail d'un bloc (par id) + rendu actuel avec les vraies valeurs HA |
 | `create_monitoring` | Crée un bloc (champs HA, description, images, boutons HA / lien / webhook, bouton Actualiser) — inactif sauf `enabled=true` |
-| `update_monitoring` | Modifie un bloc (par id) — seuls les champs fournis changent ; `enabled=true` l'active |
-| `delete_monitoring` | Supprime définitivement un bloc |
+| `update_monitoring` | Modifie un bloc (par id) — seuls les champs fournis changent ; `enabled=true` l'active ; avec `enabled=false`, `delete_message=true` efface aussi son message Discord |
+| `delete_monitoring` | Supprime définitivement un bloc, et son message Discord (sauf `delete_message=false`) |
 | `send_monitoring` | Envoie / met à jour tout de suite le message Discord d'un bloc actif |
 | `list_colors` | Liste les couleurs préconfigurées (nom + hex) |
 | `set_color` | Crée une couleur préconfigurée, ou la modifie si le nom existe (peut la renommer) |
 | `delete_color` | Supprime une couleur préconfigurée |
-| `get_notification` | Détail complet d'une notification (par slug) |
+| `get_notification` | Détail complet d'une notification (par slug), et sa vie (envois, échecs, clics) |
 | `duplicate_notification` | Duplique une notification (slug `new_slug`, sinon `<slug>_copy`) |
 | `preview_notification` | Aperçu d'une notification avec les vraies valeurs HA, **sans l'envoyer** |
 | `duplicate_command` | Duplique une commande (copie `<nom>-copie`, créée désactivée) |
 | `duplicate_monitoring` | Duplique un bloc (copie créée inactive) |
 | `list_channels` | Liste les salons Discord (texte, `kind=forum`, `kind=thread` pour les fils / posts actifs, ou `kind=category` pour les catégories et leurs salons dans l'ordre) avec leur id |
 | `create_channel` | Crée un salon texte, annonces ou forum (`kind`), dans une catégorie (`category_id`) ou une nouvelle (`new_category`), placé avec `position` (`start`, `end` ou l'id du salon après lequel). Le bot doit avoir « Gérer les salons » |
-| `list_forum_posts` | Liste les posts actifs d'un salon forum |
+| `list_forum_posts` | Liste les posts d'un salon forum, actifs puis rangés (un envoi rouvre un post rangé) |
 | `list_favorite_channels` / `set_favorite_channel` / `delete_favorite_channel` | Gère les salons favoris |
 | `list_threads` / `delete_thread` | Liste les fils Discord des groupes / en oublie un (le prochain envoi recrée un fil) |
 | `get_stats` | Statistiques du tableau de bord (jour, semaine, 7 derniers jours) |
@@ -112,6 +112,9 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 | `thread_name` | Nom du fil ou du post (requis avec `thread` / `forum`). S'il existe déjà, il est repris ; sinon il est créé |
 | `thread_id` | Id d'un fil ou post **existant** (voir `list_channels kind=thread` ou `list_forum_posts`) : on poste directement dedans |
 | `mention` | Texte au-dessus de l'embed pour notifier (`@everyone`, `<@&ID_ROLE>`…) |
+| `importance` | `discret` = arrive sans sonner ; `normal` (défaut) ; `important` = mentionne la personne (`mention`, sinon le propriétaire du serveur) |
+
+Sur un bouton HA ou webhook, `confirm: true` pose la question « Tu es sûr ? » avant d'agir (garage, alarme, redémarrage…).
 
 Exemple : « envoie un message rapide dans le forum Sauvegardes, post *Proxmox* » →
 `send_quick_message {channel_id: <id forum>, destination: "forum", thread_name: "Proxmox", …}`.

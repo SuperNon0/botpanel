@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.bot.client import bot
+from app.bot.notifications import FILS_RANGES_MAX
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -58,10 +59,6 @@ async def list_forum_channels() -> list[dict[str, str]]:
     return result
 
 
-# Posts ranges relus au plus : 3 appels a Discord, les plus recents d'abord.
-_POSTS_RANGES_MAX = 300
-
-
 @router.get("/forum-posts")
 async def list_forum_posts(channel_id: str = Query(...)) -> list[dict]:
     """Les posts d'un forum, y compris ceux que Discord a ranges (`archived`) faute de
@@ -78,7 +75,7 @@ async def list_forum_posts(channel_id: str = Query(...)) -> list[dict]:
         return []
     fils = {t.id: t for t in channel.threads}
     try:
-        async for t in channel.archived_threads(limit=_POSTS_RANGES_MAX):
+        async for t in channel.archived_threads(limit=FILS_RANGES_MAX):
             fils.setdefault(t.id, t)
     except discord.HTTPException as exc:   # permission « Voir les anciens messages » absente
         logger.warning("Posts ranges du forum %s illisibles : %s", channel_id, exc)

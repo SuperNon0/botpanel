@@ -47,7 +47,7 @@
       <div class="form-group">
         <label class="form-label">Nom du fil</label>
         <input class="form-input" id="f-group-thread" list="thread-name-list"
-               maxlength="64" placeholder="Porte d'entrée, Alarme…">
+               maxlength="100" placeholder="Porte d'entrée, Alarme…">
         <datalist id="thread-name-list"></datalist>
         <div class="form-hint">Les notifications qui ont ce nom vont dans le même fil.</div>
       </div>
@@ -63,7 +63,7 @@
       </div>
       <div class="form-group" id="forum-post-wrap" style="display:none;">
         <label class="form-label" for="f-post">Post du forum<button type="button" class="help-dot" data-help="forum_post">?</button></label>
-        <input class="form-input" id="f-post" maxlength="64" placeholder="Cherche un post, ou écris un nouveau nom">
+        <input class="form-input" id="f-post" maxlength="100" placeholder="Cherche un post, ou écris un nouveau nom">
         <div class="form-hint" id="post-etat"></div>
       </div>
     </div>
@@ -590,7 +590,7 @@ async function fillForm(n) {
   importance.mettre(n.importance || "normal");
 
   // Groupe site (independant) : fallback sur group_name pour les notifs existantes
-  document.getElementById("f-list-group").value = n.list_group || n.group_name || "";
+  document.getElementById("f-list-group").value = n.list_group || (n.group_name || "").slice(0, 64);
 
   const mode = n.thread_mode || "none";
   document.getElementById("f-thread-mode").value = mode;

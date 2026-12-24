@@ -97,7 +97,7 @@ class NotificationIn(BaseModel):
     snooze_button: bool = False
     snooze_minutes: int = 15
     # group_name : nom du fil (thread) ou du post (forum) cote Discord
-    group_name: Optional[str] = Field(default=None, max_length=64)
+    group_name: Optional[str] = Field(default=None, max_length=100)   # nom du fil / post Discord
     # list_group : rangement sur la liste du site (independant de Discord)
     list_group: Optional[str] = Field(default=None, max_length=64)
     thread_mode: Literal["none", "thread", "forum"] = "none"

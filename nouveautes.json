@@ -10,6 +10,27 @@
      "Éditeurs : l'aperçu suit la frappe et un bouton incomplet est signalé au lieu de disparaître.",
      "Si Internet manque au démarrage, le bot se reconnecte tout seul ; les erreurs du serveur restent visibles après un redémarrage."
    ]},
+  {"version": "2.5.0", "date": "2026-12-24", "titre": "Discret ou important, « Tu es sûr ? », et plusieurs à la fois",
+   "points": [
+     "Chaque notification est discrète (arrive sans sonner), normale ou importante (te mentionne).",
+     "Un bouton peut demander « Tu es sûr ? » avant d'agir : la question n'est visible que par toi.",
+     "BotPanel te prévient quand Home Assistant ou un bloc de monitoring ne répond plus depuis 5 minutes, puis au retour. Réglable dans Paramètres → Général.",
+     "Arrêter ou supprimer un bloc de monitoring propose d'effacer aussi son message sur Discord.",
+     "Dernier envoi, nombre d'envois, clics et échecs de chaque notification, et un filtre « Rien depuis 3 mois ».",
+     "« Sélectionner » dans la liste : changer le salon, le groupe, l'importance ou la couleur de plusieurs notifications, avec un résumé avant.",
+     "Forums : l'éditeur retrouve aussi les posts rangés par Discord, avec une recherche."
+   ]},
+  {"version": "2.4.0", "date": "2026-12-24", "titre": "Relecture : envois plus sûrs, pages plus rapides",
+   "points": [
+     "Un envoi raté dit pourquoi, en clair, dans l'Historique ; s'il rate parce que Discord est indisponible, BotPanel réessaie 2 fois.",
+     "Les appels refusés (mauvaise clé, notification inconnue) apparaissent dans l'Historique, regroupés.",
+     "Les boutons des anciens messages font toujours ce qu'ils annoncent, même après avoir retiré ou déplacé un bouton.",
+     "Monitoring : dernier passage visible dans la liste, l'ancien message est retiré quand on change de salon, et l'Historique ne note plus que les changements.",
+     "Historique par jour, avec un filtre « Échecs » et « Voir plus » ; tuiles de l'accueil cliquables.",
+     "Pages plus légères et plus rapides : la dernière liste vue s'affiche tout de suite, et on revient sur la ligne modifiée.",
+     "Éditeurs : l'aperçu suit la frappe et un bouton incomplet est signalé au lieu de disparaître.",
+     "Si Internet manque au démarrage, le bot se reconnecte tout seul ; les erreurs du serveur restent visibles après un redémarrage."
+   ]},
   {"version": "2.3.0", "date": "2026-12-23", "titre": "BotPanel prévient quand la Passerelle tombe",
    "points": [
      "Chaque minute, BotPanel vérifie que la Passerelle répond (https://super-nono.cc/sante, par Internet).",

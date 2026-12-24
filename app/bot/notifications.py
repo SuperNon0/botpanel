@@ -395,6 +395,11 @@ async def _find_thread(
     return thread
 
 
+# Fils et posts ranges (archives) relus au plus, les plus recents d'abord : 3 appels a
+# Discord. La liste de l'editeur (/api/discord/forum-posts) montre les memes.
+FILS_RANGES_MAX = 300
+
+
 async def _thread_by_name(
     parent: discord.TextChannel | discord.ForumChannel, name: str, *, neuf: bool = False
 ) -> discord.Thread | None:
@@ -406,7 +411,7 @@ async def _thread_by_name(
                 await t.edit(archived=False)
             return t
     try:
-        async for t in parent.archived_threads(limit=100):
+        async for t in parent.archived_threads(limit=FILS_RANGES_MAX):
             if t.name == name:
                 await t.edit(archived=False)
                 return t

@@ -112,7 +112,7 @@ function modifierPlusieurs({ root, notifs, groupeDe, recharger }) {
           <label class="lbl" for="lot-salon">Salon</label>
           <select class="form-select" id="lot-salon">${opt("", GARDER)}
             ${listeSalons("Salons", salons, "salon")}${listeSalons("Forums", forums, "forum")}</select>
-          <input class="form-input" id="lot-post" maxlength="64" placeholder="Post (vide : chacune garde le sien)" hidden>
+          <input class="form-input" id="lot-post" maxlength="100" placeholder="Post (vide : chacune garde le sien)" hidden>
           <label class="lbl" for="lot-groupe">Groupe sur le site</label>
           <select class="form-select" id="lot-groupe">${opt("", GARDER)}${opt("sans", "Sans groupe")}
             ${groupes.map(g => opt(`g:${g}`, g)).join("")}${opt(NOUVEAU, "+ Nouveau groupe…")}</select>

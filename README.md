@@ -16,6 +16,10 @@ Hébergé dans un conteneur LXC Proxmox.
 - **Notifications Discord** configurables depuis le site — HA n'a qu'un seul appel à faire (`rest_command.bot_discord` avec `id: <slug>`)
 - **Trois modes d'envoi** par notification : *Direct* (channel texte), *Thread* (fil dans un channel texte, regroupé par groupe), *Forum* (post dans un channel forum Discord)
 - **Boutons interactifs** (persistants, survivent au timeout 15 min et aux redémarrages) : Supprimer, Snooze, et boutons d'action au choix : **service Home Assistant**, **lien** (ouvre une page, ex. `{var:lien}`) ou **webhook** (BotPanel appelle ton site, signé HMAC) — voir [Boutons lien et webhook](#boutons-lien-et-webhook)
+- **Discret, normal ou important** (2.5.0) : réglé une fois par notification. *Discret* arrive sans sonner ; *normal* suit les réglages Discord du salon ; *important* mentionne la personne choisie, sinon le propriétaire du serveur
+- **« Tu es sûr ? »** (2.5.0) : une case à cocher sur chaque bouton Home Assistant ou webhook. L'appui affiche une question que seule la personne voit ; l'action part après « Oui »
+- **Vie de chaque notification** (2.5.0) : dernier envoi, nombre d'envois, échecs et clics, sur chaque ligne et dans l'éditeur ; filtre « Rien depuis 3 mois »
+- **Modifier plusieurs notifications à la fois** (2.5.0) : salon ou forum, groupe, importance, couleur, avec un résumé avant d'enregistrer
 - **Commandes slash Discord** : deux commandes fixes (`/ha`, `/clear`) + commandes personnalisées entièrement gérées depuis le site (répondre seulement / service / script / scène / notification / **webhook** vers un site), avec réponse contenant les **vraies valeurs HA**, en carte (titre, couleur, image), privée ou publique, et **boutons d'action HA**
 - **Monitoring temps réel** : messages épinglés édités à intervalle configurable (min. 30 s), recréés automatiquement si supprimés côté Discord, avec **aperçu des vraies valeurs**, unité HA automatique, arrondi, texte libre, images et **boutons d'action HA / « Actualiser »**
 - **Templates dans les champs** : syntaxe BotPanel (`{state:sensor.x}`, `{attr:sensor.x:attr}`, `{unit:sensor.x}`) et Jinja HA natif (`{{ states('...') }}`, `{{ state_attr(...) }}`)
@@ -23,9 +27,10 @@ Hébergé dans un conteneur LXC Proxmox.
 - **Images** : miniature (petite) et **grande image** (affiche), toutes deux compatibles avec les variables — idéal pour une affiche de film/série envoyée dynamiquement (Sonarr, Radarr…)
 - **Création de salons Discord depuis le panel** : « + Nouveau salon… » au bas de la liste des salons (éditeurs de notification et de monitoring) et « + Nouveau forum… » dans le mode Forum créent le salon sur Discord (texte, annonces ou forum), rangé dans la catégorie voulue (ou une nouvelle) à la place voulue, puis le sélectionnent ; aussi dans **Paramètres → Channels Discord** et par l'outil Claude `create_channel`. Les fils et posts de forum se créent tout seuls au premier envoi. Le bot a besoin de la permission **Gérer les salons**
 - **Autocomplétion live** des entités HA, services HA et channels Discord dans tous les formulaires
-- **Panel de la Passerelle** (version 2.4.0) : BotPanel embarque le kit commun des sites de Noë. La page **Paramètres** (`/parametres`) montre les sections communes (Mise à jour, Mes données, Claude, Apparence, Mon compte, Sur le téléphone…) et celles de BotPanel (Général, Couleurs, Channels Discord, Intégrations) — voir [Panel de la Passerelle](#panel-de-la-passerelle)
+- **Panel de la Passerelle** (version 2.5.0) : BotPanel embarque le kit commun des sites de Noë. La page **Paramètres** (`/parametres`) montre les sections communes (Mise à jour, Mes données, Claude, Apparence, Mon compte, Sur le téléphone…) et celles de BotPanel (Général, Couleurs, Channels Discord, Intégrations) — voir [Panel de la Passerelle](#panel-de-la-passerelle)
 - **Clés par appareil** : chaque machine (Passerelle, Home Assistant, Proxmox…) a sa propre clé `bp_…`, avec ses droits, son journal d'appels et une limite de 120 appels par minute ; révocable à tout moment dans **Paramètres → Intégrations → Appareils connectés** — voir [Clés par appareil](#clés-par-appareil)
 - **Surveillance de la Passerelle** : chaque minute, BotPanel ouvre `https://super-nono.cc/sante` par l'adresse publique (Cloudflare, tunnel, Authentik, hub). Après 5 échecs de suite (les coupures plus courtes sont les mises à jour et la sauvegarde du matin), il envoie la notification `passerelle_en_panne`, une seule fois par panne ; au retour, `passerelle_retablie` avec la durée, puis il donne le début et la fin de la panne au hub (`POST /api/botpanel/passerelle`, signé comme les boutons webhook). Un échec ne compte que si Discord répond (sinon c'est Internet qui est coupé) ; l'état est gardé en base, un redémarrage ne renvoie pas l'alerte. Les deux notifications se créent dans BotPanel (variables `{var:probleme}`, `{var:depuis}`, `{var:duree}`, `{var:lien}`) ; si elles manquent, un avertissement va dans le journal (`app/surveillance_passerelle.py`)
+- **Surveillance de Home Assistant et du monitoring** (2.5.0) : un message sur Discord quand Home Assistant ne répond plus depuis 5 minutes, un autre au retour avec la durée ; pareil pour un bloc de monitoring qui n'arrive plus à se mettre à jour (salon supprimé, permission retirée…). Une panne de Discord ou d'Internet n'est pas comptée, un redémarrage ne renvoie pas l'alerte. Rien à préparer : le message par défaut part dans le salon par défaut. Pour choisir le salon ou le texte, créer une notification avec le slug `ha_en_panne`, `ha_retabli` (variables `{var:probleme}`, `{var:depuis}`, `{var:duree}`, `{var:lien}`), `monitoring_en_panne` ou `monitoring_retabli` (en plus : `{var:bloc}`). Se coupe dans **Paramètres → Général → « Prévenir en cas de panne »** (`app/surveillance_ha.py`)
 - **Page Historique** : tous les envois et clics de boutons rangés par jour, avec **origine de l'envoi** (Home Assistant / Proxmox / API / Manuel / Test / Surveillance) et **raison des échecs** en clair ; filtres (dont **Échecs**) et purge. Les appels refusés (mauvaise clé, notification inconnue) y sont aussi
 - **Envois plus sûrs** : si Discord répond « indisponible » (503) ou ne répond pas à la connexion, l'envoi est retenté 2 fois ; si Internet manque au démarrage, le bot réessaie tout seul
 - **Intégration Home Assistant native** : composant HA (1.3.0 : boutons par notification, action `botpanel.envoyer`, capteurs d'état, capteur « Clé BotPanel »), avec sa propre clé d'appareil ; une clé refusée déclenche « Reconfigurer » dans HA
@@ -72,15 +77,27 @@ Le site est l'interface d'administration du bot, accessible sur `http://IP_LXC:8
 
 État du bot et de Home Assistant, puis des tuiles **cliquables** : envois, échecs et clics du jour (« Échecs » ouvre l'Historique filtré), monitoring (avec le nombre de blocs dont la dernière mise à jour a raté), notifications, activité de la semaine. Dessous, le graphique des 7 derniers jours (envois et échecs) et l'activité récente. Les chiffres du jour repartent à minuit **à l'heure du serveur** et se mettent en pause quand l'onglet est caché.
 
+### Accueil (`/dashboard`)
+
+État du bot et de Home Assistant, puis des tuiles **cliquables** : notifications, commandes, monitoring (avec le nombre de blocs dont la dernière mise à jour a raté), envois, clics et erreurs du jour (l'erreur ouvre l'Historique filtré sur les échecs). Dessous, le graphique des 7 derniers jours (envois et échecs) et l'activité récente. Les chiffres suivent la **journée de Paris** (heure du serveur) et se mettent en pause quand l'onglet est caché.
+
 ### Notifications (`/notifications`)
 
 Page principale. Elle liste toutes les notifications enregistrées, **groupées par leur groupe** (le champ « rangement sur le site », indépendant de Discord) si défini. Pour chaque notification on peut : tester l'envoi, éditer, cloner ou supprimer.
 
+Sous chaque titre : le **dernier envoi**, le nombre d'envois, les clics et les échecs (les essais ne comptent pas). La pastille **« Rien depuis 3 mois »** ne garde que les notifications endormies. Les compteurs partent de l'Historique au passage à la 2.5.0, puis vivent à part : vider l'Historique ne les remet pas à zéro.
+
+**« Sélectionner »** transforme la liste en choix (une ligne, ou tout un groupe). « Modifier » ouvre une feuille : salon ou forum, groupe, importance, couleur ; ce qui reste sur « Ne pas changer » n'est pas touché. Un **résumé** montre ce qui va changer, ligne par ligne, avant d'enregistrer ; tout est enregistré d'un coup, ou rien. Vers un forum, chaque notification garde son post (ou prend son titre), sauf si un post commun est donné.
+
 Le formulaire d'édition permet de configurer :
 - **Identification** : slug, channel Discord cible, **mode d'envoi** (Direct / Thread / Forum) et nom de groupe/post selon le mode. Si le salon n'existe pas encore : **« + Nouveau salon… »** en bas de la liste (ou **« + Nouveau forum… »** en mode Forum) ouvre une feuille : nom, type (texte, annonces, forum), catégorie (existante ou nouvelle) et place (au début, à la fin, ou après tel salon). Le salon est créé sur Discord et choisi tout de suite ; un forum créé depuis la liste des salons fait passer la notification en mode Forum
+- **Post du forum** (mode Forum) : un seul champ de recherche qui montre les posts actifs, puis ceux que Discord a **rangés** (2.5.0, 300 au plus). Un envoi rouvre un post rangé ; un nom inconnu crée un nouveau post
+- **Importance** : *Discret*, *Normal* ou *Important*, et **qui est mentionné** (personne, `@everyone`, `@here`, un rôle, une personne). Limite de discord.py 2.4 : un message discret qui **ouvre** un nouveau post de forum suit les réglages Discord ; les suivants sont silencieux
 - **Embed** : titre, message (Markdown), couleur (sélecteur + **pastilles de presets**, la pastille **＋** enregistre la couleur actuelle comme nouveau preset), icône, footer, horodatage
-- **Boutons** : cases "Supprimer" et "Snooze N min", plus des boutons d'action (texte + emoji, couleur, ordre ↑/↓) dont on choisit le **type** : *Home Assistant* (service, entité avec sélecteur 🔍, data JSON en option avancée), *Lien* (adresse à ouvrir, `{var:...}` accepté) ou *Webhook* (URL appelée au clic + données JSON envoyées)
+- **Boutons** : cases "Supprimer" et "Snooze N min", plus des boutons d'action (texte + emoji, couleur, ordre ↑/↓) dont on choisit le **type** : *Home Assistant* (service, entité avec sélecteur 🔍, data JSON en option avancée), *Lien* (adresse à ouvrir, `{var:...}` accepté) ou *Webhook* (URL appelée au clic + données JSON envoyées). Case **« Demander « Tu es sûr ? » »** pour les actions risquées (garage, alarme, redémarrage)
 - **Champs** : fields Discord affichés en grille dans l'embed, avec templates d'états HA
+
+Un bouton d'action incomplet (service, adresse ou nom manquant) est signalé à l'enregistrement, au lieu de disparaître en silence.
 
 Un bouton d'action incomplet (service, adresse ou nom manquant) est signalé à l'enregistrement, au lieu de disparaître en silence.
 
@@ -101,7 +118,7 @@ L'éditeur est organisé en blocs :
 - **Aperçu live** avec les valeurs HA réelles (voyant 🟢/🔴)
 - **Boutons sous la réponse** : boutons d'action HA, lien ou webhook (ex. « Éteindre »)
 
-Les utilisations des commandes et les clics sur leurs boutons sont tracés dans l'**Historique** (type « Commandes / »). Un compteur affiche le quota utilisé sur les 100 commandes autorisées par Discord ; les noms `ha` et `clear` sont refusés. Si Discord refuse la mise à jour des commandes ou ne répond pas, la commande est bien enregistrée et un message le dit.
+Les utilisations des commandes et les clics sur leurs boutons sont tracés dans l'**Historique** (type « Commandes / »). Un compteur affiche le quota utilisé sur les 100 commandes autorisées par Discord ; les noms `ha` et `clear` sont refusés. Si Discord refuse la mise à jour des commandes ou ne répond pas, la commande est bien enregistrée et un message le dit. Si Discord refuse la mise à jour des commandes ou ne répond pas, la commande est bien enregistrée et un message le dit.
 
 ### Monitoring (`/monitoring`)
 
@@ -112,18 +129,18 @@ Chaque bloc expose :
 - le **channel Discord** cible (favoris ★ en tête) et le **rythme** (30 s, 1 min, 5 min… ou valeur libre, min. 30 s)
 - un **texte sous le titre**, une **miniature**, une **grande image** (URLs avec placeholders, ex. caméra), un footer et l'heure de mise à jour
 - des **valeurs affichées**, chacune soit **une entité** (état ou attribut, **unité HA ajoutée automatiquement** si le suffixe est vide, **arrondi** 0/1/2 décimales, entité indisponible → « indisponible »), soit un **texte libre** combinant plusieurs placeholders (`{state:sensor.temp|--} °C · {state:sensor.hum|--} %`)
-- des **boutons** sous le message : actions HA / lien / webhook et « 🔄 Actualiser » ; après un clic, le bloc est **re-rendu tout de suite** avec le nouvel état
+- des **boutons** sous le message : actions HA / lien / webhook (avec « Tu es sûr ? » au choix) et « 🔄 Actualiser » ; après un clic, le bloc est **re-rendu tout de suite** avec le nouvel état
 
 L'**aperçu** de l'éditeur affiche les **vraies valeurs** actuelles de Home Assistant (endpoint `POST /api/monitoring/preview`, sans rien envoyer sur Discord) — avant, il n'affichait que le nom des entités.
 
-Le bot crée le message épinglé au premier cycle et ne fait que l'éditer ensuite, directement par son id (un seul appel Discord par cycle). Si le message est supprimé manuellement sur Discord, il est recréé au cycle suivant ; une panne passagère de Discord ne crée **pas** de second message (2.1.1). Changer le salon d'un bloc **retire l'ancien message** et en poste un dans le nouveau (2.4.0). L'Historique ne note que les **changements** : le premier échec avec sa raison, puis le retour à la normale, plus chaque passage. Les lignes de monitoring sont gardées **7 jours** (entretien automatique toutes les 6 heures).
+Le bot crée le message épinglé au premier cycle et ne fait que l'éditer ensuite, directement par son id (un seul appel Discord par cycle). Si le message est supprimé manuellement sur Discord, il est recréé au cycle suivant ; une panne passagère de Discord ne crée **pas** de second message (2.1.1). Changer le salon d'un bloc **retire l'ancien message** et en poste un dans le nouveau (2.4.0). **Arrêter ou supprimer** un bloc propose d'effacer aussi son message (case cochée d'avance, 2.5.0). Après un échec, le bloc réessaie **chaque minute pendant 10 minutes**, puis reprend son rythme. L'Historique ne note que les **changements** : le premier échec avec sa raison, puis le retour à la normale, plus chaque passage. Les lignes de monitoring sont gardées **7 jours** (entretien automatique toutes les 6 heures).
 
 ### Paramètres (`/parametres`)
 
 `/parametres` est la **page commune du kit** de la Passerelle (`/settings` et `/reglages` y redirigent). Chaque réglage n'affiche qu'**une phrase courte** ; les explications sont derrière le bouton **« ? »**, les actions secondaires dans le menu **« ⋯ »**.
 
 - **Sections communes (kit)** : Mise à jour (par l'agent de la Passerelle, sauvegarde avant et retour tout seul si ça ne redémarre pas), Mes données (export / import au format `botpanel-export/1`, les anciens fichiers d'export sont encore lus), Claude (MCP), Apparence, Mon compte, Sur le téléphone, Journal et erreurs.
-- **Général** : adresse de la page d'accueil (réglage `page_accueil`, lue et changée aussi par les outils Claude). Depuis la 2.1.0, elle ne sert plus à la barre : le logo de la barre commune ouvre toujours « Mes sites ».
+- **Général** : adresse de la page d'accueil (réglage `page_accueil`, lue et changée aussi par les outils Claude). Depuis la 2.1.0, elle ne sert plus à la barre : le logo de la barre commune ouvre toujours « Mes sites ». **Prévenir en cas de panne** : messages quand Home Assistant ou un bloc de monitoring ne répond plus (oui par défaut).
 - **Couleurs** : presets de couleurs nommés, affichés en **pastilles** dans tous les éditeurs ; on peut aussi en créer un depuis un éditeur (pastille **＋**).
 - **Channels Discord** : **channels favoris**, channels texte et forum détectés par le bot (bouton **Nouveau salon** pour en créer un sur Discord), **threads / posts actifs** (« ⋯ » → Réinitialiser).
 - **Intégrations** : **Appareils connectés** (une clé par appareil, voir [Clés par appareil](#clés-par-appareil)), **secret des boutons webhook** (« ⋯ » → Copier / Régénérer), Home Assistant joignable.
@@ -191,6 +208,7 @@ app/
 ├── heures.py            # Dates de la base (UTC) à l'heure du serveur
 ├── sauvegarde.py        # Export / import de la configuration
 ├── surveillance_passerelle.py  # Prévient quand la Passerelle tombe
+├── surveillance_ha.py   # Pareil pour Home Assistant et les blocs de monitoring
 ├── db/
 │   ├── database.py      # SQLite async (aiosqlite)
 │   ├── models.py        # Schémas Pydantic
@@ -351,6 +369,8 @@ version dans `nouveautes.json`) :
 | `PUT` | `/api/notifications/{id}` | Modifie une notification |
 | `DELETE` | `/api/notifications/{id}` | Supprime une notification |
 | `POST` | `/api/notifications/{id}/test` | Envoie la notification en test |
+| `GET` | `/api/notifications/stats` | Vie de chaque notification : `{id: {envois, echecs, clics, dernier_envoi, dernier_echec, dernier_clic, endormie}}` |
+| `POST` | `/api/notifications/lot` | Modifie plusieurs notifications : `ids`, puis `channel_id` (+ `forum`, `post`), `color`, `list_group` (`""` = sans groupe), `importance` ; `apercu: true` dit ce qui changerait sans enregistrer |
 | `POST` | `/api/notifications/{id}/duplicate` | Duplique (slug `<original>_copy`) |
 | `POST` | `/api/notifications/preview` | Prévisualise sans sauvegarder |
 | `POST` | `/api/notifications/resolve-preview` | Résout les placeholders HA d'un brouillon (valeurs réelles, sans envoi) |
@@ -368,8 +388,8 @@ version dans `nouveautes.json`) :
 | `POST` | `/api/commands/preview` | Réponse d'un brouillon avec les vraies valeurs HA (rien n'est exécuté) |
 | `GET` | `/api/monitoring` | Liste les blocs de monitoring |
 | `POST` | `/api/monitoring` | Crée un bloc |
-| `PUT` | `/api/monitoring/{id}` | Modifie un bloc |
-| `DELETE` | `/api/monitoring/{id}` | Supprime un bloc |
+| `PUT` | `/api/monitoring/{id}` | Modifie un bloc ; `?effacer_message=true` retire aussi le message Discord d'un bloc arrêté |
+| `DELETE` | `/api/monitoring/{id}` | Supprime un bloc ; `?effacer_message=true` : son message Discord aussi. Réponse `{"message_efface": true / false / null}` (`false` : Discord a refusé, `null` : rien à effacer) |
 | `POST` | `/api/monitoring/preview` | Rendu d'un brouillon de bloc avec les vraies valeurs HA (sans envoi) |
 | `GET` | `/api/monitoring/etats` | Dernier passage de chaque bloc depuis le démarrage : `{id: {ok, detail, quand}}` (UTC) |
 | `POST` | `/api/monitoring/{id}/refresh` | Met à jour tout de suite le message Discord du bloc (502 avec la raison si ça rate) |
@@ -379,7 +399,7 @@ version dans `nouveautes.json`) :
 | `GET` | `/api/ha/ping` | Vérifie la connectivité avec HA |
 | `GET` | `/api/discord/channels` | Channels texte de la guild (autocomplétion) |
 | `GET` | `/api/discord/forum-channels` | Channels forum de la guild |
-| `GET` | `/api/discord/forum-posts?channel_id=X` | Posts actifs d'un channel forum |
+| `GET` | `/api/discord/forum-posts?channel_id=X` | Posts d'un channel forum, actifs puis rangés (`archived`) |
 | `GET` | `/api/discord/threads` | Fils et posts forum actifs de la guild (id, nom, salon parent) |
 | `GET` | `/api/discord/categories` | Catégories dans l'ordre de Discord avec leurs salons texte / annonces / forum (la première, id vide, = sans catégorie) |
 | `POST` | `/api/discord/channels` | Crée un salon : `{name, kind: text\|announcement\|forum, category_id \| new_category, position: start\|end\|<id du salon après lequel>, topic}`. 403 si le bot n'a pas « Gérer les salons » |
@@ -580,8 +600,8 @@ action:
 
 ## Points d'attention
 
-- **Boutons Discord** : les `custom_id` sont de la forme `bp:<action>:<notif_id>[:<btn_id>]` (actions : `del`, `snz`, `btn`, `preview`, `cbtn`, `mbtn`, `mref`). **Modifier une notification garde l'id de ses boutons**, même si on en retire ou si on change leur ordre (2.4.0 : id donné, sinon le bouton qui fait la même action). Pour les commandes et le monitoring, l'id porte aussi une **empreinte de l'action** : un bouton d'un ancien message fait toujours ce qu'il annonçait, ou répond qu'il n'existe plus, jamais autre chose. Le **Snooze** renvoie la notification avec les mêmes `{var:...}` que le message d'origine. Les boutons **lien** n'ont pas de `custom_id` (Discord ouvre l'URL lui-même). Un dispatcher global (`on_interaction`) route les clics — aucun besoin de reconstruire les Views au boot.
-- **Modes d'envoi** : `thread_mode` sur chaque notification — `none` (direct), `thread` (fil dans channel texte), `forum` (post dans channel forum). Les tests et previews depuis l'éditeur ignorent le mode et vont dans le channel direct ; **dans un forum** (qui n'accepte que des posts), ils vont dans le post « Tests BotPanel » (avant : erreur 500). Le `thread_id`/`post_id` est stocké en DB par `(group_name, channel_id)` ; si archivé → désarchivé, si supprimé → recréé automatiquement. En mode forum comme en mode fil, si le fil/post n'est pas en DB, le bot le cherche par nom dans les fils/posts **actifs puis archivés** (100 derniers) avant d'en créer un nouveau. Un forum qui **exige une étiquette** reçoit la première étiquette disponible. Une erreur d'envoi dans un post existant ne crée plus de doublon, ni deux envois au même moment dans un groupe neuf (2.4.0). Via le MCP, les messages rapides (`send_quick_message`) peuvent aussi viser un fil ou un post forum, et `thread_id` permet de poster dans un fil existant.
+- **Boutons Discord** : les `custom_id` sont de la forme `bp:<action>:<notif_id>[:<btn_id>]` (actions : `del`, `snz`, `btn`, `preview`, `cbtn`, `mbtn`, `mref`). Un bouton avec « Tu es sûr ? » répond par une question dont le « Oui » porte `bp:oui:<message>:<bouton d'origine>` : le clic, l'Historique et le webhook gardent le message d'origine. **Modifier une notification garde l'id de ses boutons**, même si on en retire ou si on change leur ordre (2.4.0 : id donné, sinon le bouton qui fait la même action). Pour les commandes et le monitoring, l'id porte aussi une **empreinte de l'action** : un bouton d'un ancien message fait toujours ce qu'il annonçait, ou répond qu'il n'existe plus, jamais autre chose. Le **Snooze** renvoie la notification avec les mêmes `{var:...}` que le message d'origine. Les boutons **lien** n'ont pas de `custom_id` (Discord ouvre l'URL lui-même). Un dispatcher global (`on_interaction`) route les clics — aucun besoin de reconstruire les Views au boot.
+- **Modes d'envoi** : `thread_mode` sur chaque notification — `none` (direct), `thread` (fil dans channel texte), `forum` (post dans channel forum). Les tests et previews depuis l'éditeur ignorent le mode et vont dans le channel direct ; **dans un forum** (qui n'accepte que des posts), ils vont dans le post « Tests BotPanel » (avant : erreur 500). Le `thread_id`/`post_id` est stocké en DB par `(group_name, channel_id)` ; si archivé → désarchivé, si supprimé → recréé automatiquement. En mode forum comme en mode fil, si le fil/post n'est pas en DB, le bot le cherche par nom dans les fils/posts **actifs puis archivés** (300 derniers) avant d'en créer un nouveau. Un forum qui **exige une étiquette** reçoit la première étiquette disponible. Une erreur d'envoi dans un post existant ne crée plus de doublon, ni deux envois au même moment dans un groupe neuf (2.4.0). Via le MCP, les messages rapides (`send_quick_message`) peuvent aussi viser un fil ou un post forum, et `thread_id` permet de poster dans un fil existant.
 - **Token HA** : créer un token avec uniquement les permissions nécessaires (lecture états + appel services).
 - **Sync slash** : les commandes sont poussées sur la **guild** (pas en global) → propagation immédiate. Les noms `ha` et `clear` sont réservés.
 - **Monitoring** : chaque bloc garde l'ID du message épinglé en DB. Si le message a été supprimé côté Discord, il est recréé au cycle suivant. Intervalle minimum : 30 secondes.
