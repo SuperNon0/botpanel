@@ -251,6 +251,11 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 8px; }
 .embed-preview .embed-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .embed-preview .d-btn { display: inline-block; font-size: 13px; font-weight: 600; color: var(--dc-title); background: var(--dc-blurple); padding: 5px 12px; border-radius: 4px; }
 .embed-preview .d-btn-secondary { background: var(--dc-grey); }
+.embed-preview .bp-md-t1 { font-size: 1.6em; }
+.embed-preview .bp-md-t2 { font-size: 1.35em; }
+.embed-preview .bp-md-t3 { font-size: 1.15em; }
+.embed-preview :is(.bp-md-t1, .bp-md-t2, .bp-md-t3) { color: var(--dc-title); line-height: 1.35; }
+.embed-preview .bp-md-petit { font-size: .85em; color: var(--dc-muted); }
 .embed-preview code { background: rgba(0, 0, 0, .25); border-color: transparent; color: var(--dc-text); }
 .embed-preview.plain-msg { background: transparent; border-left-color: transparent; padding-left: 2px; color: var(--text); }
 .embed-preview.plain-msg .embed-desc { color: var(--text); }
@@ -269,11 +274,14 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 8px; }
 /* Message enrichi : les blocs s'empilent avec le même espace. */
 .embed-preview.bp-enrichi { display: flex; flex-direction: column; gap: 10px; }
 .embed-preview.bp-enrichi > * { margin-top: 0; }
-.bp-mosaique { display: grid; gap: 4px; grid-template-columns: repeat(var(--colonnes, 1), minmax(0, 1fr)); }
-.bp-mosaique[data-n="2"] { --colonnes: 2; }
-.bp-mosaique[data-n="3"] { --colonnes: 3; }
-.bp-mosaique .bp-tuile { width: 100%; }
-.bp-mosaique:not([data-n="1"]) .bp-tuile { aspect-ratio: 1; }
+/* Mosaïque de Discord : trois par rangée, et les premières plus grandes quand le compte ne tombe pas juste. */
+.bp-mosaique { display: grid; gap: 4px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.bp-mosaique .bp-tuile { width: 100%; grid-column: span 2; aspect-ratio: 1; }
+.bp-mosaique:is([data-n="2"], [data-n="4"]) .bp-tuile,
+.bp-mosaique:is([data-n="5"], [data-n="8"]) .bp-tuile:nth-child(-n+2) { grid-column: span 3; }
+.bp-mosaique:is([data-n="7"], [data-n="10"]) .bp-tuile:first-child { grid-column: span 6; aspect-ratio: 2; }
+.bp-mosaique[data-n="3"] .bp-tuile:first-child { grid-column: span 4; grid-row: span 2; height: 100%; aspect-ratio: auto; }
+.bp-mosaique[data-n="1"] .bp-tuile { grid-column: span 6; aspect-ratio: auto; }
 .bp-trait { border-top: 1px solid var(--dc-grey); }
 .bp-trait.sans { border-color: transparent; }
 .bp-trait.grand { margin: 8px 0; }

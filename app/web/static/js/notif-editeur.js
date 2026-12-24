@@ -205,7 +205,7 @@ function apercuEnrichi() {
     },
     images: (b) => {
       const vues = adresses(b).map(u => imageHtml(u, "bp-tuile"));
-      return vues.length ? `<div class="bp-mosaique" data-n="${Math.min(vues.length, 3)}">${vues.join("")}</div>` : "";
+      return vues.length ? `<div class="bp-mosaique" data-n="${vues.length}">${vues.join("")}</div>` : "";
     },
     separator: (b) => `<div class="bp-trait${b.line ? "" : " sans"}${b.large ? " grand" : ""}"></div>`,
     buttons: () => rangeeHtml(buttons.filter(b => !places.has(b))),
@@ -429,11 +429,14 @@ function dessinerBlocs() {
   if (!blocs) return;
   // Un bouton retiré plus haut n'est plus à côté de son texte.
   blocs.forEach(b => { if (b.droite === "bouton" && !buttons.includes(b.bouton)) { b.droite = ""; b.bouton = null; } });
-  const vide = { fields: !fields.length, buttons: !buttons.length && !$("f-del-btn").checked && !$("f-snz-btn").checked };
+  const vide = {
+    fields: !fields.length,
+    buttons: !$("f-del-btn").checked && !$("f-snz-btn").checked && buttons.every(x => blocs.some(b => b.bouton === x)),
+  };
   $("blocs").innerHTML = blocs.map((b, i) => `
     <div class="ha-btn-row" data-i="${i}">
       <div class="bp-bloc-tete">
-        <span class="bp-bloc-nom">${NOMS_BLOCS[b.type]}${vide[b.type] ? '<span class="form-hint">aucun pour l\'instant</span>' : ""}</span>
+        <span class="bp-bloc-nom">${NOMS_BLOCS[b.type]}${vide[b.type] ? '<span class="form-hint">rien à afficher</span>' : ""}</span>
         <button type="button" class="md-btn" data-haut ${i === 0 ? "disabled" : ""} title="Monter" aria-label="Monter">↑</button>
         <button type="button" class="md-btn" data-bas ${i === blocs.length - 1 ? "disabled" : ""} title="Descendre" aria-label="Descendre">↓</button>
         ${["text", "images", "separator"].includes(b.type) ? '<button type="button" class="btn btn-danger btn-small" data-retirer>Retirer</button>' : ""}

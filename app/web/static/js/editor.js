@@ -16,6 +16,9 @@ function renderDiscordMd(text) {
   html = html.replace(/~~(.+?)~~/g, "<s>$1</s>");
   html = html.replace(/`([^`]+?)`/g, "<code>$1</code>");
   html = html.replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, "$1<em>$2</em>");
+  // Titres (#, ##, ###) et petites lignes grises (-#), en début de ligne.
+  html = html.replace(/^(#{1,3}) +(.+)$/gm, (_, d, t) => `<strong class="bp-md-t${d.length}">${t}</strong>`);
+  html = html.replace(/^-# +(.+)$/gm, '<small class="bp-md-petit">$1</small>');
   return html;
 }
 
