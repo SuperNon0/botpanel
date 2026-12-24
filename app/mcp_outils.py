@@ -1621,7 +1621,7 @@ async def _tool_preview_notification(args: dict) -> str:
             else f"{len(b.urls)} image(s)" if b.type == "images" else noms[b.type]
             for b in notif.blocks]))
         if plis := list(dict.fromkeys(b.fold for b in notif.blocks if b.fold)):
-            lines.append("Replié sous : " + ", ".join(f"« {await r(p)} »" for p in plis))
+            lines.append("Replié sous : " + ", ".join([f"« {await r(p)} »" for p in plis]))
     lines.append(f"Destination : {_destination_summary(notif)} · couleur #{notif.color:06x}")
     return "Aperçu (non envoyé) :\n" + "\n".join(lines)
 

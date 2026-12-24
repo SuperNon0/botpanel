@@ -1,4 +1,9 @@
 [
+  {"version": "2.7.1", "date": "2026-12-25", "titre": "Deux corrections sur les détails à déplier",
+   "points": [
+     "Claude peut de nouveau montrer l'aperçu d'une notification qui a un détail à déplier.",
+     "Un long rapport coupé (plus de 4000 caractères) garde son cadre de code, au lieu de s'afficher en vrac."
+   ]},
   {"version": "2.7.0", "date": "2026-12-24", "titre": "Détail à déplier, menu d'actions et petit formulaire dans Discord",
    "points": [
      "Détail repliable : un journal ou une liste reste caché, tu touches son titre pour le voir.",
