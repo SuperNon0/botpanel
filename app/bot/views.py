@@ -79,8 +79,11 @@ def cid_monitoring_refresh(block_id: int) -> str:
 # -----------------------------------------------------------------
 # View construite a l'envoi d'une notification
 # -----------------------------------------------------------------
-async def build_notification_view(notif: Notification, variables: dict | None = None) -> View:
-    """Cree une View persistante avec les boutons configures.
+async def build_notification_buttons(
+    notif: Notification, variables: dict | None = None
+) -> tuple[dict[int, Button], list[Button]]:
+    """Les boutons d'une notification : ceux d'action par position dans
+    `notif.buttons` (un lien vide est saute), puis Snooze et Supprimer.
 
     - Si notif.id est falsy (test ephemere d'une notif non sauvegardee) :
       tous les boutons sont en mode 'preview' et repondent "test, non actif".
@@ -90,12 +93,13 @@ async def build_notification_view(notif: Notification, variables: dict | None = 
     - Les boutons lien ouvrent directement leur URL ({var:...} resolus avec
       `variables`), meme en test.
     """
-    view = View(timeout=None)
     is_preview_notif = not notif.id
+    actions: dict[int, Button] = {}
+    systeme: list[Button] = []
 
     liens = await asyncio.gather(*(resolve_link_url(b, variables) for b in notif.buttons))
     for idx, (btn, lien) in enumerate(zip(notif.buttons, liens)):
-        if len(view.children) >= 23:  # garde la place pour Snooze / Supprimer
+        if len(actions) >= 23:  # garde la place pour Snooze / Supprimer
             break
         if is_preview_notif or not btn.id:
             cid = _cid_preview(idx)
@@ -103,10 +107,10 @@ async def build_notification_view(notif: Notification, variables: dict | None = 
             cid = _cid_custom(notif.id, btn.id)
         item = make_button(btn, cid, lien)
         if item is not None:
-            view.add_item(item)
+            actions[idx] = item
 
     if notif.snooze_button:
-        view.add_item(
+        systeme.append(
             Button(
                 style=discord.ButtonStyle.secondary,
                 label=f"Snooze {notif.snooze_minutes}min",
@@ -116,7 +120,7 @@ async def build_notification_view(notif: Notification, variables: dict | None = 
         )
 
     if notif.delete_button:
-        view.add_item(
+        systeme.append(
             Button(
                 style=discord.ButtonStyle.danger,
                 label="Supprimer",
@@ -125,6 +129,14 @@ async def build_notification_view(notif: Notification, variables: dict | None = 
             )
         )
 
+    return actions, systeme
+
+
+def vue_classique(actions: dict[int, Button], systeme: list[Button]) -> View:
+    """La View (persistante) d'un message classique : tous ses boutons a la suite."""
+    view = View(timeout=None)
+    for item in (*actions.values(), *systeme):
+        view.add_item(item)
     return view
 
 

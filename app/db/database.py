@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     thread_mode     TEXT DEFAULT 'none',              -- none / thread / forum
     mention         TEXT,                             -- mention Discord envoyee avec la notif
     importance      TEXT NOT NULL DEFAULT 'normal',   -- discret / normal / important
+    blocks_json     TEXT,                             -- message enrichi (liste JSON), NULL = classique
     created_at      TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -313,6 +314,7 @@ _MIGRATIONS_ALTER: list[str] = [
     "ALTER TABLE slash_commands ADD COLUMN url TEXT",
     "ALTER TABLE monitoring_blocks ADD COLUMN message_channel_id TEXT",
     "ALTER TABLE notifications ADD COLUMN importance TEXT NOT NULL DEFAULT 'normal'",
+    "ALTER TABLE notifications ADD COLUMN blocks_json TEXT",
     "ALTER TABLE notification_buttons ADD COLUMN confirm INTEGER NOT NULL DEFAULT 0",
 ]
 

@@ -48,6 +48,7 @@ class ResolvePreviewIn(BaseModel):
     icon_url: str = ""
     image_url: str = ""
     fields: list[PreviewField] = []
+    extras: list[str] = Field(default_factory=list, max_length=300)   # textes et images des blocs
 
 
 @router.post("/resolve-preview")
@@ -69,12 +70,14 @@ async def resolve_preview(payload: ResolvePreviewIn) -> dict:
         ha_client.ping(),
         _r(payload.title), _r(payload.message), _r(payload.footer), _r(payload.icon_url), _r(payload.image_url),
         *(_r(f.name) for f in payload.fields), *(_r(f.value_template) for f in payload.fields),
+        *(_r(t) for t in payload.extras),
     )
-    noms, valeurs = textes[5:5 + n], textes[5 + n:]
+    noms, valeurs, extras = textes[5:5 + n], textes[5 + n:5 + 2 * n], textes[5 + 2 * n:]
     return {
         "ha_ok": bool(ha_ok),
         **dict(zip(("title", "message", "footer", "icon_url", "image_url"), textes)),
         "fields": [{"name": nom, "value_template": v} for nom, v in zip(noms, valeurs)],
+        "extras": extras,
     }
 
 

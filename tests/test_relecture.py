@@ -70,7 +70,7 @@ class ForumWithoutPostTests(_Db):
         to_forum = AsyncMock(return_value=(sent, "forum_new:Tests BotPanel"))
         with patch.object(N, "_resolve_channel", AsyncMock(return_value=forum)), \
              patch.object(N, "build_embed", AsyncMock(return_value=discord.Embed(title="t"))), \
-             patch.object(N, "build_notification_view", AsyncMock(return_value=None)), \
+             patch.object(N, "build_notification_buttons", AsyncMock(return_value=({}, []))), \
              patch.object(N, "_send_to_forum", to_forum):
             msg = await N.send_notification_object(Notification(id=0, slug="x", channel_id="1", title="t", message="m"))
         self.assertIs(msg, sent)
@@ -83,7 +83,7 @@ class ForumWithoutPostTests(_Db):
         logs = AsyncMock()
         with patch.object(N, "_resolve_channel", AsyncMock(return_value=categorie)), \
              patch.object(N, "build_embed", AsyncMock(return_value=discord.Embed(title="t"))), \
-             patch.object(N, "build_notification_view", AsyncMock(return_value=None)), \
+             patch.object(N, "build_notification_buttons", AsyncMock(return_value=({}, []))), \
              patch.object(N.LogRepository, "add", logs):
             msg = await N.send_notification_object(Notification(id=3, slug="x", channel_id="1", title="t", message="m"))
         self.assertIsNone(msg)
@@ -108,7 +108,7 @@ class SnoozeVarsTests(_Db):
         channel.send = AsyncMock(return_value=SimpleNamespace(id=77))
         notif = Notification(id=5, slug="film", channel_id="1", title="{var:titre}", message="m", snooze_button=True)
         with patch.object(N, "_resolve_channel", AsyncMock(return_value=channel)), \
-             patch.object(N, "build_notification_view", AsyncMock(return_value=None)):
+             patch.object(N, "build_notification_buttons", AsyncMock(return_value=({}, []))):
             await N.send_notification_object(notif, {"titre": "Dune"})
         self.assertEqual(await load_message_vars("77"), {"titre": "Dune"})
 
