@@ -24,8 +24,8 @@ from app.db.database import get_connection, init_db
 from app.db.models import HaButton, MonitoringBlockIn, NotificationButton, SlashCommandIn, choix_du_snooze
 from app.db.repositories import LogRepository, MonitoringRepository, NotificationRepository, SlashCommandRepository
 from app.heures import PARIS
+from tests import test_messages_enrichis
 from tests.test_cles_api import _Base
-from tests.test_messages_enrichis import EnvoiTests as _Envoi
 from tests.test_nouveautes_2_5 import _interaction, _salon
 from tests.test_relecture_2 import PERSONNE, _btn, _notif
 
@@ -122,7 +122,7 @@ class QuandTests(unittest.TestCase):
 
 
 class PlisEtMenuTests(_Base):
-    _envoyer = _Envoi._envoyer
+    _envoyer = test_messages_enrichis.EnvoiTests._envoyer
 
     async def test_plis(self):
         _, cadre, charge = await self._envoyer({"n": "5", "journal": "ligne 1\nligne 2"}, blocks=[
