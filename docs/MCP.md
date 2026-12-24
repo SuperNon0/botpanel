@@ -68,8 +68,8 @@ Retirée (404) : `MCP_ANCIENNE_ADRESSE` n'existe plus.
 | `delete_notification` | Supprime définitivement une notification (par slug) |
 | `send_quick_message` | Envoie un message ponctuel (sans sauvegarder) dans un salon, un **fil** ou un **post forum**, nouveau ou existant ; champs, mention, boutons **lien** |
 | `get_state` | État : bot en ligne, envois du jour / total, dernière alerte |
-| `list_history` | Historique (envois, commandes, monitoring, clics), filtrable par type |
-| `list_errors` | Erreurs récentes : échecs de l'historique + avertissements/erreurs du serveur depuis le dernier redémarrage |
+| `list_history` | Historique (envois, commandes, monitoring, clics, appels refusés), filtrable par type. `all` laisse de côté les passages de monitoring réussis |
+| `list_errors` | Erreurs récentes : échecs de l'historique (dont les appels refusés) + avertissements/erreurs du serveur, gardés d'un redémarrage à l'autre |
 | `list_commands` | Liste les commandes slash (nom, action, état) |
 | `get_command` | Détail complet d'une commande (par nom) |
 | `create_command` | Crée une commande slash (action HA, script, scène, notification ou simple réponse ; réponse en encadré, boutons HA / lien / webhook) — synchronisée sur Discord |
@@ -133,8 +133,9 @@ demande toujours `confirm="OUI"`.
 > ouvre une **nouvelle conversation** (une conversation déjà ouverte garde l'ancienne
 > liste d'outils).
 
-> Les erreurs serveur lues par `list_errors` sont gardées **en mémoire** (200
-> dernières, niveau WARNING et plus) : elles repartent de zéro à chaque redémarrage.
+> Les erreurs serveur lues par `list_errors` sont gardées **en base** (500 dernières,
+> niveau WARNING et plus, les répétitions regroupées avec « × N ») : elles sont encore là
+> après un redémarrage.
 
 > Commandes slash : `create_command` / `update_command` acceptent `action_type="webhook"`
 > avec `url` et `webhook_data` (variables `{var:user}`, `{var:user_id}`,

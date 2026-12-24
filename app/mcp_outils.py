@@ -302,8 +302,8 @@ TOOLS = [
     },
     {
         "name": "list_history",
-        "description": "Historique BotPanel (envois, commandes, monitoring, clics…), du plus récent "
-        "au plus ancien. Filtre optionnel par type.",
+        "description": "Historique BotPanel (envois, commandes, monitoring, clics, appels refusés), du plus récent "
+        "au plus ancien, à l'heure du serveur. Filtre optionnel par type.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -312,7 +312,8 @@ TOOLS = [
                     "type": "string",
                     "enum": ["all", "send", "command", "monitoring", "button", "snooze", "delete", "refus"],
                     "description": "Type d'entrée : send=envoi de notification, command=commande slash, "
-                    "monitoring=mise à jour d'un bloc, button/snooze/delete=clics. Défaut : all.",
+                    "monitoring=mise à jour d'un bloc, button/snooze/delete=clics, refus=appel d'une machine refusé "
+                    "(mauvaise clé…). Défaut : all (sans les passages de monitoring réussis).",
                 },
             },
         },
@@ -833,7 +834,7 @@ TOOLS.extend([
     {
         "name": "list_errors",
         "description": "Erreurs récentes : entrées en échec de l'historique + derniers avertissements "
-        "et erreurs du serveur (gardés en mémoire depuis le dernier redémarrage).",
+        "et erreurs du serveur (500 derniers, gardés d'un redémarrage à l'autre).",
         "inputSchema": {
             "type": "object",
             "properties": {

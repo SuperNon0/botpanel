@@ -50,10 +50,15 @@ noté (le « ? » de l'appareil montre les 10 derniers).
 | `200` | Notification envoyée. Corps : `{"status": "sent", "message_id": "..."}` |
 | `401` | Pas de clé, clé fausse ou révoquée |
 | `403` | La clé n'a pas le droit « notifications » |
-| `404` | Slug inconnu |
+| `404` | Slug inconnu. L'appel est noté dans l'Historique (« Aucune notification de ce nom ») |
 | `502` | La notification existe mais l'envoi a échoué (channel introuvable, Discord a refusé…) : détail dans l'Historique |
 | `422` | Corps JSON invalide (champ `id` manquant) |
 | `429` | Plus de 120 appels par minute pour cette clé : réessaie dans une minute |
+
+Les appels refusés (`401`, `403`, `404`, `429`) apparaissent dans **Historique → Échecs**, avec l'heure, le
+chemin et au plus les 6 premiers caractères de la clé : pratique pour retrouver un script qui
+utilise encore une ancienne clé. Si Discord est indisponible un instant, BotPanel réessaie
+tout seul 2 fois : prévois un délai d'attente d'au moins 15 s dans ton projet.
 
 ---
 
