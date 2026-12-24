@@ -160,11 +160,11 @@ function piedHtml() {
   const pied = [f, date].filter(Boolean).join(" · ");
   return pied ? `<div class="embed-footer-row"><span class="embed-footer">${esc(pied)}</span></div>` : "";
 }
-function rangeeHtml(liste) {
+function rangeeHtml(liste, menu) {
   const extra = [];
-  if ($("f-snz-btn").checked) extra.push("Snooze");
+  if ($("f-snz-btn").checked) extra.push($("f-snz-choix").checked ? "Me le rappeler…" : "Snooze");
   if ($("f-del-btn").checked) extra.push("Supprimer");
-  const html = previewButtonsHtml(liste, extra);
+  const html = previewButtonsHtml(liste, extra, menu);
   return html ? `<div class="embed-buttons">${html}</div>` : "";
 }
 const titreHtml = () => `<div class="embed-title">${renderDiscordMd(avecValeurs($("f-title").value) || "Titre")}</div>`;
@@ -208,18 +208,46 @@ function apercuEnrichi() {
       return vues.length ? `<div class="bp-mosaique" data-n="${vues.length}">${vues.join("")}</div>` : "";
     },
     separator: (b) => `<div class="bp-trait${b.line ? "" : " sans"}${b.large ? " grand" : ""}"></div>`,
-    buttons: () => rangeeHtml(buttons.filter(b => !places.has(b))),
+    buttons: () => rangeeHtml(buttons.filter(b => !b.menu && !places.has(b)), buttons.filter(b => b.menu)),
   };
-  return blocs.map(b => html[b.type](b)).join("") + piedHtml();
+  // Les blocs repliés de suite, au même titre, partagent un pli.
+  let sortie = "", titre = null;
+  const fermer = () => { if (titre !== null) sortie += "</div></details>"; titre = null; };
+  blocs.forEach((b, i) => {
+    const contenu = html[b.type](b);
+    const t = titreDuPli(b);
+    if (t !== titre) fermer();
+    if (!contenu) return;
+    if (t !== null && titre === null) {
+      const precision = avecValeurs(b.precision).trim();
+      sortie += `<details class="d-pli" data-cle="pli${i}${b.ouvert ? "-ouvert" : ""}" ${b.ouvert ? "open" : ""}>
+        <summary><span>${esc(avecValeurs(t))}${precision ? `<small>${esc(precision)}</small>` : ""}</span></summary><div class="d-pli-corps">`;
+      titre = t;
+    }
+    sortie += contenu;
+  });
+  fermer();
+  return sortie + piedHtml();
+}
+
+// Remplace l'aperçu ; un menu ou un pli que tu as ouvert le reste pendant que tu écris.
+function mettreApercu(zone, html) {
+  if (zone.dataset.html === html) return;             // les images ne clignotent pas
+  const etats = new Map([...zone.querySelectorAll("[data-cle]")].map(d => [d.dataset.cle, d.open]));
+  zone.innerHTML = html;
+  zone.dataset.html = html;
+  zone.querySelectorAll("[data-cle]").forEach(d => { d.open = etats.get(d.dataset.cle) ?? d.open; });
 }
 
 function updatePreview() {
-  montrer("snooze-wrap", $("f-snz-btn").checked);
+  const snooze = $("f-snz-btn").checked, auChoix = $("f-snz-choix").checked;
+  montrer("snooze-demander", snooze);
+  montrer("snooze-wrap", snooze && !auChoix);
+  montrer("snooze-choix", snooze && auChoix);
   const zone = $("preview");
   zone.style.borderLeftColor = $("f-color").value || "#e8c547";
   zone.classList.toggle("bp-enrichi", !!blocs);
-  const html = blocs ? apercuEnrichi() : apercuClassique();
-  if (zone.dataset.html !== html) { zone.innerHTML = html; zone.dataset.html = html; }  // les images ne clignotent pas
+  mettreApercu(zone, blocs ? apercuEnrichi() : apercuClassique());
   direPlis();
 }
 
@@ -243,7 +271,9 @@ let resolus = "";        // textes déjà résolus (inutile de redemander si rie
 let resolution = 0;      // numéro de la dernière demande (une réponse en retard est ignorée)
 
 async function refreshResolved(force) {
-  const extras = (blocs || []).flatMap(b => b.type === "text" ? [b.text, b.image] : b.type === "images" ? adresses(b) : [])
+  const extras = (blocs || []).flatMap(b => [...(b.type === "text" ? [b.text, b.image] : b.type === "images" ? adresses(b) : []),
+    ...(b.plie ? [b.titre, b.precision] : [])])
+    .concat(blocs ? buttons.filter(b => b.menu).map(b => b.description) : [])
     .filter(t => hasHaPlaceholder(t));
   const textes = {
     title: $("f-title").value, message: $("f-message").value, footer: $("f-footer").value,
@@ -284,7 +314,14 @@ const scheduleResolve = debounce(refreshResolved, 700);
 // ============================================================
 // Boutons et champs
 // ============================================================
-const btnBuilder = createHaButtonsBuilder(builder, () => buttons, () => { if (blocs) dessinerBlocs(); updatePreview(); });
+const btnBuilder = createHaButtonsBuilder(builder, () => buttons, () => { if (blocs) dessinerBlocs(); updatePreview(); }, {
+  actif: () => !!blocs,
+  activer() {
+    if (blocs) return;
+    miseEnPage.mettre("enrichi");
+    toast("Mise en page « Enrichie » : Discord la demande pour un menu.");
+  },
+});
 $("btn-add").addEventListener("click", () => {
   btnBuilder.add();
   const rangee = builder.lastElementChild;
@@ -354,11 +391,14 @@ $("field-add").addEventListener("click", () => {
 // ============================================================
 // Mise en page « enrichie » (Components V2 de Discord)
 //   blocs = null : message classique. Sinon la suite des blocs :
-//   {type, text, droite: ""|"image"|"bouton", image, bouton, urls (une par ligne), line, large}
+//   {type, text, droite: ""|"image"|"bouton", image, bouton, urls (une par ligne), line, large,
+//    plie, titre, precision, ouvert}
 //   `bouton` est l'objet de `buttons`, pas son numéro : il suit s'il est déplacé.
+//   `plie` : replié sous `titre` ; deux blocs de suite au même titre partagent le pli.
 // ============================================================
 let blocs = null;
 let blocsGardes = null;     // retrouvés si on revient à « Enrichie » avant d'enregistrer
+const MENU_MAX = 8;         // limite de Discord
 const NOMS_BLOCS = {
   main: "Titre et message", fields: "Champs", buttons: "Boutons",
   text: "Texte", images: "Images", separator: "Séparateur",
@@ -367,7 +407,9 @@ const TRAITS = { trait: "Trait", "grand-trait": "Trait, plus d'espace", espace: 
 const adresses = (b) => b.urls.split("\n").map(u => u.trim()).filter(Boolean).slice(0, 10);
 
 const unBloc = (type, plus = {}) =>
-  ({ type, text: "", droite: "", image: "", bouton: null, urls: "", line: true, large: false, ...plus });
+  ({ type, text: "", droite: "", image: "", bouton: null, urls: "", line: true, large: false,
+    plie: false, titre: "", precision: "", ouvert: false, ...plus });
+const titreDuPli = (b) => (b.plie ? b.titre.trim() || "Détail" : null);
 
 function lireBlocs(n) {
   if (!n.blocks || !n.blocks.length) return null;
@@ -376,6 +418,7 @@ function lireBlocs(n) {
     return unBloc(b.type, {
       text: b.text || "", image: b.image || "", bouton, urls: (b.urls || []).join("\n"),
       droite: b.image ? "image" : bouton ? "bouton" : "", line: b.line !== false, large: !!b.large,
+      plie: !!b.fold, titre: b.fold || "", precision: b.fold_hint || "", ouvert: !!b.fold_open,
     });
   });
   // Ces trois-là ont toujours leur place, même vides : on peut la choisir d'avance.
@@ -396,6 +439,7 @@ function ecrireBlocs() {
       image: b.type === "text" && b.droite === "image" ? b.image.trim() || null : null,
       button: bouton >= 0 ? bouton : null,
       urls: b.type === "images" ? adresses(b) : [],
+      fold: titreDuPli(b), fold_hint: b.plie ? b.precision.trim() || null : null, fold_open: b.plie && b.ouvert,
     };
   });
 }
@@ -403,7 +447,7 @@ function ecrireBlocs() {
 function corpsDuBloc(b) {
   if (b.type === "text") {
     const choix = [["", "Rien à droite"], ["image", "Petite image à droite"],
-      ...buttons.map((x, i) => [`b${i}`, `Bouton « ${x.label || "sans texte"} » à droite`])];
+      ...buttons.map((x, i) => [`b${i}`, `Bouton « ${x.label || "sans texte"} » à droite`]).filter((_, i) => !buttons[i].menu)];
     const actuel = b.droite === "bouton" ? `b${buttons.indexOf(b.bouton)}` : b.droite;
     return `<textarea class="form-textarea bp-bloc-texte" data-k="text" maxlength="4000" placeholder="Texte (Markdown accepté)" aria-label="Texte">${esc(b.text)}</textarea>
       <div class="bp-cote bp-dessous">
@@ -425,13 +469,39 @@ function corpsDuBloc(b) {
   return "";
 }
 
+// « Replié » : à toucher pour voir. Le titre et la petite ligne sont ceux du premier bloc du pli.
+function pliDuBloc(b) {
+  if (b.type === "main" || (b.type === "separator" && !b.plie)) return "";
+  return `<div class="bp-cote bp-dessous">
+      <label class="form-checkbox"><input type="checkbox" data-plier ${b.plie ? "checked" : ""}> Replié sous un titre</label>
+      <label class="form-checkbox" data-du-premier><input type="checkbox" data-ouvert ${b.ouvert ? "checked" : ""}> Ouvert à l'arrivée</label>
+    </div>
+    <div class="bp-cote bp-dessous" data-du-pli>
+      <input class="form-input" data-k="titre" value="${esc(b.titre)}" maxlength="100" placeholder="Titre : Détail" aria-label="Titre du détail">
+      <input class="form-input" data-du-premier data-k="precision" value="${esc(b.precision)}" maxlength="100" placeholder="Petite ligne dessous (facultatif)" aria-label="Petite ligne sous le titre">
+    </div>
+    <div class="form-hint" data-de-suite>Dans le même détail que le bloc du dessus.</div>`;
+}
+// Montre les réglages utiles de chaque pli, sans redessiner (le curseur reste où il est).
+function accorderPlis() {
+  blocs.forEach((b, i) => {
+    const suite = b.plie && i > 0 && titreDuPli(blocs[i - 1]) === titreDuPli(b);
+    const cacher = (quoi, oui) => $("blocs").querySelectorAll(`[data-i="${i}"] [${quoi}]`).forEach(e => { e.hidden = oui; });
+    cacher("data-du-pli", !b.plie);
+    cacher("data-du-premier", !b.plie || suite);
+    cacher("data-de-suite", !suite);
+  });
+}
+
 function dessinerBlocs() {
   if (!blocs) return;
-  // Un bouton retiré plus haut n'est plus à côté de son texte.
-  blocs.forEach(b => { if (b.droite === "bouton" && !buttons.includes(b.bouton)) { b.droite = ""; b.bouton = null; } });
+  // Un bouton retiré plus haut, ou passé dans le menu, n'est plus à côté de son texte.
+  blocs.forEach(b => {
+    if (b.droite === "bouton" && (!buttons.includes(b.bouton) || b.bouton.menu)) { b.droite = ""; b.bouton = null; }
+  });
   const vide = {
     fields: !fields.length,
-    buttons: !$("f-del-btn").checked && !$("f-snz-btn").checked && buttons.every(x => blocs.some(b => b.bouton === x)),
+    buttons: !$("f-del-btn").checked && !$("f-snz-btn").checked && buttons.every(x => !x.menu && blocs.some(b => b.bouton === x)),
   };
   $("blocs").innerHTML = blocs.map((b, i) => `
     <div class="ha-btn-row" data-i="${i}">
@@ -440,8 +510,9 @@ function dessinerBlocs() {
         <button type="button" class="md-btn" data-haut ${i === 0 ? "disabled" : ""} title="Monter" aria-label="Monter">↑</button>
         <button type="button" class="md-btn" data-bas ${i === blocs.length - 1 ? "disabled" : ""} title="Descendre" aria-label="Descendre">↓</button>
         ${["text", "images", "separator"].includes(b.type) ? '<button type="button" class="btn btn-danger btn-small" data-retirer>Retirer</button>' : ""}
-      </div>${corpsDuBloc(b)}
+      </div>${corpsDuBloc(b)}${pliDuBloc(b)}
     </div>`).join("");
+  accorderPlis();
 }
 function blocsChanges() {
   dessinerBlocs();
@@ -451,11 +522,21 @@ function blocsChanges() {
 
 $("blocs").addEventListener("input", (e) => {
   const b = blocs[+e.target.closest("[data-i]").dataset.i];
-  if (e.target.dataset.k) { b[e.target.dataset.k] = e.target.value; updatePreview(); }
+  if (!e.target.dataset.k) return;
+  b[e.target.dataset.k] = e.target.value;
+  if (e.target.dataset.k === "titre") accorderPlis();
+  updatePreview();
 });
 $("blocs").addEventListener("change", (e) => {
   const b = blocs[+e.target.closest("[data-i]").dataset.i];
-  if (e.target.matches("[data-trait]")) {
+  if (e.target.matches("[data-plier]")) {
+    b.plie = e.target.checked;
+    accorderPlis();
+    updatePreview();
+  } else if (e.target.matches("[data-ouvert]")) {
+    b.ouvert = e.target.checked;
+    updatePreview();
+  } else if (e.target.matches("[data-trait]")) {
     b.line = e.target.value.endsWith("trait");
     b.large = e.target.value.startsWith("grand");
     updatePreview();
@@ -482,7 +563,7 @@ $("blocs").addEventListener("click", (e) => {
 document.querySelectorAll("[data-bloc]").forEach(btn => btn.addEventListener("click", () => {
   // Avant les boutons : c'est presque toujours là qu'on veut un texte ou une image.
   const fin = blocs.findIndex(b => b.type === "buttons");
-  blocs.splice(fin < 0 ? blocs.length : fin, 0, unBloc(btn.dataset.bloc));
+  blocs.splice(fin < 0 ? blocs.length : fin, 0, unBloc(btn.dataset.bloc, "replie" in btn.dataset ? { plie: true, titre: "Détail" } : {}));
   markDirty();
   blocsChanges();
   const ligne = $("blocs").querySelector(`[data-i="${fin < 0 ? blocs.length - 1 : fin}"]`);
@@ -505,7 +586,53 @@ const miseEnPage = segments($("mise-en-page"), (v) => {
   }
   montrer("blocs-zone", !!blocs);
   montrer("grande-image", !blocs || !!image.value.trim());
+  if (buttons.some(b => b.menu)) btnBuilder.render();     // « Dans le menu » n'existe qu'en enrichi
   blocsChanges();
+});
+
+// ============================================================
+// Snooze : une durée fixe, ou des choix proposés au clic (minutes ou heures)
+// ============================================================
+const SNOOZE_PROPOSES = ["15", "30", "60", "120", "240", "20:00", "09:00"];
+const SNOOZE_DEPART = ["15", "60", "20:00", "09:00"];
+let snoozeChoix = new Set();
+const minutesDe = (c) => (c.includes(":") ? 1e6 + +c.replace(":", "") : +c);     // les durées, puis les heures
+const choixTries = (choix) => [...choix].sort((a, b) => minutesDe(a) - minutesDe(b));
+function nomDuChoix(c) {
+  if (c.includes(":")) return `à ${c.replace(/^0/, "")}`;
+  const h = Math.floor(c / 60), m = c % 60;
+  return h ? `${h} h${m ? ` ${String(m).padStart(2, "0")}` : ""}` : `${m} min`;
+}
+function dessinerSnooze() {
+  $("snooze-choix").innerHTML = choixTries(new Set([...SNOOZE_PROPOSES, ...snoozeChoix])).map(c =>
+    `<button type="button" class="ent-chip${snoozeChoix.has(c) ? " active" : ""}" data-choix="${c}" aria-pressed="${snoozeChoix.has(c)}">${nomDuChoix(c)}</button>`)
+    .join("") + '<button type="button" class="ent-chip" data-autre>+ Autre</button>';
+}
+function mettreSnooze(choix) {
+  $("f-snz-choix").checked = choix.length > 0;
+  snoozeChoix = new Set(choix.length ? choix : SNOOZE_DEPART);
+  dessinerSnooze();
+}
+// Un nombre seul est une durée (90) ; avec « : » ou « h », c'est une heure (18:30, 9h).
+function lireChoixSnooze(texte) {
+  const t = texte.trim().toLowerCase().replace(/\s+/g, "").replace(/min$/, "");
+  const heure = t.match(/^([01]?\d|2[0-3])[h:]([0-5]\d)?$/);
+  if (heure) return `${heure[1].padStart(2, "0")}:${heure[2] || "00"}`;
+  return /^\d{1,5}$/.test(t) && +t > 0 ? String(+t) : null;
+}
+$("snooze-choix").addEventListener("click", async (e) => {
+  const bouton = e.target.closest("button");
+  if (!bouton) return;
+  let c = bouton.dataset.choix;
+  if (!c) {
+    const dit = await Encre.demander("Un autre choix", { label: "Minutes, ou heure", placeholder: "45 ou 18:30", ok: "Ajouter" });
+    if (!dit) return;
+    c = lireChoixSnooze(dit);
+    if (!c) { toast("Écris un nombre de minutes (45) ou une heure (18:30).", "error"); return; }
+    snoozeChoix.add(c);
+  } else if (!snoozeChoix.delete(c)) snoozeChoix.add(c);
+  markDirty();
+  dessinerSnooze();
 });
 
 // ============================================================
@@ -727,9 +854,10 @@ async function fillForm(n) {
   fields = n.fields || [];
   blocs = lireBlocs(n);
   blocsGardes = null;
-  btnBuilder.render();
   renderFields();
+  mettreSnooze(n.snooze_choices || []);
   miseEnPage.mettre(blocs ? "enrichi" : "classique");
+  btnBuilder.render();
   $("f-color").dispatchEvent(new Event("change"));  // aperçu et pastille active
   restoreMention(n.mention || null);
   importance.mettre(n.importance || "normal");
@@ -759,6 +887,7 @@ function buildPayload() {
     delete_button: $("f-del-btn").checked,
     snooze_button: $("f-snz-btn").checked,
     snooze_minutes: parseInt(fd.get("snooze_minutes") || "15", 10),
+    snooze_choices: $("f-snz-choix").checked ? choixTries(snoozeChoix) : [],
     thread_mode: mode,
     group_name: getGroupName(),
     list_group: $("f-list-group").value.trim() || null,
@@ -794,6 +923,10 @@ function pretAEnvoyer() {
     if (vide) return refuser(`Mise en page : ${b.type === "text" ? "un texte" : "un bloc d'images"} est vide. Remplis-le ou retire-le.`,
       $("blocs").querySelector(`[data-i="${i}"] textarea`));
   }
+  if ($("f-snz-btn").checked && $("f-snz-choix").checked && (snoozeChoix.size < 2 || snoozeChoix.size > 10))
+    return refuser("Snooze : garde entre 2 et 10 choix.", $("f-snz-choix"));
+  if (blocs && buttons.filter(b => b.menu).length > MENU_MAX)
+    return refuser(`Le menu ••• accepte ${MENU_MAX} actions au plus.`, builder.querySelector("[data-bmenu]"));
   return boutonsPrets(buttons, builder);
 }
 
@@ -822,7 +955,11 @@ $("btn-test-now").addEventListener("click", (e) => {
       f.name = fillProxmoxSample(f.name);
       f.value_template = fillProxmoxSample(f.value_template);
     });
-    (payload.blocks || []).forEach(b => { b.text = fillProxmoxSample(b.text); });
+    (payload.blocks || []).forEach(b => {
+      b.text = fillProxmoxSample(b.text);
+      b.fold = b.fold && fillProxmoxSample(b.fold);
+      b.fold_hint = b.fold_hint && fillProxmoxSample(b.fold_hint);
+    });
   }
   const url = NOTIF_ID ? `/notifications/preview?as_id=${NOTIF_ID}` : "/notifications/preview";
   occupe(e.currentTarget, async () => {
@@ -836,9 +973,9 @@ $("btn-test-now").addEventListener("click", (e) => {
 // ============================================================
 let toutes = [];
 const REPRIS = ["channel_id", "thread_mode", "group_name", "list_group", "color", "footer", "show_timestamp",
-  "delete_button", "snooze_button", "snooze_minutes"];
+  "delete_button", "snooze_button", "snooze_minutes", "snooze_choices"];
 const DEPART = { channel_id: "", thread_mode: "none", group_name: null, list_group: null, color: 0xE8C547,
-  footer: "Home Assistant", show_timestamp: true, delete_button: false, snooze_button: false, snooze_minutes: 15 };
+  footer: "Home Assistant", show_timestamp: true, delete_button: false, snooze_button: false, snooze_minutes: 15, snooze_choices: [] };
 
 async function reprendre(n) {
   const repris = Object.fromEntries(REPRIS.map(c => [c, n[c]]));
@@ -1005,6 +1142,7 @@ async function boot() {
   miseEnPage.mettre("classique");
   btnBuilder.render();
   renderFields();
+  mettreSnooze([]);
   direSlug();
   // Tout part en même temps : la notification s'affiche sans attendre Discord, et le
   // menu des salons se complète quand les listes arrivent.

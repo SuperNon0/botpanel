@@ -1,9 +1,9 @@
 """Messages « enrichis » : les Components V2 de Discord, dans l'ordre choisi.
 
 Une notification avec des blocs (`Notification.blocks`) part comme une suite de textes,
-images, séparateurs et boutons, dans un cadre à sa couleur, au lieu de l'encadré
-(embed) habituel. Discord n'a pas de colonnes : ce qui s'en approche est un texte
-avec une petite image ou un bouton à sa droite.
+images, séparateurs, boutons et détails repliés, dans un cadre à sa couleur, au lieu
+de l'encadré (embed) habituel. Discord n'a pas de colonnes : ce qui s'en approche est
+un texte avec une petite image ou un bouton à sa droite.
 
 Textes, images et boutons viennent de l'embed et des boutons déjà construits pour
 l'envoi : mêmes variables, mêmes valeurs Home Assistant, mêmes contrôles d'adresse.
@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import asyncio
 import re
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, Iterable
 
 import discord
 from discord import ui
 
+from app.bot.composants import Menu, Plis
+from app.bot.ha_actions import sans_suivi
 from app.db.models import TEXTE_ENRICHI_MAX, Block, Notification
 
 Resoudre = Callable[[str], Awaitable[str]]
@@ -27,6 +29,10 @@ def _couper(texte: str, limite: int) -> str:
     if len(texte) <= limite:
         return texte
     return texte[:limite - 1].rstrip() + "…" if limite > 0 else ""
+
+
+def _une_ligne(texte: str, limite: int = 100) -> str:
+    return _couper(" ".join(texte.split()), limite)
 
 
 def texte_des_champs(champs: list[tuple[str, str, bool]]) -> str:
@@ -61,7 +67,7 @@ def mentions_permises(mention: str | None) -> discord.AllowedMentions:
     )
 
 
-def _rangees(boutons: list[ui.Button]) -> list[ui.ActionRow]:
+def _rangees(boutons: list[ui.Item]) -> list[ui.ActionRow]:
     return [ui.ActionRow(*boutons[i:i + 5]) for i in range(0, len(boutons), 5)]
 
 
@@ -84,15 +90,24 @@ async def construire(
     `image_valide(adresse, quoi)` : l'adresse, ou "" si elle ferait refuser le message.
     """
     blocs: list[Block] = notif.blocks or []
+    ranges = [i for i in actions if notif.buttons[i].menu]      # ceux du menu « … »
+
+    async def resoudre_tous(textes: Iterable[str | None]) -> list[str]:
+        return await asyncio.gather(*(resoudre(t or "") for t in textes))
+
     # Tous les textes propres aux blocs EN MEME TEMPS, comme pour l'embed.
-    textes = await asyncio.gather(*(resoudre(b.text) for b in blocs))
-    images = await asyncio.gather(*(resoudre(b.image or "") for b in blocs))
-    adresses = await asyncio.gather(*(
-        asyncio.gather(*(resoudre(u) for u in b.urls)) for b in blocs))
+    textes, images, adresses, titres, precisions, explications = await asyncio.gather(
+        resoudre_tous(b.text for b in blocs),
+        resoudre_tous(b.image for b in blocs),
+        asyncio.gather(*(resoudre_tous(b.urls) for b in blocs)),
+        resoudre_tous(b.fold for b in blocs),
+        resoudre_tous(b.fold_hint for b in blocs),
+        resoudre_tous(notif.buttons[i].description for i in ranges),
+    )
 
     pied = "\n".join(f"-# {l}" for l in (embed.footer.text or "").splitlines() if l.strip())
-    # 4000 caractères pour tout le message : la mention et le pied d'abord.
-    reste = TEXTE_ENRICHI_MAX - len(mention or "") - len(pied)
+    # 4000 caractères pour tout le message : la mention, le pied et les titres des plis d'abord.
+    reste = TEXTE_ENRICHI_MAX - len(mention or "") - len(pied) - sum(map(len, (*titres, *precisions)))
 
     def texte(contenu: str) -> ui.TextDisplay | None:
         nonlocal reste
@@ -107,48 +122,61 @@ async def construire(
         return ui.MediaGallery(*(discord.MediaGalleryItem(u) for u in bonnes[:10])) if bonnes else None
 
     a_cote = {b.button for b in blocs if b.type == "text" and b.button is not None and not b.image}
-    en_rangee = [bouton for i, bouton in actions.items() if i not in a_cote] + systeme
-    # La grande image du formulaire, tant qu'aucun bloc d'images ne la remplace.
-    grande = embed.image.url if not any(b.type == "images" for b in blocs) else None
+    en_rangee = [bouton for i, bouton in actions.items() if i not in a_cote and i not in ranges] + systeme
+    menu = Menu()
+    for i, explication in zip(ranges, explications):
+        menu.ajouter(actions[i], notif.buttons[i].menu_group or "", _une_ligne(explication))
+    if menu:
+        en_rangee.append(menu)
 
-    cadre: list[ui.Item] = []
-    for bloc, contenu, image, urls in zip(blocs, textes, images, adresses):
+    def elements(bloc: Block, contenu: str, image: str, urls: list[str]) -> list[ui.Item | None]:
+        """Ce que devient un bloc : zéro, un ou plusieurs éléments de Discord."""
         if bloc.type == "main":
-            titre = " ".join((embed.title or "").split())
+            titre = _une_ligne(embed.title or "", 256)
             t = texte((f"### {titre}\n" if titre else "") + (embed.description or ""))
-            if t is not None:
-                vignette = embed.thumbnail.url
-                cadre.append(ui.Section(t, accessory=ui.Thumbnail(vignette)) if vignette else t)
-        elif bloc.type == "text":
+            vignette = embed.thumbnail.url
+            return [ui.Section(t, accessory=ui.Thumbnail(vignette)) if t is not None and vignette else t]
+        if bloc.type == "text":
             t = texte(contenu)
             vignette = image_valide(image, "la petite image d'un texte")
             bouton = actions.get(bloc.button) if bloc.button in a_cote else None
-            if t is None:
-                if bouton is not None:              # texte vide : le bouton reste
-                    cadre.append(ui.ActionRow(bouton))
-            elif vignette:
-                cadre.append(ui.Section(t, accessory=ui.Thumbnail(vignette)))
-            elif bouton is not None:
-                cadre.append(ui.Section(t, accessory=bouton))
-            else:
-                cadre.append(t)
-        elif bloc.type == "fields":
-            t = texte(texte_des_champs([(f.name, f.value, bool(f.inline)) for f in embed.fields]))
-            if t is not None:
-                cadre.append(t)
-        elif bloc.type == "images":
-            g = galerie(list(urls))
-            if g is not None:
-                cadre.append(g)
-        elif bloc.type == "separator":
-            cadre.append(ui.Separator(
+            if t is None:                           # texte vide : le bouton reste
+                return [ui.ActionRow(bouton)] if bouton is not None else []
+            a_droite = ui.Thumbnail(vignette) if vignette else bouton
+            return [ui.Section(t, accessory=a_droite) if a_droite is not None else t]
+        if bloc.type == "fields":
+            return [texte(texte_des_champs([(f.name, f.value, bool(f.inline)) for f in embed.fields]))]
+        if bloc.type == "images":
+            return [galerie(urls)]
+        if bloc.type == "separator":
+            return [ui.Separator(
                 visible=bloc.line,
-                spacing=discord.SeparatorSpacing.large if bloc.large else discord.SeparatorSpacing.small))
-        elif bloc.type == "buttons":
-            if grande:
-                cadre.append(galerie([grande]))
-                grande = None
-            cadre.extend(_rangees(en_rangee))
+                spacing=discord.SeparatorSpacing.large if bloc.large else discord.SeparatorSpacing.small)]
+        return _rangees(en_rangee)
+
+    # La grande image du formulaire, tant qu'aucun bloc d'images ne la remplace.
+    grande = embed.image.url if not any(b.type == "images" for b in blocs) else None
+    cadre: list[ui.Item] = []
+    pli: str | None = None                          # titre du pli en cours, et ce qu'il contient
+    dedans: list[ui.Item] = []
+    for bloc, contenu, image, urls, titre, precision in zip(blocs, textes, images, adresses, titres, precisions):
+        if bloc.type == "buttons" and grande:
+            cadre.append(galerie([grande]))
+            grande = None
+        ajout = [e for e in elements(bloc, contenu, image, urls) if e is not None]
+        if not ajout:                               # rien à montrer : pas de pli vide non plus
+            continue
+        if bloc.fold is None:
+            cadre.extend(ajout)
+        else:
+            plis = cadre[-1] if cadre and isinstance(cadre[-1], Plis) else None
+            if plis is None or pli != bloc.fold:
+                if plis is None or plis.plein:
+                    plis = Plis()
+                    cadre.append(plis)
+                dedans = plis.ajouter(_une_ligne(titre) or "Détail", _une_ligne(precision), bloc.fold_open)
+            dedans.extend(ajout)
+        pli = bloc.fold
     if grande:
         cadre.append(galerie([grande]))
     if pied:
@@ -158,4 +186,4 @@ async def construire(
     if mention:
         vue.add_item(ui.TextDisplay(mention))
     vue.add_item(ui.Container(*(x for x in cadre if x is not None), accent_colour=notif.color & 0xFFFFFF))
-    return vue
+    return sans_suivi(vue)

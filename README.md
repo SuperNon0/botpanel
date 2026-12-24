@@ -16,6 +16,10 @@ Hébergé dans un conteneur LXC Proxmox.
 - **Notifications Discord** configurables depuis le site — HA n'a qu'un seul appel à faire (`rest_command.bot_discord` avec `id: <slug>`)
 - **Création rapide** (2.6.0) : un titre et un message suffisent. Une nouvelle notification reprend le salon, la couleur et le rangement de la dernière, son identifiant vient du titre, et le reste est replié
 - **Messages enrichis** (2.6.0) : plusieurs images en mosaïque, séparateurs, textes avec une petite image ou un bouton à droite, le tout dans l'ordre voulu (Components V2 de Discord). Les notifications existantes restent classiques
+- **Détail repliable** (2.7.0) : dans un message enrichi, un bloc caché sous un titre, que chacun ouvre chez soi (journal, longue liste)
+- **Menu « ••• »** (2.7.0) : jusqu'à 8 actions rangées derrière un bouton, par groupes, Home Assistant, webhook et lien mélangés
+- **Questions au clic** (2.7.0) : un bouton ouvre un petit formulaire dans Discord (quelle pièce ? combien de temps ?), puis agit avec les réponses — voir [Questions au clic](#questions-au-clic-formulaire)
+- **Snooze au choix** (2.7.0) : « Me le rappeler… » demande quand (15 min, 1 h, 20:00…) ; un rappel survit à un redémarrage de BotPanel
 - **Trois modes d'envoi** par notification : *Direct* (channel texte), *Thread* (fil dans un channel texte, regroupé par groupe), *Forum* (post dans un channel forum Discord)
 - **Boutons interactifs** (persistants, survivent au timeout 15 min et aux redémarrages) : Supprimer, Snooze, et boutons d'action au choix : **service Home Assistant**, **lien** (ouvre une page, ex. `{var:lien}`) ou **webhook** (BotPanel appelle ton site, signé HMAC) — voir [Boutons lien et webhook](#boutons-lien-et-webhook)
 - **Discret, normal ou important** (2.5.0) : réglé une fois par notification. *Discret* arrive sans sonner ; *normal* suit les réglages Discord du salon ; *important* mentionne la personne choisie, sinon le propriétaire du serveur
@@ -97,7 +101,7 @@ L'éditeur commence par **ce qu'il faut pour envoyer** ; le reste est replié, a
 - **Titre et message** (Markdown), avec **« + entité »** (valeur Home Assistant) et **« + variable »** (valeur donnée à l'envoi). L'**identifiant** (slug) est tiré du titre pour une nouvelle notification, sans doublon ; « Changer » permet de l'écrire soi-même. Il ne bouge plus une fois la notification créée
 - **Couleur** (sélecteur + **pastilles de presets**, la pastille **＋** enregistre la couleur actuelle)
 - **Importance** : *Discret*, *Normal* ou *Important*. **Qui est mentionné** (`@everyone`, `@here`, un rôle, une personne) n'apparaît que pour une notification importante, ou si une mention est déjà réglée
-- **Boutons** : cases « Supprimer » et « Snooze N min », plus des boutons d'action (texte + emoji, couleur, ordre ↑/↓) dont on choisit le **type** : *Home Assistant* (service, entité avec sélecteur 🔍, data JSON en option avancée), *Lien* (adresse à ouvrir, `{var:...}` accepté) ou *Webhook* (URL appelée au clic + données JSON envoyées). Case **« Demander « Tu es sûr ? » »** pour les actions risquées (garage, alarme, redémarrage)
+- **Boutons** : cases « Supprimer » et « Snooze » (N minutes, ou **« Me demander quand »** : 2 à 10 durées ou heures proposées au clic), plus des boutons d'action (texte + emoji, couleur, ordre ↑/↓) dont on choisit le **type** : *Home Assistant* (service, entité avec sélecteur 🔍, data JSON en option avancée), *Lien* (adresse à ouvrir, `{var:...}` accepté) ou *Webhook* (URL appelée au clic + données JSON envoyées). Case **« Demander « Tu es sûr ? » »** pour les actions risquées (garage, alarme, redémarrage). **« Questions posées au clic »** ouvre un formulaire, **« Dans le menu ••• »** range le bouton au bout de la rangée
 - **Champs** (replié) : nom + valeur, affichés en grille, avec valeurs Home Assistant
 - **Images et pied de message** (replié) : petite image, grande image, pied, date
 - **Mise en page** (replié) : *Classique* ou *Enrichie*, voir ci-dessous
@@ -106,6 +110,12 @@ L'éditeur commence par **ce qu'il faut pour envoyer** ; le reste est replié, a
 **Nouvelle notification** : elle reprend le salon (et le post ou le fil s'il est partagé), la couleur, le groupe, le pied, la date et les cases Supprimer / Snooze de la **dernière notification créée**. « Changer » en choisit une autre, ou les réglages de départ. L'importance, la mention, les textes et les boutons d'action ne sont jamais repris.
 
 **Mise en page enrichie** (2.6.0) : on ajoute des **textes** (avec, à droite, une petite image ou un des boutons), des **images** (1 à 10 adresses, en mosaïque) et des **séparateurs**, puis on range tous les blocs avec ↑ ↓, y compris « Titre et message », « Champs » et « Boutons ». L'aperçu range la mosaïque comme Discord et montre les titres (`#`, `##`, `###`) et les petites lignes (`-#`). Repasser en classique garde la première image. Limites de Discord : **pas de colonnes** ni de tableau, 40 éléments et 4000 caractères par message (au-delà, le texte est coupé à l'envoi ; trop d'éléments est refusé à l'enregistrement). Dans un message enrichi, **seule la mention choisie sonne** : un « @everyone » arrivé par une variable ne prévient personne. Rendu : `app/bot/mise_en_page.py` ; blocs gardés dans `notifications.blocks_json` (vide = classique).
+
+**Détail repliable** (2.7.0) : « + Détail repliable », ou la case « Replié sous un titre » de n'importe quel bloc sauf « Titre et message ». Le titre et la petite ligne dessous acceptent variables et valeurs Home Assistant ; « Ouvert à l'arrivée » le montre d'avance. Deux blocs de suite au même titre partagent le même détail ; un détail sans rien à montrer n'est pas envoyé.
+
+**Menu « ••• »** (2.7.0) : 8 actions au plus, regroupées par « Titre au-dessus », chacune avec une petite ligne facultative (`{state:…}` accepté). Discord ne l'accepte que dans un message enrichi : cocher la case y passe tout seul. En classique, ces boutons restent de simples boutons.
+
+**Si Discord refuse la mise en page** (erreur 400), la notification part quand même en classique, et l'Historique le dit. Un essai (« Tester ») montre l'erreur au lieu de la contourner. Les éléments que discord.py 2.7 ne connaît pas encore sont dans `app/bot/composants.py`.
 
 Un bouton d'action incomplet (service, adresse ou nom manquant) est signalé à l'enregistrement, au lieu de disparaître en silence.
 
@@ -227,7 +237,7 @@ app/
 │       ├── threads.py
 │       ├── logs.py
 │       └── settings.py
-├── bot/                 # discord.py : client, notifications, mise_en_page (messages enrichis), views, slash, monitoring
+├── bot/                 # discord.py : client, notifications, mise_en_page + composants (messages enrichis), views, formulaires, rappels (Snooze), slash, monitoring
 ├── ha/                  # Client httpx pour l'API HA
 ├── api/
 │   ├── server.py        # Instanciation FastAPI + montage des routeurs
@@ -290,11 +300,14 @@ par défaut).
 {"event": "button_click", "source": "notification", "source_id": 3,
  "source_name": "nouvelle_recette", "button": "Ajouter à la liste",
  "user": {"id": "…", "name": "…"}, "channel_id": "…", "message_id": "…",
- "vars": {"lien": "…", "id": "42"}, "data": {"recette": "42"}}
+ "vars": {"lien": "…", "id": "42"}, "data": {"recette": "42"},
+ "form": {"portions": "6"}}
 ```
 
 - `vars` : les variables passées à `/api/notify` pour **ce message** (gardées
-  30 jours en base, table `message_vars`, seulement si la notif a un bouton webhook).
+  30 jours en base, table `message_vars`, seulement si la notif a un bouton Home Assistant ou webhook, ou le Snooze),
+  et les réponses au formulaire.
+- `form` : les réponses seules, si le bouton pose des questions (une liste pour des cases à cocher).
 - `data` : le JSON « Données envoyées » du bouton, avec les `{var:...}` remplis.
 - Réponse facultative `{"message": "Ajoutée !"}` : affichée (en privé) à la personne
   qui a cliqué. Sinon « ✅ <bouton> exécuté ». Délai max 10 s ; un code HTTP ≥ 400
@@ -308,6 +321,27 @@ import hashlib, hmac
 expected = "sha256=" + hmac.new(SECRET.encode(), ts.encode() + b"." + body, hashlib.sha256).hexdigest()
 ok = hmac.compare_digest(expected, request.headers["X-BotPanel-Signature"])
 ```
+
+### Questions au clic (formulaire)
+
+Un bouton Home Assistant ou webhook (notifications, commandes, monitoring) peut poser
+**1 à 5 questions** avant d'agir. Discord ouvre une petite fenêtre ; l'action part après
+« Envoyer », et rien ne se passe si on la ferme.
+
+| Réponse | Ce que la personne voit | Ce que reçoit l'action |
+|---|---|---|
+| **Un seul choix** | 2 à 10 choix | la valeur du choix |
+| **Des cases à cocher** | 1 à 10 cases | une liste |
+| **Un texte** | une zone à remplir | le texte |
+
+- Les choix s'écrivent un par ligne : `* Salon = light.salon | Celle du film` (`*` = choisi
+  d'avance, `= valeur` = ce que reçoit l'action, `| précision` = petite ligne dessous).
+- Chaque réponse remplit une variable, à mettre dans l'entité, les données JSON ou l'adresse :
+  `{var:quelle_piece}`. Des cases cochées dans l'entité visent toutes les entités choisies.
+- Le **service** Home Assistant n'accepte jamais de variable, et une entité restée vide
+  n'est pas envoyée : l'action ne vise jamais toute la maison par accident.
+- L'Historique garde les réponses à côté du clic.
+- Rien n'est gardé en mémoire entre la question et la réponse (`app/bot/formulaires.py`).
 
 ## Clés par appareil
 
@@ -608,7 +642,7 @@ action:
 
 ## Points d'attention
 
-- **Boutons Discord** : les `custom_id` sont de la forme `bp:<action>:<notif_id>[:<btn_id>]` (actions : `del`, `snz`, `btn`, `preview`, `cbtn`, `mbtn`, `mref`). Un bouton avec « Tu es sûr ? » répond par une question dont le « Oui » porte `bp:oui:<message>:<bouton d'origine>` : le clic, l'Historique et le webhook gardent le message d'origine. **Modifier une notification garde l'id de ses boutons**, même si on en retire ou si on change leur ordre (2.4.0 : id donné, sinon le bouton qui fait la même action). Pour les commandes et le monitoring, l'id porte aussi une **empreinte de l'action** : un bouton d'un ancien message fait toujours ce qu'il annonçait, ou répond qu'il n'existe plus, jamais autre chose. Le **Snooze** renvoie la notification avec les mêmes `{var:...}` que le message d'origine. Les boutons **lien** n'ont pas de `custom_id` (Discord ouvre l'URL lui-même). Un dispatcher global (`on_interaction`) route les clics — aucun besoin de reconstruire les Views au boot.
+- **Boutons Discord** : les `custom_id` sont de la forme `bp:<action>:<notif_id>[:<btn_id>]` (actions : `del`, `snz`, `btn`, `preview`, `cbtn`, `mbtn`, `mref`). Un bouton avec « Tu es sûr ? » répond par une question dont le « Oui » porte `bp:oui:<message>:<bouton d'origine>` : le clic, l'Historique et le webhook gardent le message d'origine. Un formulaire porte `bp:form:<bouton d'origine>`. **Modifier une notification garde l'id de ses boutons**, même si on en retire ou si on change leur ordre (2.4.0 : id donné, sinon le bouton qui fait la même action). Pour les commandes et le monitoring, l'id porte aussi une **empreinte de l'action** : un bouton d'un ancien message fait toujours ce qu'il annonçait, ou répond qu'il n'existe plus, jamais autre chose. Le **Snooze** renvoie la notification avec les mêmes `{var:...}` que le message d'origine ; les rappels en attente sont en base (table `rappels`), repris au démarrage, et une heure passée pendant l'arrêt part au retour. « 20:00 » est l'heure de Paris. Les boutons **lien** n'ont pas de `custom_id` (Discord ouvre l'URL lui-même). Un dispatcher global (`on_interaction`) route les clics — aucun besoin de reconstruire les Views au boot.
 - **Modes d'envoi** : `thread_mode` sur chaque notification — `none` (direct), `thread` (fil dans channel texte), `forum` (post dans channel forum). Les tests et previews depuis l'éditeur ignorent le mode et vont dans le channel direct ; **dans un forum** (qui n'accepte que des posts), ils vont dans le post « Tests BotPanel » (avant : erreur 500). Le `thread_id`/`post_id` est stocké en DB par `(group_name, channel_id)` ; si archivé → désarchivé, si supprimé → recréé automatiquement. En mode forum comme en mode fil, si le fil/post n'est pas en DB, le bot le cherche par nom dans les fils/posts **actifs puis archivés** (300 derniers) avant d'en créer un nouveau. Un forum qui **exige une étiquette** reçoit la première étiquette disponible. Une erreur d'envoi dans un post existant ne crée plus de doublon, ni deux envois au même moment dans un groupe neuf (2.4.0). Via le MCP, les messages rapides (`send_quick_message`) peuvent aussi viser un fil ou un post forum, et `thread_id` permet de poster dans un fil existant.
 - **Token HA** : créer un token avec uniquement les permissions nécessaires (lecture états + appel services).
 - **Sync slash** : les commandes sont poussées sur la **guild** (pas en global) → propagation immédiate. Les noms `ha` et `clear` sont réservés.

@@ -69,3 +69,5 @@ privé) ; les choix cochés sont livrés dans la 2.5.0 et la 2.6.0.
 - **Création de notification plus simple et messages enrichis** (2.6.0) : l'essentiel d'abord,
   réglages repris de la dernière, identifiant tiré du titre ; plusieurs images, séparateurs,
   textes avec image ou bouton à droite (Components V2, discord.py 2.7).
+- **Détail repliable, menu « ••• », questions au clic et Snooze au choix** (2.7.0) : nouveautés
+  de Discord du 17/12/2026, rappels gardés après un redémarrage.

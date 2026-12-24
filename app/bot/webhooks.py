@@ -9,7 +9,8 @@ affiche a la personne qui a clique (sinon « ✅ <bouton> execute »).
 
 Les variables `{var:...}` passees a l'envoi d'une notification sont gardees
 (table `message_vars`) pour etre resolues au moment du clic, dans l'URL et
-dans les valeurs texte des donnees JSON.
+dans les valeurs texte des donnees JSON. Les reponses a un formulaire s'y ajoutent,
+et sont aussi envoyees a part dans `form`.
 """
 
 from __future__ import annotations
@@ -104,7 +105,7 @@ async def load_message_vars(message_id: str | None) -> dict:
 
 
 def resolve_vars(text: str, variables: dict | None) -> str:
-    """{var:nom} / {var:nom|defaut} -> valeur (meme regle que les notifications)."""
+    """{var:nom} / {var:nom|defaut} -> valeur, dans un texte (une liste : « a, b »)."""
     if not text or "{var:" not in text:
         return text
     variables = variables or {}
@@ -112,19 +113,23 @@ def resolve_vars(text: str, variables: dict | None) -> str:
     def repl(m: re.Match) -> str:
         value = variables.get(m.group(1))
         if value is None:
-            return m.group(2) if m.group(2) is not None else ""
-        return str(value)
+            return m.group(2) or ""
+        return ", ".join(map(str, value)) if isinstance(value, list) else str(value)
 
     return VAR_RE.sub(repl, text)
 
 
-def _resolve_in(obj: Any, variables: dict) -> Any:
+def resolve_in(obj: Any, variables: dict) -> Any:
+    """Les {var:...} dans des donnees JSON. Une valeur faite d'une seule variable garde
+    sa nature : des cases cochees restent une liste."""
     if isinstance(obj, str):
-        return resolve_vars(obj, variables)
+        seule = VAR_RE.fullmatch(obj)
+        value = variables.get(seule.group(1)) if seule else None
+        return value if isinstance(value, list) else resolve_vars(obj, variables)
     if isinstance(obj, list):
-        return [_resolve_in(x, variables) for x in obj]
+        return [resolve_in(x, variables) for x in obj]
     if isinstance(obj, dict):
-        return {k: _resolve_in(v, variables) for k, v in obj.items()}
+        return {k: resolve_in(v, variables) for k, v in obj.items()}
     return obj
 
 
@@ -140,7 +145,7 @@ async def call_webhook(
 ) -> str | None:
     """POST JSON signe vers `url`. Renvoie le `message` de la reponse, s'il y en a un.
 
-    `context` : infos sur le clic (source, bouton, utilisateur, message…).
+    `context` : infos sur le clic (source, bouton, utilisateur, message, reponses…).
     Leve WebhookError si l'URL est invalide, injoignable ou repond en erreur.
     """
     variables = variables or {}
@@ -160,7 +165,7 @@ async def call_webhook(
         "event": "button_click",
         **context,
         "vars": variables,
-        "data": _resolve_in(data, variables),
+        "data": resolve_in(data, variables),
     }
     body = json.dumps(payload, ensure_ascii=False, default=str).encode()
     timestamp = str(int(time.time()))

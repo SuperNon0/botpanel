@@ -14,6 +14,7 @@ import discord
 from app.bot.client import bot
 from app.bot import mise_en_page
 from app.bot.views import build_notification_buttons, vue_classique
+from app.bot.webhooks import resolve_vars as _resolve_vars, store_message_vars
 from app.config import settings
 from app.db.models import Notification
 from app.db.repositories import LogRepository, NotificationRepository
@@ -43,28 +44,6 @@ STYLE_TO_COLOR: dict[str, int] = {
 PLACEHOLDER_RE = re.compile(
     r"\{(state|attr|unit):([a-zA-Z0-9_.]+)(?::([a-zA-Z0-9_]+))?(?:\|([^}]*))?\}"
 )
-
-# Variables dynamiques envoyees via l'API : {var:nom} ou {var:nom|valeur_par_defaut}
-VAR_RE = re.compile(r"\{var:([a-zA-Z0-9_]+)(?:\|([^}]*))?\}")
-
-
-def _resolve_vars(template: str, variables: dict | None) -> str:
-    """Remplace les {var:nom} par les valeurs fournies via l'API.
-
-    {var:nom}            -> valeur, ou '' si absente
-    {var:nom|defaut}     -> valeur, ou 'defaut' si absente
-    """
-    if not template or "{var:" not in template:
-        return template
-    variables = variables or {}
-
-    def replace(match: re.Match) -> str:
-        name = match.group(1)
-        fallback = match.group(2) if match.group(2) is not None else ""
-        value = variables.get(name)
-        return str(value) if value is not None else fallback
-
-    return VAR_RE.sub(replace, template)
 
 
 async def _resolve_template(
@@ -461,11 +440,15 @@ def _mention(notif: Notification, channel) -> str | None:
     return f"<@{proprietaire}>"
 
 
+def _message_classique(embed: discord.Embed, boutons: tuple, mention: str | None) -> dict:
+    return {"content": mention, "embed": embed, "view": vue_classique(*boutons)}
+
+
 async def _message(notif: Notification, embed: discord.Embed, boutons: tuple, mention: str | None,
                    variables: dict | None) -> dict:
     """Ce qu'on donne a Discord : un encadre et ses boutons, ou un message enrichi."""
     if notif.blocks is None:
-        return {"content": mention, "embed": embed, "view": vue_classique(*boutons)}
+        return _message_classique(embed, boutons, mention)
     vue = await mise_en_page.construire(
         notif, embed, *boutons, mention=mention,
         resoudre=lambda texte: _resolve_template(texte, variables),
@@ -517,6 +500,18 @@ async def _send_to_forum(
     raise AssertionError("inatteignable")
 
 
+async def _poster(channel, envoi: dict, mode: str, groupe: str) -> tuple[discord.Message, str | None]:
+    """Envoie au bon endroit : post du forum, fil, ou directement dans le salon.
+    Renvoie (message, detail pour l'historique)."""
+    if isinstance(channel, discord.ForumChannel):       # un forum n'accepte que des posts
+        return await _send_to_forum(channel, groupe, envoi)
+    if mode == "thread" and isinstance(channel, discord.TextChannel):
+        return await _send_to_thread(channel, groupe, envoi)
+    if not hasattr(channel, "send"):
+        raise SalonIndisponible("Ce salon n'accepte pas de message (catégorie ou vocal)")
+    return await avec_essais(lambda: channel.send(**envoi)), None
+
+
 async def send_notification_object(
     notif: Notification,
     variables: dict | None = None,
@@ -540,9 +535,8 @@ async def send_notification_object(
     # "test" pour un apercu (id=0), "manuel" pour un envoi normal.
     src = source or ("test" if not notif.id else "manuel")
 
-    message: discord.Message | None = None
-    log_detail: str | None = "ephemere (test)" if not (notif.id or use_groups) else None
-    use_mode = notif.thread_mode if ((notif.id or use_groups) and notif.group_name) else "none"
+    pour_de_vrai = bool(notif.id or use_groups)
+    use_mode = notif.thread_mode if pour_de_vrai and notif.group_name else "none"
 
     try:
         # Le salon et les textes (qui interrogent Home Assistant) en meme temps.
@@ -551,30 +545,30 @@ async def send_notification_object(
             build_embed(notif, variables),
             build_notification_buttons(notif, variables),
         )
-        envoi = await _message(notif, embed, boutons, _mention(notif, channel), variables)
-        if notif.importance == "discret":
-            envoi["silent"] = True   # arrive sans son ni alerte sur le telephone
+        mention = _mention(notif, channel)
+        # Nom du fil ou du post. Forum sans nom de post : les tests vont dans le post
+        # « Tests BotPanel », un envoi reel dans un post au nom du titre.
+        groupe = (notif.group_name if use_mode != "none"
+                  else (embed.title or notif.slug)[:100] if pour_de_vrai else "") or TEST_POST_NAME
+        # Arrive sans son ni alerte sur le telephone.
+        discret = {"silent": True} if notif.importance == "discret" else {}
 
-        if isinstance(channel, discord.ForumChannel):
-            # Un forum n'accepte que des posts. Sans nom de post : les tests vont
-            # dans le post « Tests BotPanel », un envoi reel dans un post au nom
-            # du titre (avant : erreur 500, rien dans l'historique).
-            if use_mode == "forum":
-                post = notif.group_name
-            elif not (notif.id or use_groups):
-                post = TEST_POST_NAME
-            else:
-                post = (embed.title or notif.slug or TEST_POST_NAME)[:100]
-            message, log_detail = await _send_to_forum(channel, post, envoi)
-
-        elif use_mode == "thread" and isinstance(channel, discord.TextChannel):
-            message, log_detail = await _send_to_thread(channel, notif.group_name, envoi)
-
-        elif not hasattr(channel, "send"):
-            raise SalonIndisponible("Ce salon n'accepte pas de message (catégorie ou vocal)")
-
-        else:
-            message = await avec_essais(lambda: channel.send(**envoi))
+        envoi = await _message(notif, embed, boutons, mention, variables)
+        try:
+            message, log_detail = await _poster(channel, {**envoi, **discret}, use_mode, groupe)
+        except discord.HTTPException as exc:
+            # Mise en page refusee : une alerte doit arriver quand meme, en classique.
+            # Pas pour un essai, qui sert justement a voir ce qui ne va pas.
+            if notif.blocks is None or exc.status != 400 or src == "test":
+                raise
+            raison = raison_discord(exc)
+            logger.error("Notification '%s' : mise en page enrichie refusée, envoyée en classique : %s",
+                         notif.slug, raison)
+            envoi = _message_classique(embed, boutons, mention)
+            message, _ = await _poster(channel, {**envoi, **discret}, use_mode, groupe)
+            log_detail = f"envoyée en classique, mise en page refusée : {raison}"[:300]
+        if log_detail is None and not pour_de_vrai:
+            log_detail = "ephemere (test)"
 
     except Exception as exc:  # noqa: BLE001 — tout echec d'envoi laisse une trace dans l'historique
         raison = raison_discord(exc)
@@ -597,10 +591,9 @@ async def send_notification_object(
     # Le message est parti : un souci de base ne doit pas faire croire a un echec
     # (l'appelant renverrait la notification).
     try:
-        # Garde les {var:...} pour les boutons webhook (resolus au clic) et pour le
-        # Snooze (le re-envoi reprend les memes valeurs au lieu de cases vides).
-        if variables and (notif.snooze_button or any(b.action == "webhook" for b in notif.buttons)):
-            from app.bot.webhooks import store_message_vars
+        # Garde les {var:...} pour les boutons (resolues au clic) et pour le Snooze
+        # (le re-envoi reprend les memes valeurs au lieu de cases vides).
+        if variables and (notif.snooze_button or any(b.action != "link" for b in notif.buttons)):
             await store_message_vars(str(message.id), variables)
         await log_repo.add(
             kind="send",

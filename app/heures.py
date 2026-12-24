@@ -6,6 +6,10 @@ qu'utilise déjà le pied des messages Discord).
 from __future__ import annotations
 
 import datetime as dt
+from zoneinfo import ZoneInfo
+
+# « 20:00 » dans un reglage : l'heure de Noe, meme si le serveur est regle en UTC.
+PARIS = ZoneInfo("Europe/Paris")
 
 
 def locale(valeur: str | None, *, secondes: bool = False) -> str:

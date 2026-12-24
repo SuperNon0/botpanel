@@ -21,13 +21,13 @@ import logging
 import os
 import time
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
 
 import httpx
 
 from app.bot.notifications import send_notification
 from app.bot.webhooks import SIGNATURE_HEADER, TIMESTAMP_HEADER, get_webhook_secret, sign
 from app.db.repositories import NotificationRepository, SettingsRepository
+from app.heures import PARIS
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ def adresse() -> str:
 
 
 def _heure(iso: str) -> str:
-    d = datetime.fromisoformat(iso).astimezone(ZoneInfo("Europe/Paris"))
+    d = datetime.fromisoformat(iso).astimezone(PARIS)
     return f"{d:%d/%m} à {d.hour} h {d.minute:02d}"
 
 

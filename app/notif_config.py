@@ -22,7 +22,9 @@ from typing import Any, Optional
 
 from pydantic import ValidationError
 
-from app.db.models import Block, Notification, NotificationButton, NotificationField
+from app.db.models import (
+    Block, FormOption, FormQuestion, Notification, NotificationButton, NotificationField, choix_du_snooze,
+)
 
 FORMAT = "botpanel-notification/1"
 
@@ -118,6 +120,29 @@ def _couleur(v: Any, avert: list[str]) -> int:
         return 0xE8C547
 
 
+def questions_et_menu(b: dict) -> dict:
+    """Le formulaire d'un bouton et sa place dans le menu « … » (configuration et outils Claude)."""
+    return {
+        "form": b.get("form") or [],
+        "menu": bool(b.get("menu") or b.get("menu_group")),
+        "menu_group": b.get("menu_group") or None,
+        "description": b.get("description") or None,
+    }
+
+
+def _ecrire_option(o: FormOption) -> dict | str:
+    d = o.model_dump(exclude_defaults=True)
+    if o.value == o.label:
+        del d["value"]
+    return d if len(d) > 1 else o.label
+
+
+def ecrire_questions(questions: list[FormQuestion]) -> list[dict]:
+    """L'inverse : sans ce qui se devine (type par défaut, valeur identique au libellé)."""
+    return [{**q.model_dump(exclude_defaults=True, exclude={"options"}),
+             **({"options": [_ecrire_option(o) for o in q.options]} if q.options else {})} for q in questions]
+
+
 def _bouton(b: dict, i: int, avert: list[str]) -> Optional[dict]:
     if not isinstance(b, dict):
         avert.append(f"Bouton {i + 1} ignoré (ce n'est pas un objet).")
@@ -141,6 +166,7 @@ def _bouton(b: dict, i: int, avert: list[str]) -> Optional[dict]:
         "ha_data_json": data_json or None,
         "confirm": b.get("confirm") is True,
         "position": i,
+        **questions_et_menu(b),
     }
     try:
         return NotificationButton(**brut).model_dump(exclude={"id"})
@@ -195,6 +221,11 @@ def lire_blocs(brut: Any, libelles: list[str], avert: list[str]) -> Optional[lis
             e = exc.errors()[0]
             avert.append(f"Bloc {i + 1} ignoré ({'.'.join(map(str, e['loc']))} : {e['msg']}).")
     return blocs or None
+
+
+def enrichir_si_menu(blocs: Optional[list], menu: bool) -> Optional[list]:
+    """Discord n'accepte un menu que dans un message enrichi : on y passe si besoin."""
+    return [{"type": "main"}] if menu and blocs is None else blocs
 
 
 def ecrire_blocs(blocs: Optional[list[Block]], libelles: list[str]) -> list[dict]:
@@ -299,6 +330,11 @@ def lire_config(texte: str, salons: Optional[list[dict]] = None,
         b["position"] = i
     for i, f in enumerate(champs):
         f["position"] = i
+    choix: list[str] = []
+    try:
+        choix = choix_du_snooze(cfg.get("snooze_choices"))
+    except ValueError as exc:
+        avert.append(f"Choix du Snooze ignorés : {exc}.")
     if len(boutons) > 25:
         avert.append("Plus de 25 boutons : Discord n'en affiche que 25.")
 
@@ -315,6 +351,7 @@ def lire_config(texte: str, salons: Optional[list[dict]] = None,
         "delete_button": bool(cfg.get("delete_button")),
         "snooze_button": bool(cfg.get("snooze_button")),
         "snooze_minutes": snooze,
+        "snooze_choices": choix,
         "group_name": group_name,
         "list_group": _texte(cfg.get("list_group")).strip()[:64] or None,
         "thread_mode": mode,
@@ -322,7 +359,8 @@ def lire_config(texte: str, salons: Optional[list[dict]] = None,
         "importance": importance,
         "buttons": boutons,
         "fields": champs,
-        "blocks": lire_blocs(cfg.get("blocks"), [b["label"] for b in boutons], avert),
+        "blocks": enrichir_si_menu(lire_blocs(cfg.get("blocks"), [b["label"] for b in boutons], avert),
+                                   any(b["menu"] for b in boutons)),
     }
     return {"notification": notif, "avertissements": avert}
 
@@ -350,6 +388,8 @@ def exporter_config(n: Notification, nom_salon: str = "") -> dict:
             cfg[cle] = True
     if n.snooze_button:
         cfg["snooze_minutes"] = n.snooze_minutes
+        if n.snooze_choices:
+            cfg["snooze_choices"] = n.snooze_choices
     if n.fields:
         cfg["fields"] = [{"name": f.name, "value": f.value_template, "inline": f.inline} for f in n.fields]
     if n.buttons:
@@ -373,6 +413,10 @@ def exporter_config(n: Notification, nom_salon: str = "") -> dict:
                     d["ha_data"] = b.ha_data_json
             if b.confirm:
                 d["confirm"] = True
+            if b.form:
+                d["form"] = ecrire_questions(b.form)
+            if b.menu:
+                d.update({"menu": True, **{c: getattr(b, c) for c in ("menu_group", "description") if getattr(b, c)}})
             boutons.append(d)
         cfg["buttons"] = boutons
     if n.blocks:
@@ -426,15 +470,22 @@ MODELE = (
     "- footer, show_timestamp (true/false), icon_url (petite image), image_url (grande image), "
     "list_group (rangement dans BotPanel).\n"
     "- fields : liste de {name, value, inline} affichés en grille.\n"
-    "- delete_button, snooze_button (true/false), snooze_minutes.\n"
+    "- delete_button, snooze_button (true/false), snooze_minutes ; ou snooze_choices, 2 à 10 durées en minutes ou "
+    "heures (\"60\", \"20:00\") parmi lesquelles la personne choisit.\n"
     "- buttons : liste de boutons {label, action, style, emoji} ; action = \"link\" (url à ouvrir), "
     "\"webhook\" (url appelée en POST au clic) ou \"ha\" (ha_service, ha_entity_id, ha_data = objet) ; "
     "style = primary, secondary, success ou danger ; confirm = true demande « Tu es sûr ? » au clic, pour une "
     "action risquée (éteindre, redémarrer, ouvrir).\n"
+    "- form, dans un bouton (facultatif) : 1 à 5 questions posées au clic, {name, label, type, options, required} ; "
+    "type = \"choice\" (un seul choix), \"checks\" (cases à cocher) ou \"text\" ; options = liste de textes ou de "
+    "{label, value, description, default}. La réponse remplit {var:<name>} dans url, ha_entity_id et ha_data.\n"
+    "- menu, dans un bouton (facultatif) : true le range dans le menu « … » au bout des boutons, 8 au plus ; "
+    "menu_group = titre au-dessus, description = petite ligne dessous.\n"
     "- blocks (facultatif) : message « enrichi », liste de blocs dans l'ordre d'affichage : {\"type\": \"main\"} "
     "(titre et message), {\"type\": \"fields\"}, {\"type\": \"buttons\"}, {\"type\": \"text\", \"text\", "
     "\"image\" ou \"button\" (texte d'un bouton) affiché à droite}, {\"type\": \"images\", \"urls\": [1 à 10]}, "
-    "{\"type\": \"separator\"}. Sans blocks : message classique.\n\n"
+    "{\"type\": \"separator\"}. fold = \"Titre\" sur un bloc le replie sous ce titre (fold_hint : petite ligne, "
+    "fold_open : true pour l'ouvrir d'avance) : pour un détail long. Sans blocks : message classique.\n\n"
     "Variables dans les textes :\n"
     "- {var:nom} : valeur envoyée au moment du déclenchement (POST /api/notify avec "
     "{\"id\": \"<slug>\", \"variables\": {\"nom\": \"...\"}}).\n"

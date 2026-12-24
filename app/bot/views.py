@@ -1,10 +1,8 @@
 """Vues Discord et boutons persistants pour les notifications.
 
-Strategie pour le timeout 15 min des boutons : toutes les Views utilisent
-`timeout=None` et chaque bouton a un `custom_id` stable encodant le type d'action
-et l'ID cible en base. Un handler unique (`PersistentDispatcher`) est enregistre
-au demarrage via `bot.add_view(...)` pour intercepter les clics meme apres
-redemarrage du bot.
+Chaque bouton a un `custom_id` stable encodant le type d'action et l'ID cible en
+base. Un seul routeur (`dispatch_interaction`, branche sur `on_interaction`) recoit
+tous les clics et les reponses aux formulaires, meme apres un redemarrage du bot.
 """
 
 from __future__ import annotations
@@ -15,12 +13,14 @@ import logging
 import discord
 from discord.ui import Button, View
 
+from app.bot import formulaires, rappels
 from app.bot.ha_actions import (
-    call_ha_button, empreinte_action, make_button, resolve_link_url, retrouver_bouton,
+    call_ha_button, empreinte_action, make_button, resolve_link_url, retrouver_bouton, sans_suivi,
 )
 from app.bot.webhooks import WebhookError, call_webhook, load_message_vars
-from app.db.models import HaButton, Notification, NotificationButton
+from app.db.models import FormQuestion, HaButton, Notification, NotificationButton
 from app.db.repositories import LogRepository, NotificationRepository
+from app.ha.client import HomeAssistantError
 
 logger = logging.getLogger(__name__)
 
@@ -41,11 +41,11 @@ logger = logging.getLogger(__name__)
 #     - bp:oui:<message_id>:<suite>   -> « Oui » a la question « Tu es sur ? » ; suite =
 #       l'identifiant du bouton d'origine, sans « bp: » (btn:12:34, cbtn:3:0:ab12cd34…)
 #     - bp:non:0                      -> « Annuler » a cette question
+#     - bp:form:<suite>               -> reponses au formulaire du bouton d'origine
+#       (la aussi, suite = son identifiant sans « bp: »)
 # -----------------------------------------------------------------
 CUSTOM_ID_PREFIX = "bp"
-
-# Re-envois « Snooze » en attente (references gardees jusqu'a la fin de la tache).
-_snooze_tasks: set[asyncio.Task] = set()
+ME_LE_RAPPELER = "Me le rappeler"
 
 
 def _cid_delete(notif_id: int) -> str:
@@ -113,7 +113,7 @@ async def build_notification_buttons(
         systeme.append(
             Button(
                 style=discord.ButtonStyle.secondary,
-                label=f"Snooze {notif.snooze_minutes}min",
+                label=ME_LE_RAPPELER + "…" if notif.snooze_choices else f"Snooze {notif.snooze_minutes}min",
                 emoji="\U0001f514",  # bell
                 custom_id=_cid_preview(900) if is_preview_notif else _cid_snooze(notif.id),
             )
@@ -137,40 +137,36 @@ def vue_classique(actions: dict[int, Button], systeme: list[Button]) -> View:
     view = View(timeout=None)
     for item in (*actions.values(), *systeme):
         view.add_item(item)
-    return view
+    return sans_suivi(view)
 
 
 # -----------------------------------------------------------------
 # Dispatcher persistant
 # -----------------------------------------------------------------
-class PersistentDispatcher(View):
-    """View enregistree une fois au boot pour router tous les clics BotPanel.
-
-    Elle ne contient aucun bouton "en dur" ; elle utilise `interaction_check`
-    sur une vue vide — en pratique, discord.py route par custom_id des qu'on
-    enregistre une view persistante avec un bouton qui a un custom_id et
-    timeout=None. On s'appuie donc sur un routing manuel via on_interaction.
-    """
-
-    def __init__(self) -> None:
-        super().__init__(timeout=None)
-
-
 class Clic:
-    """Un clic sur un bouton d'action, avec ou sans la question « Tu es sur ? ».
+    """Un clic sur un bouton d'action, jusqu'a la reponse.
 
-    Sans question, on repond par un message que seule la personne voit. Avec, sa
-    reponse « Oui » arrive depuis CE message-la : on le reecrit au lieu d'en ajouter
-    un, et le message de la notification est celui note dans l'identifiant.
+    Un bouton peut d'abord demander « Tu es sur ? » ou poser des questions (formulaire) :
+    la suite arrive alors dans une AUTRE interaction, qui repasse par le meme chemin.
+    - « Oui » vient de la question, un message que seule la personne voit : on le reecrit
+      au lieu d'en ajouter un, et le message de la notification est celui note dans
+      l'identifiant ;
+    - les reponses au formulaire viennent du message de la notification.
     """
 
-    def __init__(self, interaction: discord.Interaction, custom_id: str, message_id: str | None = None) -> None:
+    def __init__(self, interaction: discord.Interaction, custom_id: str, message_id: str | None = None,
+                 reponses: dict | None = None) -> None:
         self.interaction = interaction
         self.custom_id = custom_id
+        self.reponses = reponses
         self.confirme = message_id is not None
         if message_id is None and interaction.message:
             message_id = str(interaction.message.id)
         self.message_id = message_id
+
+    def _suite(self, etape: str) -> str:
+        """L'identifiant qui ramene ici apres une question : bp:<etape>:<bouton d'origine>."""
+        return f"{CUSTOM_ID_PREFIX}:{etape}:{self.custom_id.removeprefix(CUSTOM_ID_PREFIX + ':')}"
 
     async def refuser(self, texte: str) -> None:
         """Repond sans rien faire (bouton disparu...)."""
@@ -179,26 +175,36 @@ class Clic:
         else:
             await self.interaction.response.send_message(texte, ephemeral=True)
 
-    async def commencer(self, button: HaButton | NotificationButton | None) -> bool:
-        """Accuse le clic (Discord n'attend que 3 secondes). False : la question
+    async def questionner(self, titre: str, questions: list[FormQuestion]) -> None:
+        await formulaires.ouvrir(self.interaction, titre, self._suite("form"), questions)
+
+    async def commencer(self, button: HaButton | None = None) -> bool:
+        """Accuse le clic (Discord n'attend que 3 secondes). False : une question
         vient d'etre posee, il n'y a rien a executer pour l'instant."""
         if self.confirme:
             await self.interaction.response.edit_message(content="C'est parti…", view=None)
             return True
-        if button is None or not button.confirm:
-            await self.interaction.response.defer(ephemeral=True, thinking=True)
-            return True
+        if button is not None and self.reponses is None:
+            if button.form:
+                await self.questionner(button.label, button.form)
+                return False
+            if button.confirm:
+                await self._demander_confirmation(button)
+                return False
+        await self.interaction.response.defer(ephemeral=True, thinking=True)
+        return True
+
+    async def _demander_confirmation(self, button: HaButton) -> None:
         view = View(timeout=None)
         view.add_item(Button(
             style=discord.ButtonStyle.danger if button.style == "danger" else discord.ButtonStyle.primary,
-            label="Oui", custom_id=f"{CUSTOM_ID_PREFIX}:oui:{self.message_id or 0}:{self.custom_id[3:]}",
+            label="Oui", custom_id=self._suite(f"oui:{self.message_id or 0}"),
         ))
         view.add_item(Button(style=discord.ButtonStyle.secondary, label="Annuler",
                              custom_id=f"{CUSTOM_ID_PREFIX}:non:0"))
         await self.interaction.response.send_message(
-            f"Tu es sûr ? « {button.label} » va être lancé.", view=view, ephemeral=True,
+            f"Tu es sûr ? « {button.label} » va être lancé.", view=sans_suivi(view), ephemeral=True,
         )
-        return False
 
     async def repondre(self, texte: str) -> None:
         if self.confirme:
@@ -208,54 +214,48 @@ class Clic:
 
 
 async def run_button_action(
-    interaction: discord.Interaction,
-    button: HaButton | NotificationButton,
-    *,
-    source: str,
-    source_id: int,
-    source_name: str,
-    message_id: str | None = None,
+    clic: Clic, button: HaButton | NotificationButton, *, source: str, source_id: int, source_name: str,
 ) -> tuple[bool, str, str]:
     """Execute l'action d'un bouton cliquable (HA ou webhook).
 
-    `message_id` : le message Discord qui porte le bouton.
-    Renvoie (succes, detail pour l'historique, reponse ephemere pour Discord).
+    Les {var:...} de l'action prennent les valeurs de l'envoi du message, puis les
+    reponses au formulaire. Renvoie (succes, detail pour l'historique, reponse
+    ephemere pour Discord).
     """
-    if button.action == "webhook":
-        user = interaction.user
-        context = {
-            "source": source,
-            "source_id": source_id,
-            "source_name": source_name,
-            "button": button.label,
-            "user": {"id": str(user.id), "name": str(user)} if user else None,
-            "channel_id": str(interaction.channel_id) if interaction.channel_id else None,
-            "message_id": message_id,
-        }
-        try:
-            answer = await call_webhook(
-                button.url or "",
-                data_json=button.ha_data_json,
-                variables=await load_message_vars(message_id),
-                context=context,
-            )
-        except WebhookError as exc:
-            logger.warning("Bouton webhook « %s » : %s", button.label, exc)
-            return False, f"webhook -> {exc}", f"\u274c Erreur : {exc}"
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("Erreur bouton webhook « %s »", button.label)
-            return False, f"webhook -> {exc}", f"\u274c Erreur : {exc}"
-        return True, "webhook", answer or f"\u2705 {button.label} : c'est fait."
-
     if button.action == "link":  # normalement jamais clique cote bot
         return True, "lien", "Lien."
 
+    reponses = clic.reponses or {}
+    variables = {**await load_message_vars(clic.message_id), **reponses}
+    dits = f" · {formulaires.resume(reponses)}" if reponses else ""
+    cible = "webhook" if button.action == "webhook" else button.ha_service or ""
+    fait = f"\u2705 {button.label} : c'est fait."
     try:
-        await call_ha_button(button)
-    except Exception as exc:  # HomeAssistantError remonte ici
-        logger.error("Erreur appel HA depuis bouton « %s » : %s", button.label, exc)
-        return False, f"{button.ha_service} -> {exc}", f"\u274c Erreur : {exc}"
-    return True, button.ha_service or "", f"\u2705 {button.label} : c'est fait."
+        if button.action == "webhook":
+            interaction = clic.interaction
+            user = interaction.user
+            context = {
+                "source": source,
+                "source_id": source_id,
+                "source_name": source_name,
+                "button": button.label,
+                "user": {"id": str(user.id), "name": str(user)} if user else None,
+                "channel_id": str(interaction.channel_id) if interaction.channel_id else None,
+                "message_id": clic.message_id,
+            }
+            if clic.reponses is not None:
+                context["form"] = reponses
+            fait = await call_webhook(
+                button.url or "", data_json=button.ha_data_json, variables=variables, context=context) or fait
+        else:
+            await call_ha_button(button, variables)
+    except (WebhookError, HomeAssistantError) as exc:
+        logger.warning("Bouton « %s » (%s) : %s", button.label, cible, exc)
+        return False, f"{cible} -> {exc}{dits}", f"\u274c Erreur : {exc}"
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Erreur du bouton « %s » (%s)", button.label, cible)
+        return False, f"{cible} -> {exc}{dits}", f"\u274c Erreur : {exc}"
+    return True, cible + dits, fait
 
 
 async def _log_click(
@@ -306,31 +306,28 @@ async def _handle_delete(interaction: discord.Interaction, notif_id: int) -> Non
         await interaction.followup.send("Impossible de supprimer le message.", ephemeral=True)
 
 
-async def _handle_snooze(interaction: discord.Interaction, notif_id: int) -> None:
-    # Repondre d'abord : Discord n'attend que 3 secondes, et la suppression du
-    # message pouvait les prendre (« Echec de l'interaction » alors que tout allait bien).
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    repo = NotificationRepository()
-    notif = await repo.get_by_id(notif_id)
+async def _handle_snooze(clic: Clic, notif_id: int) -> None:
+    interaction = clic.interaction
+    notif = await NotificationRepository().get_by_id(notif_id)
     if notif is None:
-        await interaction.followup.send("Notification introuvable.", ephemeral=True)
+        await clic.refuser("Notification introuvable.")
+        return
+    if notif.snooze_choices and clic.reponses is None:
+        await clic.questionner(ME_LE_RAPPELER, rappels.questions(notif.snooze_choices))
         return
 
-    delay = max(1, notif.snooze_minutes) * 60
-    # Les {var:...} du message d'origine (ex. nom du film, VM) : le re-envoi les reprend.
-    variables = await load_message_vars(str(interaction.message.id)) if interaction.message else {}
+    # Repondre d'abord : Discord n'attend que 3 secondes, et la suppression du
+    # message pouvait les prendre (« Echec de l'interaction » alors que tout allait bien).
+    await clic.commencer()
+    reponses = clic.reponses or {}
+    quand = await rappels.programmer(
+        notif_id, reponses.get(rappels.QUAND) or str(notif.snooze_minutes),
+        # Les {var:...} du message d'origine (ex. nom du film, VM) : le re-envoi les reprend.
+        await load_message_vars(clic.message_id),
+        discret=rappels.DISCRET in (reponses.get(rappels.OPTIONS) or []),
+    )
 
-    async def _resend() -> None:
-        await asyncio.sleep(delay)
-        from app.bot.notifications import send_notification  # import tardif
-        await send_notification(notif.slug, variables or None, source="snooze")
-
-    # On garde une reference a la tache (sinon Python peut l'oublier en route).
-    task = asyncio.create_task(_resend(), name=f"snooze:{notif.slug}")
-    _snooze_tasks.add(task)
-    task.add_done_callback(_snooze_tasks.discard)
-
-    # Le rappel est lance : on peut retirer le message courant.
+    # Le rappel est note : on peut retirer le message courant.
     try:
         if interaction.message:
             await interaction.message.delete()
@@ -339,12 +336,10 @@ async def _handle_snooze(interaction: discord.Interaction, notif_id: int) -> Non
 
     await _log_click(
         interaction, notif_id=notif_id, slug=notif.slug, kind="snooze",
-        button_label=f"Snooze {notif.snooze_minutes}min",
-        detail=f"Renvoi dans {notif.snooze_minutes} min",
+        button_label=ME_LE_RAPPELER if reponses else f"Snooze {notif.snooze_minutes}min",
+        detail=f"Renvoi {quand}",
     )
-    await interaction.followup.send(
-        f"C'est noté : la notification revient dans {notif.snooze_minutes} min.", ephemeral=True,
-    )
+    await clic.repondre(f"C'est noté : la notification revient {quand}.")
 
 
 async def _handle_custom_button(clic: Clic, notif_id: int, button_id: int) -> None:
@@ -364,9 +359,7 @@ async def _handle_custom_button(clic: Clic, notif_id: int, button_id: int) -> No
     if not await clic.commencer(target):
         return
     ok, detail, reply = await run_button_action(
-        clic.interaction, target, source="notification", source_id=notif_id, source_name=notif.slug,
-        message_id=clic.message_id,
-    )
+        clic, target, source="notification", source_id=notif_id, source_name=notif.slug)
     await _log_click(
         clic.interaction, notif_id=notif_id, slug=notif.slug, kind="button",
         button_label=target.label, detail=detail[:300], success=ok, message_id=clic.message_id,
@@ -389,9 +382,7 @@ async def _handle_command_button(clic: Clic, cmd_id: int, idx: int, empreinte: s
     if not await clic.commencer(target):
         return
     ok, detail, reply = await run_button_action(
-        interaction, target, source="command", source_id=cmd_id, source_name=cmd.name,
-        message_id=clic.message_id,
-    )
+        clic, target, source="command", source_id=cmd_id, source_name=cmd.name)
     await LogRepository().add(
         kind="button", notification_slug=f"/{cmd.name}",
         channel_id=str(interaction.channel_id) if interaction.channel_id else None,
@@ -439,9 +430,7 @@ async def _handle_monitoring_button(
     if target is not None:
         label = target.label
         ok, detail, reply = await run_button_action(
-            interaction, target, source="monitoring", source_id=block_id, source_name=block.name,
-            message_id=clic.message_id,
-        )
+            clic, target, source="monitoring", source_id=block_id, source_name=block.name)
         if not ok:
             await noter(label, detail, False)
             await clic.repondre(reply)
@@ -466,26 +455,30 @@ async def dispatch_interaction(interaction: discord.Interaction) -> bool:
 
     Retourne True si l'interaction a ete prise en charge par BotPanel.
     """
-    if interaction.type != discord.InteractionType.component:
+    if interaction.type not in (discord.InteractionType.component, discord.InteractionType.modal_submit):
         return False
-    custom_id = interaction.data.get("custom_id", "") if interaction.data else ""
+    data = interaction.data or {}
+    custom_id = data.get("custom_id", "")
     if not custom_id.startswith(f"{CUSTOM_ID_PREFIX}:"):
         return False
 
     parts = custom_id.split(":")
     # parts: ["bp", action, notif_id, (button_id)?]
-    message_id = None
-    if parts[1] == "oui" and len(parts) > 4:   # « Oui » : bp:oui:<message>:<bouton d'origine>
-        message_id, parts = parts[2], ["bp", *parts[3:]]
+    message_id = reponses = None
+    if parts[1] in ("oui", "form"):     # suite d'une question : le bouton d'origine est au bout
+        if parts[1] == "oui":           # bp:oui:<message>:<bouton d'origine>
+            message_id, parts = parts[2], ["bp", *parts[3:]]
+        else:                           # bp:form:<bouton d'origine>
+            reponses, parts = formulaires.lire_reponses(data), ["bp", *parts[2:]]
         custom_id = ":".join(parts)
-        if parts[1] not in ("btn", "cbtn", "mbtn"):
+        if len(parts) < 3 or parts[1] not in ("btn", "cbtn", "mbtn", "snz"):
             return False
     if len(parts) < 3:
         return False
     if parts[1] == "non":
         await interaction.response.edit_message(content="Annulé, rien n'a été lancé.", view=None)
         return True
-    clic = Clic(interaction, custom_id, message_id)
+    clic = Clic(interaction, custom_id, message_id, reponses)
     action = parts[1]
     try:
         notif_id = int(parts[2])
@@ -502,7 +495,7 @@ async def dispatch_interaction(interaction: discord.Interaction) -> bool:
         await _handle_delete(interaction, notif_id)
         return True
     if action == "snz":
-        await _handle_snooze(interaction, notif_id)
+        await _handle_snooze(clic, notif_id)
         return True
     if action == "btn" and len(parts) == 4:
         try:
