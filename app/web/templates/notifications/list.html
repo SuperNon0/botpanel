@@ -10,16 +10,29 @@
       <input type="search" id="list-search" data-search="#groups-root" placeholder="Rechercher une notification" aria-label="Rechercher une notification" autocomplete="off">
     </div>
     <span class="card-row-meta" id="notif-count">0 notification</span>
+    <button type="button" class="btn btn-secondary btn-small" id="choisir" title="Modifier plusieurs notifications d'un coup" hidden>Sélectionner</button>
     <a href="/notifications/new#coller" class="btn btn-secondary btn-small" title="Créer une notification en collant sa configuration">Coller une config</a>
   </div>
 </div>
 
+<div class="ent-domain-bar bp-filtres" id="filtres" role="group" aria-label="Filtrer les notifications" hidden>
+  <button type="button" class="ent-chip active" data-f="" aria-pressed="true">Toutes</button>
+  <button type="button" class="ent-chip" data-f="endormies" aria-pressed="false">Rien depuis 3 mois<span class="ent-chip-count" id="nb-endormies"></span></button>
+</div>
+
 <div id="groups-root" data-skeleton="3"></div>
+
+<div class="savebar" id="lot" hidden>
+  <span class="bp-lot-nb" id="lot-nb" aria-live="polite"></span>
+  <button type="button" class="btn btn-secondary" id="lot-fin">Annuler</button>
+  <button type="button" class="btn btn-primary" id="lot-modifier">Modifier</button>
+</div>
 
 <a href="/notifications/new" class="fab" title="Nouvelle notification"><span class="fab-plus" aria-hidden="true">+</span><span>Nouveau</span></a>
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ statique('js/lot.js') }}"></script>
 <script>
 const GROUPES = "bp_notif_groups_closed";
 
@@ -36,14 +49,17 @@ function rowHtml(n) {
   const nb = n.buttons.length;
   const boutons = [nb ? `${nb} bouton${nb > 1 ? "s" : ""}` : "", n.snooze_button ? "Snooze" : "",
     n.delete_button ? "Supprimer" : ""].filter(Boolean).join(" + ");
+  const signe = n.importance === "important" ? ' <span class="tag tag-orange">Important</span>'
+    : n.importance === "discret" ? ' <span class="tag tag-muted">Discret</span>' : "";
   return `
-    <div class="card-row" id="r-${n.id}">
+    <div class="card-row" id="r-${n.id}" data-id="${n.id}">
       <div>
-        <div><strong>${esc(n.title)}</strong></div>
+        <div><strong>${esc(n.title)}</strong>${signe}</div>
         <div class="card-row-meta">
           <code>${esc(n.slug)}</code>
           ${boutons ? `&nbsp;&middot;&nbsp; ${boutons}` : ""}
         </div>
+        <div class="card-row-meta" data-vie="${n.id}">${vieHtml(vies[n.id])}</div>
       </div>
       <div class="row-actions">
         <button type="button" class="btn btn-purple btn-small" data-test="${n.id}" title="Envoyer un essai sur Discord">Tester</button>
@@ -55,11 +71,15 @@ function rowHtml(n) {
 
 const root = document.getElementById("groups-root");
 let _notifs = [];
+let vies = {};       // id → { envois, clics, echecs, dernier_envoi, endormie… }
+let filtre = "";
 
 function dessiner(notifs) {
   _notifs = notifs;
+  document.getElementById("choisir").hidden = notifs.length < 2 || lot.actif();
+  if (filtre) notifs = notifs.filter(n => (vies[n.id] || {}).endormie);
   document.getElementById("notif-count").textContent = `${notifs.length} notification${notifs.length > 1 ? "s" : ""}`;
-  if (!notifs.length) {
+  if (!_notifs.length) {
     root.innerHTML = `<div class="card">` + emptyBox(ICONS.bell, "Aucune notification",
       "Crée ta première notification pour l'envoyer sur Discord (déclenchée par Home Assistant ou Proxmox).",
       '<a class="btn btn-primary btn-small" href="/notifications/new">+ Nouvelle notification</a>') + `</div>`;
@@ -71,9 +91,35 @@ function dessiner(notifs) {
     ouvertsAvant = null;
   }
   renderGroupedList(root, notifs, groupeDe, rowHtml, GROUPES);
+  lot.redessine();
 }
 
 const charger = () => chargerListe(root, "/notifications", dessiner);
+
+// Dernier envoi, clics, échecs : arrivent à part, la liste n'attend pas.
+function montrerVies(d) {
+  vies = d;
+  const nb = Object.values(d).filter(v => v.endormie).length;
+  document.getElementById("nb-endormies").textContent = nb;
+  document.getElementById("filtres").hidden = !nb;
+  if (filtre) { if (!nb) filtrer(""); else dessiner(_notifs); return; }
+  root.querySelectorAll("[data-vie]").forEach(el => { el.innerHTML = vieHtml(d[el.dataset.vie]); });
+}
+
+function filtrer(f) {
+  filtre = f;
+  document.querySelectorAll("#filtres [data-f]").forEach(b => {
+    b.classList.toggle("active", b.dataset.f === f);
+    b.setAttribute("aria-pressed", String(b.dataset.f === f));
+  });
+  dessiner(_notifs);
+}
+document.getElementById("filtres").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-f]");
+  if (b && b.dataset.f !== filtre) filtrer(b.dataset.f);
+});
+
+const lot = modifierPlusieurs({ root, notifs: () => _notifs, groupeDe, recharger: () => charger() });
 
 root.addEventListener("click", (e) => {
   const t = e.target.closest("[data-test],[data-dup],[data-del]");
@@ -101,5 +147,6 @@ root.addEventListener("click", (e) => {
 });
 
 charger();
+API.voir("/notifications/stats", montrerVies).catch(() => { /* la liste reste, sans ces chiffres */ });
 </script>
 {% endblock %}

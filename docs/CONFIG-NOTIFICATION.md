@@ -28,6 +28,9 @@ l'éditeur se remplit ; on relit et on clique **Enregistrer**.
   Assistant et les sites l'appellent déjà).
 - Les clés internes de l'API sont aussi lues (`thread_mode`, `group_name`,
   `value_template`, `ha_data_json`, couleur en entier).
+- `importance` = `discret`, `normal` ou `important` (`silent`, `high`, `urgent` sont
+  compris) ; une valeur inconnue donne `normal`, et c'est dit. `confirm: true` sur un
+  bouton pose la question « Tu es sûr ? » au clic.
 - Bouton incomplet (ex. action `ha` sans `ha_service`) : écarté. Salon introuvable,
   titre manquant… : la feuille liste les points « à vérifier ».
 - Rien n'est enregistré par le collage (`POST /api/notifications/config/lire`
@@ -47,11 +50,12 @@ Clés (seuls title et message sont obligatoires) :
 - color : couleur hex "#rrggbb" de la barre de l'embed.
 - channel : nom du salon Discord (ou channel_id si tu connais l'id).
 - destination : "channel" (directement dans le salon), "thread" (dans un fil du salon texte) ou "forum" (dans un post d'un salon forum) ; thread_name = nom du fil ou du post (obligatoire pour thread et forum, le post est créé s'il n'existe pas).
+- importance : "discret" (arrive sans sonner), "normal" ou "important" (mentionne la personne : à garder pour ce qui demande d'agir tout de suite).
 - mention : "@everyone", "@here", "<@&ID_ROLE>" ou "<@ID_USER>" (facultatif).
 - footer, show_timestamp (true/false), icon_url (petite image), image_url (grande image), list_group (rangement dans BotPanel).
 - fields : liste de {name, value, inline} affichés en grille.
 - delete_button, snooze_button (true/false), snooze_minutes.
-- buttons : liste de boutons {label, action, style, emoji} ; action = "link" (url à ouvrir), "webhook" (url appelée en POST au clic) ou "ha" (ha_service, ha_entity_id, ha_data = objet) ; style = primary, secondary, success ou danger.
+- buttons : liste de boutons {label, action, style, emoji} ; action = "link" (url à ouvrir), "webhook" (url appelée en POST au clic) ou "ha" (ha_service, ha_entity_id, ha_data = objet) ; style = primary, secondary, success ou danger ; confirm = true demande « Tu es sûr ? » au clic, pour une action risquée (éteindre, redémarrer, ouvrir).
 
 Variables dans les textes :
 - {var:nom} : valeur envoyée au moment du déclenchement (POST /api/notify avec {"id": "<slug>", "variables": {"nom": "..."}}).
@@ -100,6 +104,7 @@ Exemple :
       "label": "Éteindre le NAS",
       "action": "ha",
       "style": "danger",
+      "confirm": true,
       "ha_service": "switch.turn_off",
       "ha_entity_id": "switch.nas"
     }

@@ -18,7 +18,11 @@ logger = logging.getLogger(__name__)
 
 
 class HomeAssistantError(Exception):
-    """Erreur generique remontee par le client HA."""
+    """Erreur generique remontee par le client HA. `statut` : code HTTP, 0 sans reponse."""
+
+    def __init__(self, message: str = "", statut: int = 0) -> None:
+        super().__init__(message)
+        self.statut = statut
 
 
 class HomeAssistantClient:
@@ -78,7 +82,7 @@ class HomeAssistantClient:
                 response.status_code, method, url, response.text,
             )
             raise HomeAssistantError(
-                f"HA {response.status_code}: {response.text[:200]}"
+                f"HA {response.status_code}: {response.text[:200]}", response.status_code
             )
 
         if response.status_code == 204 or not response.content:
@@ -90,16 +94,28 @@ class HomeAssistantClient:
 
     # ---------- endpoints haut niveau ----------
     async def ping(self) -> bool:
-        """Verifie que l'API HA repond (GET /api/). Resultat garde 10 s."""
-        cached = self._cache_get("ping")
+        """Verifie que l'API HA repond."""
+        return not await self.probleme()
+
+    async def probleme(self) -> str:
+        """Ce qui ne va pas avec Home Assistant, en francais simple ; vide s'il repond
+        (GET /api/). Resultat garde 10 s."""
+        cached = self._cache_get("probleme")
         if cached is not None:
             return cached
+        texte = ""
         try:
             await self._request("GET", "/api/")
-            ok = True
-        except HomeAssistantError:
-            ok = False
-        return self._cache_set("ping", ok, 10)
+        except HomeAssistantError as exc:
+            if exc.statut in (401, 403):
+                texte = "Il refuse la clé de BotPanel (jeton d'accès à refaire)."
+            elif exc.statut:
+                texte = f"Il répond avec une erreur ({exc.statut})."
+            elif isinstance(exc.__cause__, httpx.TimeoutException):
+                texte = "Il ne répond pas (délai dépassé)."
+            else:
+                texte = "Il est injoignable."
+        return self._cache_set("probleme", texte, 10)
 
     async def get_states(self) -> list[dict[str, Any]]:
         """Retourne l'etat de toutes les entites."""

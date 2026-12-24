@@ -3,7 +3,10 @@
 
 {% block content %}
 <div class="page-header">
-  <h2><span id="page-title">Nouvelle notification</span><button type="button" class="help-dot" data-help="notif_intro">?</button></h2>
+  <div>
+    <h2><span id="page-title">Nouvelle notification</span><button type="button" class="help-dot" data-help="notif_intro">?</button></h2>
+    <div class="card-row-meta" id="vie"></div>
+  </div>
   <div class="bp-entete-actions">
     <button type="button" class="btn btn-secondary" id="btn-coller-config" title="Coller une configuration complète">Coller une config</button>
     <a href="/notifications{% if notif_id %}#r-{{ notif_id }}{% endif %}" class="btn btn-secondary">Retour</a>
@@ -44,7 +47,7 @@
       <div class="form-group">
         <label class="form-label">Nom du fil</label>
         <input class="form-input" id="f-group-thread" list="thread-name-list"
-               maxlength="64" placeholder="Porte d'entrée, Alarme…">
+               maxlength="100" placeholder="Porte d'entrée, Alarme…">
         <datalist id="thread-name-list"></datalist>
         <div class="form-hint">Les notifications qui ont ce nom vont dans le même fil.</div>
       </div>
@@ -57,16 +60,35 @@
         <select class="form-select" id="forum-channel-select">
           <option value="">— choisir un forum —</option>
         </select>
-              </div>
-      <div class="form-group" id="forum-post-wrap" style="display:none;">
-        <label class="form-label">Post du forum</label>
-        <select class="form-select" id="forum-post-select">
-          <option value="__new__">+ Nouveau post…</option>
-        </select>
       </div>
-      <div class="form-group" id="new-post-wrap" style="display:none;">
-        <label class="form-label">Nom du nouveau post</label>
-        <input class="form-input" id="f-group-forum-new" maxlength="64" placeholder="Alertes porte">
+      <div class="form-group" id="forum-post-wrap" style="display:none;">
+        <label class="form-label" for="f-post">Post du forum<button type="button" class="help-dot" data-help="forum_post">?</button></label>
+        <input class="form-input" id="f-post" maxlength="100" placeholder="Cherche un post, ou écris un nouveau nom">
+        <div class="form-hint" id="post-etat"></div>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <span class="form-label">Importance<button type="button" class="help-dot" data-help="importance">?</button></span>
+      <div class="seg" id="importance">
+        <button type="button" data-v="discret">Discret</button>
+        <button type="button" data-v="normal">Normal</button>
+        <button type="button" data-v="important">Important</button>
+      </div>
+      <div class="form-hint" id="importance-dit"></div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="f-mention-type">Qui est mentionné</label>
+      <div class="bp-cote">
+        <select class="form-select" id="f-mention-type">
+          <option value="none">Personne</option>
+          <option value="everyone">@everyone</option>
+          <option value="here">@here</option>
+          <option value="role">Un rôle (son ID)</option>
+          <option value="user">Une personne (son ID)</option>
+        </select>
+        <input class="form-input" id="f-mention-id" placeholder="123456789012345678" inputmode="numeric" hidden>
       </div>
     </div>
 
@@ -178,22 +200,6 @@
     <div class="form-group" id="snooze-wrap" hidden>
       <label class="form-label">Durée du Snooze (minutes)</label>
       <input class="form-input" name="snooze_minutes" type="number" min="1" value="15" inputmode="numeric">
-    </div>
-
-    <div class="form-group" style="margin-top: 1rem;">
-      <label class="form-label">Mention Discord</label>
-      <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-        <select class="form-select" id="f-mention-type" style="flex:0 0 200px;">
-          <option value="none">Aucune</option>
-          <option value="everyone">@everyone</option>
-          <option value="here">@here</option>
-          <option value="role">ID de rôle</option>
-          <option value="user">ID d'utilisateur</option>
-        </select>
-        <input class="form-input" id="f-mention-id" placeholder="123456789012345678"
-               inputmode="numeric" style="flex:1; min-width:160px; display:none;">
-      </div>
-      <div class="form-hint">Placée hors de la carte : la personne est vraiment prévenue.</div>
     </div>
 
     <h3 style="margin-top: 1.3rem;">Boutons d'action</h3>
@@ -581,9 +587,10 @@ async function fillForm(n) {
   refreshResolved();
 
   restoreMention(n.mention || null);
+  importance.mettre(n.importance || "normal");
 
   // Groupe site (independant) : fallback sur group_name pour les notifs existantes
-  document.getElementById("f-list-group").value = n.list_group || n.group_name || "";
+  document.getElementById("f-list-group").value = n.list_group || (n.group_name || "").slice(0, 64);
 
   const mode = n.thread_mode || "none";
   document.getElementById("f-thread-mode").value = mode;
@@ -593,7 +600,7 @@ async function fillForm(n) {
     document.getElementById("f-group-thread").value = n.group_name || "";
   } else if (mode === "forum") {
     montrerForum(n.channel_id);
-    await loadForumPosts(n.channel_id, n.group_name || "");
+    loadForumPosts(n.channel_id, n.group_name);
   } else {
     const sel = document.getElementById("channel-select");
     if (sel) sel.value = [...sel.options].some(o => o.value === n.channel_id) ? n.channel_id : "";
@@ -622,6 +629,7 @@ function buildPayload() {
     group_name: getGroupName(),
     list_group: document.getElementById("f-list-group").value.trim() || null,
     mention: getMentionValue(),
+    importance: importance.lire(),
     buttons: cleanHaButtons(buttons, true).map((b, i) => ({ ...b, position: i })),
     fields: fields.map((f, i) => ({
       position: i,
@@ -642,7 +650,7 @@ function pretAEnvoyer() {
   else if (mode === "forum" && !getGroupName()) souci = "Choisis ou nomme un post du forum.";
   else if (mode === "thread" && !getGroupName()) souci = "Donne un nom au fil.";
   else if (["role", "user"].includes(typeMention) && !/^\d{5,32}$/.test(document.getElementById("f-mention-id").value.trim()))
-    souci = "Colle l'ID à mentionner, ou choisis « Aucune » dans Mention Discord.";
+    souci = "Colle l'ID à mentionner, ou choisis la première ligne de « Qui est mentionné ».";
   if (souci) { toast(souci, "error"); return false; }
   return boutonsPrets(buttons, builder);
 }
@@ -693,11 +701,23 @@ function bindGroupDatalist() {
 }
 
 // ============================================================
-// Mention Discord
+// Importance et mention
 // ============================================================
+const IMPORTANCES = {
+  discret: "Le message arrive sans sonner.",
+  normal: "Ça sonne selon les réglages Discord du salon.",
+  important: "La personne est mentionnée : ça sonne même si le salon est en sourdine.",
+};
+const importance = segments(document.getElementById("importance"), (v) => {
+  document.getElementById("importance-dit").textContent = IMPORTANCES[v];
+  // Important sans choix : BotPanel mentionne le propriétaire du serveur.
+  document.querySelector('#f-mention-type option[value="none"]').textContent =
+    v === "important" ? "Moi (propriétaire du serveur)" : "Personne";
+});
+importance.mettre("normal");
+
 document.getElementById("f-mention-type").addEventListener("change", function() {
-  const needId = this.value === "role" || this.value === "user";
-  document.getElementById("f-mention-id").style.display = needId ? "" : "none";
+  document.getElementById("f-mention-id").hidden = !["role", "user"].includes(this.value);
 });
 
 function getMentionValue() {
@@ -714,20 +734,20 @@ function getMentionValue() {
 function restoreMention(mention) {
   const typeEl = document.getElementById("f-mention-type");
   const idEl   = document.getElementById("f-mention-id");
-  idEl.style.display = "none";
+  idEl.hidden = true;
   if (!mention) { typeEl.value = "none"; return; }
   if (mention === "@everyone") { typeEl.value = "everyone"; return; }
   if (mention === "@here")     { typeEl.value = "here";     return; }
   if (mention.startsWith("<@&")) {
     typeEl.value = "role";
     idEl.value = mention.replace(/^<@&/, "").replace(/>$/, "");
-    idEl.style.display = "";
+    idEl.hidden = false;
     return;
   }
   if (mention.startsWith("<@")) {
     typeEl.value = "user";
     idEl.value = mention.replace(/^<@/, "").replace(/>$/, "");
-    idEl.style.display = "";
+    idEl.hidden = false;
     return;
   }
   typeEl.value = "none";
@@ -778,48 +798,45 @@ async function choisirNouveauForum(salon) {
   updateThreadModeUI("forum");
   document.getElementById("forum-channel-select").value = salon.id;
   document.getElementById("f-channel-id").value = salon.id;
-  await loadForumPosts(salon.id);
+  loadForumPosts(salon.id, "");
 }
 
-// Liste les posts du forum. `voulu` : post à sélectionner (celui de la notification),
-// proposé tout de suite, même s'il est rangé (archivé) ou pas encore créé sur Discord.
+// Le post se cherche et s'écrit dans le même champ : un nom connu (même rangé par
+// Discord) est repris, un autre crée un post au premier envoi.
+const champPost = document.getElementById("f-post");
+let postsConnus = Promise.resolve([]);   // posts du forum choisi ; null si la lecture a échoué
 let demandePosts = 0;
-async function loadForumPosts(channelId, voulu) {
-  const postSel = document.getElementById("forum-post-select");
-  const wrap    = document.getElementById("forum-post-wrap");
-  const n = ++demandePosts;
-  wrap.style.display = channelId ? "" : "none";
-  const dessiner = (posts) => {
-    postSel.innerHTML = '<option value="__new__">+ Nouveau post…</option>';
-    const ajouter = (id, nom, texte) => {
-      const opt = new Option(texte, id);
-      opt.dataset.name = nom;
-      postSel.add(opt);
-      return opt;
-    };
-    let choisi = null;
-    posts.forEach(p => {
-      const opt = ajouter(p.id, p.name, p.name + (p.message_count ? ` (${p.message_count} messages)` : ""));
-      if (p.name === voulu) choisi = opt;
-    });
-    if (voulu && !choisi) choisi = ajouter("__actuel__", voulu, voulu);
-    postSel.value = choisi ? choisi.value : "__new__";
-    updateNewPostWrap();
-  };
-  dessiner([]);
-  if (!channelId) return;
-  const posts = await API.get(`/discord/forum-posts?channel_id=${encodeURIComponent(channelId)}`).catch(() => []);
-  if (n !== demandePosts) return;             // un autre forum a été choisi entre-temps
-  const choix = postSel.options[postSel.selectedIndex];
-  voulu = (choix && choix.dataset.name) || "";  // la personne a pu changer d'avis pendant l'attente
-  dessiner(posts);
+
+attacherSuggestions(champPost, async () => (await postsConnus) || [], {
+  texte: p => p.name, valeur: p => p.name, tout: true,
+  note: p => [p.message_count ? `${p.message_count} message${p.message_count > 1 ? "s" : ""}` : "",
+    p.archived ? "rangé" : ""].filter(Boolean).join(", "),
+});
+
+function loadForumPosts(channelId, nom) {
+  document.getElementById("forum-post-wrap").style.display = channelId ? "" : "none";
+  champPost.value = nom || "";
+  demandePosts++;
+  postsConnus = channelId
+    ? API.get(`/discord/forum-posts?channel_id=${encodeURIComponent(channelId)}`).catch(() => null)
+    : Promise.resolve([]);
+  return direPost();
 }
 
-function updateNewPostWrap() {
-  const postSel = document.getElementById("forum-post-select");
-  const newWrap = document.getElementById("new-post-wrap");
-  newWrap.style.display = postSel.value === "__new__" ? "" : "none";
+async function direPost() {
+  const etat = document.getElementById("post-etat");
+  const n = demandePosts;
+  etat.textContent = "Lecture des posts…";
+  const posts = await postsConnus;
+  if (n !== demandePosts) return;             // un autre forum a été choisi entre-temps
+  const nom = champPost.value.trim();
+  const p = (posts || []).find(x => x.name === nom);
+  etat.textContent = !nom ? "" : !posts ? "Posts illisibles pour l'instant : ce nom sera repris ou créé à l'envoi."
+    : !p ? "Nouveau post, créé au premier envoi."
+    : p.archived ? "Post rangé par Discord : le prochain envoi le rouvre." : "Post existant.";
 }
+champPost.addEventListener("input", direPost);
+champPost.addEventListener("change", direPost);
 
 document.getElementById("forum-channel-select").addEventListener("change", async function() {
   if (this.value === NOUVEAU_SALON) {
@@ -830,26 +847,16 @@ document.getElementById("forum-channel-select").addEventListener("change", async
     return;
   }
   document.getElementById("f-channel-id").value = this.value;
-  await loadForumPosts(this.value);
+  loadForumPosts(this.value, champPost.value.trim());
 });
-
-document.getElementById("forum-post-select").addEventListener("change", updateNewPostWrap);
 
 // Renvoie le nom du fil / post Discord selon le mode (group_name)
 function getGroupName() {
   const mode = document.getElementById("f-thread-mode").value;
   if (mode === "thread") return document.getElementById("f-group-thread").value.trim() || null;
-  if (mode === "forum") {
-    const postSel = document.getElementById("forum-post-select");
-    if (postSel.value === "__new__") {
-      return document.getElementById("f-group-forum-new").value.trim() || null;
-    }
-    const opt = postSel.options[postSel.selectedIndex];
-    return opt ? opt.dataset.name || null : null;
-  }
+  if (mode === "forum") return champPost.value.trim() || null;
   return null;
 }
-
 
 // ============================================================
 // Coller une configuration complète (format botpanel-notification/1)
@@ -951,8 +958,11 @@ async function boot() {
     { genres: ["text", "announcement", "forum"], onForum: choisirNouveauForum });
   loadForumChannels();
   bindGroupDatalist();
-  if (NOTIF_ID) await loadExisting();
-  else { btnBuilder.render(); renderFields(); refreshResolved(); }
+  if (NOTIF_ID) {
+    API.voir("/notifications/stats", (d) => { document.getElementById("vie").innerHTML = vieHtml(d[NOTIF_ID]); })
+      .catch(() => { /* une ligne en moins */ });
+    await loadExisting();
+  } else { btnBuilder.render(); renderFields(); refreshResolved(); }
   if (detectProxmox()) setProxmoxMode(true);  // mode Proxmox auto si variables présentes
   if (location.hash === "#coller") ouvrirColler();  // depuis la liste : « Coller une config »
 }

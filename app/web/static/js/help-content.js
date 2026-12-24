@@ -38,6 +38,27 @@ window.BP_HELP["list_group"] = {
     '<div class="hbox hbox-warn"><b>Aucun rapport avec Discord</b> : ça ne change pas où le message est envoyé.</div>',
 };
 
+window.BP_HELP["importance"] = {
+  title: "Importance",
+  html:
+    '<ul>' +
+    '<li><b>Discret</b> : le message arrive sans son ni alerte (la fonction « message silencieux » de Discord).</li>' +
+    '<li><b>Normal</b> : Discord fait comme tu as réglé le salon.</li>' +
+    '<li><b>Important</b> : tu es mentionné, donc ça sonne même si le salon est en sourdine.</li>' +
+    '</ul>' +
+    '<div class="hbox hbox-info">Dans un forum, le premier message d\'un <b>nouveau</b> post suit toujours les réglages du forum. Les suivants sont bien discrets.</div>',
+};
+
+window.BP_HELP["forum_post"] = {
+  title: "Post du forum",
+  html:
+    '<p>Clique dans le champ pour voir les posts du forum, et tape quelques lettres pour chercher.</p>' +
+    '<ul>' +
+    '<li>Un post <b>rangé</b> est un post que Discord a archivé parce qu\'il était calme : le prochain envoi le rouvre.</li>' +
+    '<li>Un nom qui n\'existe pas encore crée un nouveau post au premier envoi.</li>' +
+    '</ul>',
+};
+
 window.BP_HELP["placeholders"] = {
   title: "Valeurs dynamiques (placeholders)",
   html:
@@ -61,6 +82,7 @@ window.BP_HELP["buttons"] = {
     '<li><b>Lien</b> : ouvre une page (ex. la recette reçue). Gris dans Discord, c\'est imposé.</li>' +
     '<li><b>Webhook</b> : BotPanel appelle une adresse de ton site, qui fait l\'action.</li>' +
     '</ul>' +
+    '<p><b>Demander « Tu es sûr ? »</b> : au clic, une question que toi seul vois. Rien ne se passe avant « Oui ». Pratique pour le garage, l\'alarme ou un redémarrage.</p>' +
     '<div class="hbox hbox-info">Les boutons survivent au redémarrage du bot (identifiants persistants).</div>',
 };
 

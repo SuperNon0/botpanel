@@ -104,8 +104,15 @@ root.addEventListener("click", (e) => {
   occupe(t, async () => {
     if (t.dataset.toggle) {
       const { id, message_id, message_channel_id, ...payload } = b;
-      await API.put(`/monitoring/${id}`, { ...payload, enabled: !b.enabled });
-      toast(b.enabled ? "Bloc arrêté." : "Bloc actif : le message Discord arrive.");
+      let effacer = false;
+      if (b.enabled && message_id) {
+        const rep = await effacerAussiLeMessage(`Arrêter le bloc « ${b.name} » ?`, { ok: "Arrêter" });
+        if (!rep) return;
+        effacer = rep.coche;
+      }
+      const apres = await API.put(`/monitoring/${id}?effacer_message=${effacer}`, { ...payload, enabled: !b.enabled });
+      if (effacer && apres.message_id) toast("Bloc arrêté, mais son message n'a pas pu être effacé.", "error");
+      else toast(b.enabled ? "Bloc arrêté." : "Bloc actif : le message Discord arrive.");
       await charger();
     } else if (t.dataset.push) {
       try {
@@ -116,9 +123,14 @@ root.addEventListener("click", (e) => {
       const copie = await API.post(`/monitoring/${b.id}/duplicate`);
       allerAvec("Bloc cloné, arrêté pour l'instant.", `/monitoring/${copie.id}`);
     } else if (t.dataset.del) {
-      if (!await confirmBox(`Supprimer le bloc « ${b.name} » ?`)) return;
-      await API.del(`/monitoring/${b.id}`);
-      toast("Bloc supprimé.");
+      const question = `Supprimer le bloc « ${b.name} » ?`;
+      const rep = b.message_id
+        ? await effacerAussiLeMessage(question, { ok: "Supprimer", danger: true })
+        : { coche: false, ok: await confirmBox(question) };
+      if (!rep || rep.ok === false) return;
+      const r = await API.del(`/monitoring/${b.id}?effacer_message=${rep.coche}`);
+      if (r.message_efface === false) toast("Bloc supprimé, mais son message est resté sur Discord : efface-le à la main.", "error");
+      else toast("Bloc supprimé.");
       await charger();
     }
   });

@@ -174,6 +174,12 @@ input[type="color"] {
 input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 8px; }
 
+/* Deux champs sur une ligne quand il y a la place (choix + précision). */
+.bp-cote { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; }
+.bp-cote > .form-select, .bp-cote > .form-input { flex: 1 1 200px; width: auto; min-width: 0; }
+.bp-cote > .swatches { margin-top: 0; }
+.bp-case { margin-top: 12px; }
+
 /* Autocomplétion des entités HA */
 .autocomplete { position: relative; }
 .autocomplete-results {
@@ -214,7 +220,9 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 8px; }
 .btn-action-pick { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .ha-btn-adv { margin-top: 10px; }
 .ha-btn-adv > summary { cursor: pointer; font-size: 13px; color: var(--soft); margin-bottom: 6px; }
-.ha-btn-tools { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; flex-wrap: wrap; }
+.ha-btn-tools { display: flex; gap: 6px; justify-content: flex-end; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.bp-question { margin-right: auto; font-size: 13.5px; }
+@media (max-width: 480px) { .ha-btn-tools .bp-question { flex: 1 1 100%; } }
 
 /* Pastilles de couleur des messages Discord (presets) */
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -317,6 +325,29 @@ form.is-dirty .savebar .dirty-flag { display: inline; }
 #groups-root .group-list .card-row.bp-ici { animation: bp-ici 2.4s var(--ease); }
 @keyframes bp-ici { 0%, 40% { border-color: var(--accent); box-shadow: 0 0 0 3px var(--acc-dim); } }
 .group-hidden, .row-hidden { display: none !important; }
+
+/* Modifier plusieurs notifications : la liste devient un choix, une coche par ligne. */
+#groups-root.bp-choix .row-actions { display: none; }
+#groups-root.bp-choix .card-row {
+  flex-direction: row; justify-content: flex-start; align-items: flex-start; gap: 12px; cursor: pointer; user-select: none;
+}
+#groups-root.bp-choix .card-row::before {
+  content: ""; flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 6px; border: 2px solid var(--line2);
+  background: var(--surface); transition: background-color .12s, border-color .12s;
+}
+#groups-root.bp-choix .card-row.bp-pris { border-color: var(--acc-line); background: var(--acc-dim); }
+#groups-root.bp-choix .card-row.bp-pris::before { border-color: var(--accent); background: var(--accent); }
+#groups-root.bp-choix .card-row.bp-pris::after {
+  content: ""; position: absolute; width: 5px; height: 9px; margin: 4px 0 0 7px;
+  border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.group-card .bp-tout { font-family: var(--f-body); }
+.bp-lot-nb { margin-right: auto; padding-left: 8px; font-size: 14px; color: var(--text); }
+.bp-lot .form-select, .bp-lot .form-input { margin-bottom: 14px; }
+.bp-lot .bp-cote { margin-bottom: 14px; }
+.bp-rien { margin: 12px 0 0; font-size: 14px; color: var(--danger); }
+.bp-resume { max-height: 46vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.bp-pastille { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--line2); vertical-align: -1px; }
 
 /* Interrupteur ON/OFF compact (listes) */
 .mini-toggle { cursor: pointer; border: 0; font-family: var(--f-mono); position: relative; }

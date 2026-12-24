@@ -11,9 +11,16 @@ from app.db.models import (
     NotificationButton,
     NotificationField,
     NotificationIn,
+    NotificationStats,
 )
 
 logger = logging.getLogger(__name__)
+
+# Une notification qui n'est pas partie depuis ce temps est « endormie ».
+JOURS_ENDORMIE = 90
+
+# Ce qu'une modification de plusieurs notifications peut changer (`update_lot`).
+CHAMPS_LOT = ("channel_id", "thread_mode", "group_name", "color", "list_group", "importance")
 
 
 class NotificationRepository:
@@ -55,8 +62,8 @@ class NotificationRepository:
                 INSERT INTO notifications (
                     slug, channel_id, title, message, color, icon_url, footer,
                     show_timestamp, delete_button, snooze_button, snooze_minutes,
-                    group_name, thread_mode, mention, list_group, image_url
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    group_name, thread_mode, mention, list_group, image_url, importance
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     payload.slug, payload.channel_id, payload.title, payload.message,
@@ -65,7 +72,7 @@ class NotificationRepository:
                     int(payload.snooze_button), payload.snooze_minutes,
                     payload.group_name or None, payload.thread_mode,
                     payload.mention or None, payload.list_group or None,
-                    payload.image_url or None,
+                    payload.image_url or None, payload.importance,
                 ),
             )
             notif_id = cursor.lastrowid
@@ -85,7 +92,7 @@ class NotificationRepository:
                     icon_url = ?, footer = ?, show_timestamp = ?, delete_button = ?,
                     snooze_button = ?, snooze_minutes = ?, group_name = ?,
                     thread_mode = ?, mention = ?, list_group = ?, image_url = ?,
-                    updated_at = datetime('now')
+                    importance = ?, updated_at = datetime('now')
                 WHERE id = ?
                 """,
                 (
@@ -95,7 +102,7 @@ class NotificationRepository:
                     int(payload.snooze_button), payload.snooze_minutes,
                     payload.group_name or None, payload.thread_mode,
                     payload.mention or None, payload.list_group or None,
-                    payload.image_url or None, notif_id,
+                    payload.image_url or None, payload.importance, notif_id,
                 ),
             )
             if cursor.rowcount == 0:
@@ -104,6 +111,43 @@ class NotificationRepository:
             await self._replace_fields(db, notif_id, payload.fields)
             await db.commit()
         return await self.get_by_id(notif_id)
+
+    async def update_lot(self, changements: dict[int, dict]) -> int:
+        """Change quelques champs de plusieurs notifications, tout ou rien.
+
+        `changements` : {id: {champ: valeur}}, champs parmi `CHAMPS_LOT`. Les textes,
+        boutons et champs de l'embed ne sont pas touches.
+        """
+        n = 0
+        async with get_connection() as db:
+            for notif_id, champs in changements.items():
+                if inconnus := set(champs) - set(CHAMPS_LOT):
+                    raise ValueError(f"Champs non modifiables en lot : {sorted(inconnus)}")
+                if not champs:
+                    continue
+                cursor = await db.execute(
+                    f"UPDATE notifications SET {', '.join(f'{c} = ?' for c in champs)}, "
+                    "updated_at = datetime('now') WHERE id = ?",
+                    (*champs.values(), notif_id),
+                )
+                n += cursor.rowcount
+            await db.commit()
+        return n
+
+    async def stats(self, notif_id: int | None = None) -> dict[int, NotificationStats]:
+        """La vie de chaque notification (toutes, ou une seule)."""
+        async with get_connection() as db:
+            rows = await db.execute_fetchall(
+                f"""
+                SELECT n.id, COALESCE(s.envois, 0) AS envois, COALESCE(s.echecs, 0) AS echecs,
+                       COALESCE(s.clics, 0) AS clics, s.dernier_envoi, s.dernier_echec, s.dernier_clic,
+                       COALESCE(s.dernier_envoi, n.created_at) < datetime('now', ?) AS endormie
+                FROM notifications n LEFT JOIN notification_stats s ON s.notification_id = n.id
+                {"" if notif_id is None else "WHERE n.id = ?"}
+                """,
+                (f"-{JOURS_ENDORMIE} days",) + (() if notif_id is None else (notif_id,)),
+            )
+        return {r["id"]: NotificationStats(**{k: r[k] for k in r.keys() if k != "id"}) for r in rows}
 
     async def delete(self, notif_id: int) -> bool:
         async with get_connection() as db:
@@ -119,7 +163,7 @@ class NotificationRepository:
         rows = await db.execute_fetchall(
             f"""
             SELECT notification_id, id, position, label, style, emoji, action, url,
-                   ha_service, ha_entity_id, ha_data_json
+                   ha_service, ha_entity_id, ha_data_json, confirm
             FROM notification_buttons
             {"" if notif_id is None else "WHERE notification_id = ?"}
             ORDER BY position, id
@@ -214,14 +258,15 @@ class NotificationRepository:
             valeurs = (
                 idx, btn.label, btn.style, btn.emoji,
                 btn.ha_service or "", btn.ha_entity_id, btn.ha_data_json,
-                btn.action, btn.url,
+                btn.action, btn.url, int(btn.confirm),
             )
             if cibles[idx] is not None:
                 await db.execute(
                     """
                     UPDATE notification_buttons SET
                         position = ?, label = ?, style = ?, emoji = ?,
-                        ha_service = ?, ha_entity_id = ?, ha_data_json = ?, action = ?, url = ?
+                        ha_service = ?, ha_entity_id = ?, ha_data_json = ?, action = ?, url = ?,
+                        confirm = ?
                     WHERE id = ?
                     """,
                     (*valeurs, cibles[idx]),
@@ -231,8 +276,8 @@ class NotificationRepository:
                     """
                     INSERT INTO notification_buttons (
                         notification_id, position, label, style, emoji,
-                        ha_service, ha_entity_id, ha_data_json, action, url
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ha_service, ha_entity_id, ha_data_json, action, url, confirm
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (notif_id, *valeurs),
                 )
@@ -274,6 +319,7 @@ class NotificationRepository:
         thread_mode = row["thread_mode"] if "thread_mode" in keys else "none"
         mention = row["mention"] if "mention" in keys else None
         image_url = row["image_url"] if "image_url" in keys else None
+        importance = row["importance"] if "importance" in keys else None
         return Notification(
             id=row["id"],
             slug=row["slug"],
@@ -292,6 +338,7 @@ class NotificationRepository:
             list_group=list_group,
             thread_mode=thread_mode or "none",
             mention=mention or None,
+            importance=importance if importance in ("discret", "important") else "normal",
             buttons=buttons,
             fields=fields,
         )

@@ -29,6 +29,8 @@ FORMAT = "botpanel-notification/1"
 _MODES = {"channel": "none", "none": "none", "direct": "none", "salon": "none",
           "thread": "thread", "fil": "thread", "forum": "forum"}
 _STYLES = {"primary", "secondary", "success", "danger"}
+_IMPORTANCES = {"discret": "discret", "silent": "discret", "low": "discret", "normal": "normal", "": "normal",
+                "important": "important", "high": "important", "urgent": "important"}
 
 
 class ConfigInvalide(ValueError):
@@ -132,6 +134,7 @@ def _bouton(b: dict, i: int, avert: list[str]) -> Optional[dict]:
         "ha_service": b.get("ha_service") or b.get("service") or None,
         "ha_entity_id": b.get("ha_entity_id") or b.get("entity_id") or None,
         "ha_data_json": data_json or None,
+        "confirm": b.get("confirm") is True,
         "position": i,
     }
     try:
@@ -196,7 +199,7 @@ def lire_config(texte: str, salons: Optional[list[dict]] = None,
     if mode is None:
         avert.append(f"Destination « {dest} » inconnue : envoi direct dans le salon.")
         mode = "none"
-    group_name = _texte(cfg.get("thread_name") or cfg.get("group_name")).strip()[:64] or None
+    group_name = _texte(cfg.get("thread_name") or cfg.get("group_name")).strip()[:100] or None
     channel_id = _texte(cfg.get("channel_id")).strip()
     thread_id = _texte(cfg.get("thread_id")).strip()
     nom_salon = _texte(cfg.get("channel") or cfg.get("channel_name") or cfg.get("forum")).strip()
@@ -223,6 +226,11 @@ def lire_config(texte: str, salons: Optional[list[dict]] = None,
         avert.append("Nom du fil / post forum manquant : à compléter.")
     if mode == "none":
         group_name = None
+
+    importance = _IMPORTANCES.get(_texte(cfg.get("importance")).strip().lower())
+    if importance is None:
+        avert.append(f"Importance « {cfg['importance']} » inconnue (discret, normal ou important) : normal.")
+        importance = "normal"
 
     try:
         snooze = max(1, int(cfg.get("snooze_minutes") or 15))
@@ -262,6 +270,7 @@ def lire_config(texte: str, salons: Optional[list[dict]] = None,
         "list_group": _texte(cfg.get("list_group")).strip()[:64] or None,
         "thread_mode": mode,
         "mention": _texte(cfg.get("mention")).strip()[:128] or None,
+        "importance": importance,
         "buttons": boutons,
         "fields": champs,
     }
@@ -281,6 +290,8 @@ def exporter_config(n: Notification, nom_salon: str = "") -> dict:
     if n.thread_mode != "none":
         cfg["destination"] = "thread" if n.thread_mode == "thread" else "forum"
         cfg["thread_name"] = n.group_name or ""
+    if n.importance != "normal":
+        cfg["importance"] = n.importance
     for cle in ("mention", "footer", "icon_url", "image_url", "list_group"):
         if getattr(n, cle):
             cfg[cle] = getattr(n, cle)
@@ -310,6 +321,8 @@ def exporter_config(n: Notification, nom_salon: str = "") -> dict:
                     d["ha_data"] = json.loads(b.ha_data_json)
                 except json.JSONDecodeError:
                     d["ha_data"] = b.ha_data_json
+            if b.confirm:
+                d["confirm"] = True
             boutons.append(d)
         cfg["buttons"] = boutons
     return cfg
@@ -339,7 +352,7 @@ _EXEMPLE = {
     "buttons": [
         {"label": "Ouvrir le site", "action": "link", "url": "https://exemple.fr/sauvegardes"},
         {"label": "Relancer", "action": "webhook", "style": "primary", "url": "https://exemple.fr/api/relancer"},
-        {"label": "Éteindre le NAS", "action": "ha", "style": "danger",
+        {"label": "Éteindre le NAS", "action": "ha", "style": "danger", "confirm": True,
          "ha_service": "switch.turn_off", "ha_entity_id": "switch.nas"},
     ],
 }
@@ -355,6 +368,8 @@ MODELE = (
     "- destination : \"channel\" (directement dans le salon), \"thread\" (dans un fil du salon texte) "
     "ou \"forum\" (dans un post d'un salon forum) ; thread_name = nom du fil ou du post (obligatoire pour "
     "thread et forum, le post est créé s'il n'existe pas).\n"
+    "- importance : \"discret\" (arrive sans sonner), \"normal\" ou \"important\" (mentionne la personne : "
+    "à garder pour ce qui demande d'agir tout de suite).\n"
     "- mention : \"@everyone\", \"@here\", \"<@&ID_ROLE>\" ou \"<@ID_USER>\" (facultatif).\n"
     "- footer, show_timestamp (true/false), icon_url (petite image), image_url (grande image), "
     "list_group (rangement dans BotPanel).\n"
@@ -362,7 +377,8 @@ MODELE = (
     "- delete_button, snooze_button (true/false), snooze_minutes.\n"
     "- buttons : liste de boutons {label, action, style, emoji} ; action = \"link\" (url à ouvrir), "
     "\"webhook\" (url appelée en POST au clic) ou \"ha\" (ha_service, ha_entity_id, ha_data = objet) ; "
-    "style = primary, secondary, success ou danger.\n\n"
+    "style = primary, secondary, success ou danger ; confirm = true demande « Tu es sûr ? » au clic, pour une "
+    "action risquée (éteindre, redémarrer, ouvrir).\n\n"
     "Variables dans les textes :\n"
     "- {var:nom} : valeur envoyée au moment du déclenchement (POST /api/notify avec "
     "{\"id\": \"<slug>\", \"variables\": {\"nom\": \"...\"}}).\n"

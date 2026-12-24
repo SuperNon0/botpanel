@@ -115,7 +115,9 @@ function dateCourte(s) {
   const jour = jourDe(d);
   if (jour === "Aujourd'hui") return heureDe(d);
   if (jour === "Hier") return `hier ${heureDe(d)}`;
-  return `${d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })} ${heureDe(d)}`;
+  const o = { day: "2-digit", month: "2-digit" };
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = "2-digit";
+  return `${d.toLocaleDateString("fr-FR", o)} ${heureDe(d)}`;
 }
 function dateLongue(s) {
   const d = dateDe(s);
@@ -137,10 +139,30 @@ function evenement(kind) {
   return EVENEMENTS[kind] || { nom: kind || "?", cls: "tag-muted", couleur: "var(--muted)" };
 }
 
+// La vie d'une notification, en une ligne (essais non comptés).
+function vieHtml(v) {
+  if (!v) return "";
+  const nb = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+  const morceaux = [v.envois
+    ? `<span title="${esc(dateLongue(v.dernier_envoi))}">Dernier envoi ${dateCourte(v.dernier_envoi)}</span>, ${nb(v.envois, "envoi")}`
+    : "Aucun envoi noté"];
+  if (v.clics) morceaux.push(nb(v.clics, "clic"));
+  if (v.echecs) morceaux.push(`<span class="bp-souci" title="Dernier échec ${esc(dateLongue(v.dernier_echec))}">${nb(v.echecs, "échec")}</span>`);
+  return morceaux.join(" &middot; ");
+}
+
 // Suggestions sous un champ, depuis /api/ha/* (entités, services).
 // La liste (parfois des milliers d'entités) n'est demandée qu'au premier clic
 // dans le champ, et une seule fois pour toute la page.
 function attachAutocomplete(inputEl, fetchUrl, formatLabel, getValue) {
+  attacherSuggestions(inputEl, () => API.uneFois(fetchUrl), { texte: formatLabel, valeur: getValue, note: getValue });
+}
+
+// Le champ garde ce qu'on y tape ; `charger()` donne les suggestions.
+//   texte(i)  : ce qu'on lit (et cherche)      valeur(i) : ce qui est écrit dans le champ
+//   note(i)   : petit texte à la suite         tout      : montre toute la liste à l'ouverture,
+//                                                          même si le champ est déjà rempli
+function attacherSuggestions(inputEl, charger, { texte, valeur, note, tout = false }) {
   const wrapper = document.createElement("div");
   wrapper.className = "autocomplete";
   inputEl.parentNode.insertBefore(wrapper, inputEl);
@@ -157,12 +179,12 @@ function attachAutocomplete(inputEl, fetchUrl, formatLabel, getValue) {
     const q = norm(filter);
     const matches = [];
     for (const i of items) {
-      if (!q || norm(formatLabel(i)).includes(q) || getValue(i).toLowerCase().includes(q)) matches.push(i);
+      if (!q || norm(texte(i)).includes(q) || valeur(i).toLowerCase().includes(q)) matches.push(i);
       if (matches.length === 40) break;
     }
     results.innerHTML = matches.map(i =>
-      `<div class="autocomplete-item" data-value="${esc(getValue(i))}">
-         ${esc(formatLabel(i))}<span class="eid">${esc(getValue(i))}</span>
+      `<div class="autocomplete-item" data-value="${esc(valeur(i))}">
+         ${esc(texte(i))}<span class="eid">${esc(note(i))}</span>
        </div>`
     ).join("");
     results.classList.toggle("open", matches.length > 0);
@@ -170,12 +192,17 @@ function attachAutocomplete(inputEl, fetchUrl, formatLabel, getValue) {
 
   inputEl.addEventListener("focus", async () => {
     try {
-      items = await API.uneFois(fetchUrl);
+      items = await charger();
     } catch (e) {
-      console.warn("Suggestions Home Assistant indisponibles :", e);
+      console.warn("Suggestions indisponibles :", e);
       return;
     }
-    if (document.activeElement === inputEl) render(inputEl.value);
+    if (document.activeElement === inputEl) render(tout ? "" : inputEl.value);
+  });
+  inputEl.addEventListener("keydown", (e) => {
+    if (!results.classList.contains("open") || !["Enter", "Escape"].includes(e.key)) return;
+    e.preventDefault();                 // referme la liste, sans enregistrer le formulaire
+    results.classList.remove("open");
   });
   inputEl.addEventListener("input", () => { if (document.activeElement === inputEl) render(inputEl.value); });
   inputEl.addEventListener("blur", () => {

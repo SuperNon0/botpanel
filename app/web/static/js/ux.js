@@ -21,6 +21,30 @@ function confirmBox(message, opts = {}) {
   });
 }
 
+// Confirmation avec une case à cocher (cochée au départ). Renvoie null si la personne
+// annule, sinon { coche: true/false }.
+function confirmerAvecCase(message, texteCase, { ok = "Oui, continuer", danger = false } = {}) {
+  return new Promise((resolve) => {
+    let rep = null;
+    const f = Encre.feuille({
+      titre: "Tu confirmes ?",
+      html: `<div class="conf"><p>${esc(message)}</p>
+        <label class="form-checkbox bp-case"><input type="checkbox" checked> ${esc(texteCase)}</label>
+        <div class="bts"><button type="button" class="btn" data-non>Annuler</button>
+        <button type="button" class="btn ${danger ? "dn plein" : "pri"}" data-oui>${esc(ok)}</button></div></div>`,
+      surFermer: () => resolve(rep),
+    });
+    f.el.addEventListener("click", (e) => {
+      if (e.target.closest("[data-oui]")) { rep = { coche: f.el.querySelector(".bp-case input").checked }; f.fermer(); }
+      else if (e.target.closest("[data-non]")) f.fermer();
+    });
+  });
+}
+
+// Bloc de monitoring arrêté ou supprimé alors que son message est encore sur Discord.
+const effacerAussiLeMessage = (message, opts) =>
+  confirmerAvecCase(message, "Effacer aussi son message sur Discord", opts);
+
 // ---------- Menu « ⋯ » ----------
 function closeRowMenus(except) {
   document.querySelectorAll(".row-menu.open").forEach(m => {

@@ -50,8 +50,31 @@ class LogRepository:
                     kind, user_id, user_name, button_label, detail, source, int(success),
                 ),
             )
+            log_id = cursor.lastrowid
+            if notification_id and source != "test":
+                await self._compter(db, notification_id, log_id, kind, success)
             await db.commit()
-            return cursor.lastrowid
+            return log_id
+
+    async def _compter(self, db, notification_id: int, log_id: int, kind: str, success: bool) -> None:
+        """Tient les compteurs de la notification (`NotificationStats`)."""
+        if kind == "send":
+            nombre, date = ("envois", "dernier_envoi") if success else ("echecs", "dernier_echec")
+        elif kind in ("button", "snooze", "delete"):
+            nombre, date = "clics", "dernier_clic"
+        else:
+            return
+        # Rien si la notification a ete supprimee entre-temps (clic sur un vieux message).
+        await db.execute(
+            f"""
+            INSERT INTO notification_stats (notification_id, {nombre}, {date})
+            SELECT n.id, 1, l.created_at FROM notifications n, notification_logs l
+            WHERE n.id = ? AND l.id = ?
+            ON CONFLICT(notification_id) DO UPDATE
+               SET {nombre} = {nombre} + 1, {date} = excluded.{date}
+            """,
+            (notification_id, log_id),
+        )
 
     async def list_recent(
         self,

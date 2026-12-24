@@ -19,7 +19,7 @@ from app.bot.client import start_bot, stop_bot
 from app.config import settings
 from app.db.database import init_db
 from app.ha import ha_client
-from app.surveillance_passerelle import surveiller
+from app import surveillance_ha, surveillance_passerelle
 
 logger = logging.getLogger(__name__)
 
@@ -108,8 +108,10 @@ async def _main() -> None:
     entretien_task = asyncio.create_task(_entretien(), name="entretien")
     journal_task = asyncio.create_task(_journal(), name="journal")
     bot_task = asyncio.create_task(run_bot(), name="bot") if settings.is_configured else None
-    garde_task = (asyncio.create_task(surveiller(), name="surveillance-passerelle")
-                  if settings.is_configured else None)
+    garde_tasks = [
+        asyncio.create_task(surveillance_passerelle.surveiller(), name="surveillance-passerelle"),
+        asyncio.create_task(surveillance_ha.surveiller(), name="surveillance-ha"),
+    ] if settings.is_configured else []
     if bot_task is None:
         logger.warning("Configuration incomplète : assistant disponible sur /setup.")
 
@@ -121,11 +123,9 @@ async def _main() -> None:
                 raise RuntimeError("Le serveur HTTP s’est arrêté de façon inattendue.")
     finally:
         logger.info("Arrêt des services…")
-        tasks = [api_task, stop_task, entretien_task, journal_task]
+        tasks = [api_task, stop_task, entretien_task, journal_task, *garde_tasks]
         if bot_task is not None:
             tasks.append(bot_task)
-        if garde_task is not None:
-            tasks.append(garde_task)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

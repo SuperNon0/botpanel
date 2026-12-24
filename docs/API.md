@@ -60,6 +60,11 @@ chemin et au plus les 6 premiers caractères de la clé : pratique pour retrouve
 utilise encore une ancienne clé. Si Discord est indisponible un instant, BotPanel réessaie
 tout seul 2 fois : prévois un délai d'attente d'au moins 15 s dans ton projet.
 
+Les appels refusés (`401`, `403`, `404`, `429`) apparaissent dans **Historique → Échecs**, avec l'heure, le
+chemin et au plus les 6 premiers caractères de la clé : pratique pour retrouver un script qui
+utilise encore une ancienne clé. Si Discord est indisponible un instant, BotPanel réessaie
+tout seul 2 fois : prévois un délai d'attente d'au moins 15 s dans ton projet.
+
 ---
 
 ## Texte dynamique — variables `{var:...}`

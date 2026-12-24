@@ -47,11 +47,12 @@ Les clés sont celles de l'outil MCP `create_notification`. Seuls `title` et
 | `color` | `"#rrggbb"` |
 | `channel` / `channel_id` / `thread_id` | Nom du salon, ou son id, ou un fil existant |
 | `destination`, `thread_name` | `channel`, `thread` (fil du salon texte) ou `forum` ; nom du fil / post |
+| `importance` | `"discret"` (arrive sans sonner), `"normal"` (défaut) ou `"important"` (mentionne Noë : à garder pour ce qui demande d'agir tout de suite) |
 | `mention` | `"@everyone"`, `"@here"`, `"<@&ID_ROLE>"`, `"<@ID_USER>"` |
 | `footer`, `show_timestamp`, `icon_url`, `image_url`, `list_group` | Pied, horodatage, miniature, grande image, rangement dans BotPanel |
 | `fields` | `[{"name", "value", "inline"}]` |
 | `delete_button`, `snooze_button`, `snooze_minutes` | Boutons gérés par le bot |
-| `buttons` | `[{"label", "action", "style", "emoji", ...}]` ; `action` = `link` (`url`), `webhook` (`url` appelée en POST signé `X-BotPanel-Signature`) ou `ha` (`ha_service`, `ha_entity_id`, `ha_data`) |
+| `buttons` | `[{"label", "action", "style", "emoji", "confirm", ...}]` ; `confirm: true` demande « Tu es sûr ? » au clic ; `action` = `link` (`url`), `webhook` (`url` appelée en POST signé `X-BotPanel-Signature`) ou `ha` (`ha_service`, `ha_entity_id`, `ha_data`) |
 
 Variables : `{var:nom}` (envoyée par le site), `{state:entite|repli}`,
 `{attr:entite:attribut}`, `{unit:entite}` (valeurs Home Assistant).

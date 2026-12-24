@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from app import notif_config
 
-from app.db.models import Notification, NotificationIn
+from app.db.models import Importance, Notification, NotificationIn, NotificationStats
 from app.db.repositories import LogRepository, NotificationRepository
 
 router = APIRouter()
@@ -125,6 +125,69 @@ async def exporter_configuration(notif_id: int) -> dict:
 @router.get("", response_model=list[Notification])
 async def list_notifications() -> list[Notification]:
     return await repo.list_all()
+
+
+@router.get("/stats")
+async def vie_des_notifications() -> dict[int, NotificationStats]:
+    """Dernier envoi, nombre d'envois, clics et échecs de chaque notification : {id: {...}}."""
+    return await repo.stats()
+
+
+# ----------------------------------------------------------------------
+# Modifier plusieurs notifications d'un coup : salon, couleur, groupe, importance.
+# `apercu` dit ce qui changerait, sans rien enregistrer.
+# ----------------------------------------------------------------------
+class ModifLot(BaseModel):
+    ids: list[int] = Field(..., min_length=1, max_length=500)
+    # Un champ absent (ou null) n'est pas touché.
+    channel_id: Optional[str] = Field(default=None, pattern=r"^\d{1,32}$")
+    forum: bool = False                 # channel_id est un forum
+    post: Optional[str] = Field(default=None, max_length=100)   # post du forum, le même pour toutes
+    color: Optional[int] = Field(default=None, ge=0, le=0xFFFFFF)
+    list_group: Optional[str] = Field(default=None, max_length=64)   # "" : sans groupe
+    importance: Optional[Importance] = None
+    apercu: bool = False
+
+
+def _destination_lot(n: Notification, lot: ModifLot) -> dict:
+    """La nouvelle destination, en gardant ce qui a encore un sens (fil, nom du post)."""
+    if lot.forum:
+        nom = (lot.post or "").strip() or n.group_name or (n.title if "{" not in n.title else n.slug)
+        return {"channel_id": lot.channel_id, "thread_mode": "forum", "group_name": nom[:100]}
+    if n.thread_mode == "forum":        # un salon texte n'a pas de post : envoi direct
+        return {"channel_id": lot.channel_id, "thread_mode": "none", "group_name": None}
+    return {"channel_id": lot.channel_id}
+
+
+def _changements_lot(n: Notification, lot: ModifLot) -> dict:
+    """Les champs de `n` qui changeraient vraiment."""
+    voulu = _destination_lot(n, lot) if lot.channel_id else {}
+    if lot.color is not None:
+        voulu["color"] = lot.color
+    if lot.list_group is not None:
+        voulu["list_group"] = lot.list_group.strip() or None
+    if lot.importance is not None:
+        voulu["importance"] = lot.importance
+    return {champ: v for champ, v in voulu.items() if getattr(n, champ) != v}
+
+
+@router.post("/lot")
+async def modifier_lot(lot: ModifLot) -> dict:
+    demandees = set(lot.ids)
+    notifs = [n for n in await repo.list_all() if n.id in demandees]
+    if len(notifs) != len(demandees):
+        raise HTTPException(404, "Une de ces notifications n'existe plus : recharge la page.")
+    changements = {n.id: c for n in notifs if (c := _changements_lot(n, lot))}
+    if not lot.apercu:
+        await repo.update_lot(changements)
+    return {
+        "modifiees": [
+            {"id": n.id, "title": n.title, "avant": {c: getattr(n, c) for c in changements[n.id]},
+             "apres": changements[n.id]}
+            for n in notifs if n.id in changements
+        ],
+        "identiques": len(notifs) - len(changements),
+    }
 
 
 @router.post("", response_model=Notification, status_code=201)
