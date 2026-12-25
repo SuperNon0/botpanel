@@ -8,10 +8,25 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from app import kit as K
 from app import statique
 
+
+class Pages(Jinja2Templates):
+    """Les pages HTML. Les fichiers de l'interface commune y prennent leur empreinte
+    (« ?v=… ») : le navigateur les garde au lieu de les redemander à chaque page. La page,
+    elle, est toujours redemandée : un changement fait sur le hub se voit à la suivante."""
+
+    def TemplateResponse(self, *args, **kwargs) -> HTMLResponse:
+        page = super().TemplateResponse(*args, **kwargs)
+        page.body = K.kit.versionner(page.body.decode()).encode()
+        page.headers["Content-Length"] = str(len(page.body))
+        page.headers["Cache-Control"] = "no-cache"
+        return page
+
+
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent.parent / "web" / "templates"
-templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+templates = Pages(directory=str(TEMPLATES_DIR))
 templates.env.globals["statique"] = statique.adresse
 
 router = APIRouter()

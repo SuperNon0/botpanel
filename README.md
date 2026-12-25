@@ -58,7 +58,7 @@ Le site est l'interface d'administration du bot, accessible sur `http://IP_LXC:8
 >
 > **Squelettes de chargement** : à la première visite, les listes (notifications, commandes, monitoring, historique) affichent des blocs animés (`data-skeleton`) le temps que les données arrivent. Ensuite, la **dernière liste vue s'affiche tout de suite** (gardée dans l'onglet, `sessionStorage`) puis se met à jour.
 >
-> **Pages rapides (2.4.0)** : les fichiers `/static/…` ont une adresse qui change avec leur contenu (`?v=<empreinte>`, `app/statique.py`) : le navigateur les garde un an sans redemander, et une mise à jour est visible tout de suite. Les réponses de plus de 1 Ko sont **compressées** (gzip), sauf `/api/mcp`. Les entités Home Assistant ne sont demandées qu'au moment d'ouvrir une liste, une fois par page.
+> **Pages rapides (2.4.0)** : les fichiers `/static/…` ont une adresse qui change avec leur contenu (`?v=<empreinte>`, `app/statique.py`) : le navigateur les garde un an sans redemander, et une mise à jour est visible tout de suite. Les fichiers de l'interface commune (`/commun/v1/…`) sont gardés de la même façon depuis la 2.7.2 : chaque page est redemandée (`Cache-Control: no-cache`) et porte l'empreinte de la copie servie (`kit.versionner`), donc un changement fait sur le hub se voit à la page suivante. Les réponses de plus de 1 Ko sont **compressées** (gzip), sauf `/api/mcp` et celles qui le sont déjà (interface commune). Les entités Home Assistant ne sont demandées qu'au moment d'ouvrir une liste, une fois par page.
 >
 > **Retour à sa place** : après avoir enregistré ou annulé, la liste revient sur la ligne modifiée, brièvement encadrée. Un double clic n'envoie qu'une fois.
 >
@@ -389,7 +389,10 @@ version dans `nouveautes.json`) :
 - **Mise à jour** : faite par l'agent de la Passerelle (Paramètres → Mise à jour, ou le
   panel). L'ancienne mise à jour maison (`deploy/update.sh`, carte, outils Claude
   `check_update` / `update_site` / `rollback_site` / `restart_site`) est retirée : Claude
-  utilise l'outil commun `site` du kit.
+  utilise l'outil commun `site` du kit. Son action `verifier` ouvre aussi les pages de
+  BotPanel (celles de la barre, Paramètres et les créations), par l'adresse locale.
+- **Connexion expirée** : quand un appel échoue, BotPanel demande à l'interface commune de
+  vérifier (`Commun.connexion.verifier()`) ; le bandeau commun propose « Se reconnecter ».
 - **Claude** : les outils de BotPanel gardent leurs noms et paramètres (`@kit.outil`),
   rangés en Lire / Modifier / Supprimer ; une suppression demande toujours
   `confirm="OUI"`. L'adresse ne change pas : `https://botpanel.super-nono.cc/api/mcp`, et

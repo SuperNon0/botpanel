@@ -46,6 +46,13 @@ déclarer d'abord les routes FastAPI, puis monter la Flask **en dernier** à la 
 ont besoin de la personne appellent `passerelle_auth` avec les en-têtes de la requête. Le plus simple reste
 souvent de passer le site en Flask.
 
+Avec le kit 1.3.0, deux choses pour un site FastAPI :
+- ses pages HTML passent par `kit.versionner(html)` avant l'envoi, avec `Cache-Control: no-cache` sur la page : les
+  fichiers communs prennent leur « ?v=<empreinte> » et le navigateur les garde. Sans ça, tout marche, mais chaque page les
+  revérifie. Les pages Flask (et Express, kit Node) le font toutes seules ;
+- « verifier » ouvre les pages par l'adresse locale du serveur, donc aussi celles de FastAPI : les pages de la barre
+  (`kit.menu`) et celles ajoutées à `kit.parcours`.
+
 ## Le style : par-dessus Encre, jamais à la place
 
 **Règle ferme de Noë (10/12/2026) : un site ne redéfinit JAMAIS l'interface commune.** Une modification faite
