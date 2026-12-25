@@ -8,6 +8,8 @@ const API = (() => {
     label: "texte du bouton", url: "adresse", response_message: "réponse", config_json: "contenu du bloc",
   };
 
+  const EXPIREE = "Ta connexion a expiré : reconnecte-toi.";
+
   // `detail` est un texte, ou la liste des champs refusés (FastAPI).
   function lisible(detail, statut) {
     if (typeof detail === "string" && detail) return detail;
@@ -34,6 +36,12 @@ const API = (() => {
     return statut >= 500 ? `BotPanel a eu un souci (erreur ${statut}). Réessaie dans un instant.` : `Erreur ${statut}`;
   }
 
+  // Connexion expirée ? L'interface commune vérifie, et montre son bandeau « Se reconnecter ».
+  async function expiree() {
+    const connexion = window.Commun && Commun.connexion;
+    return !!connexion && (await connexion.verifier()).expiree;
+  }
+
   async function appel(methode, chemin, corps) {
     const o = { method: methode, headers: { Accept: "application/json" }, credentials: "same-origin" };
     if (corps !== undefined && corps !== null) {
@@ -45,15 +53,19 @@ const API = (() => {
       r = await fetch(`/api${chemin}`, o);
     } catch {
       // Réseau coupé, ou la passerelle renvoie vers sa page de connexion (autre adresse).
+      if (await expiree()) throw new Error(EXPIREE);
       throw new Error(navigator.onLine === false
         ? "Pas de réseau : réessaie dans un instant."
-        : "BotPanel ne répond pas. Recharge la page si ça continue (connexion peut-être expirée).");
+        : "BotPanel ne répond pas. Réessaie dans un instant.");
     }
     if (r.status === 204) return null;
     let d = null;
     const json = (r.headers.get("Content-Type") || "").includes("json");
     if (json) { try { d = await r.json(); } catch { /* réponse coupée */ } }
-    if (r.status === 401 || (r.ok && !json)) throw new Error("Connexion expirée : recharge la page.");
+    if (r.status === 401 || (r.ok && !json)) {
+      await expiree();
+      throw new Error(EXPIREE);
+    }
     if (!r.ok) throw new Error(lisible(d && d.detail, r.status));
     return d;
   }

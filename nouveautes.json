@@ -1,4 +1,10 @@
 [
+  {"version": "2.7.2", "date": "2026-12-25", "titre": "Pages plus légères et connexion expirée plus claire",
+   "points": [
+     "Le navigateur garde l'interface commune au lieu de la redemander à chaque page. Un changement fait sur le hub se voit dès la page suivante.",
+     "Si ta connexion expire, un bandeau te propose « Se reconnecter ».",
+     "La vérification du site ouvre aussi Paramètres et les pages de création."
+   ]},
   {"version": "2.7.1", "date": "2026-12-25", "titre": "Deux corrections sur les détails à déplier",
    "points": [
      "Claude peut de nouveau montrer l'aperçu d'une notification qui a un détail à déplier.",

@@ -59,11 +59,10 @@ kit.menu("Commandes", "/commands", icone="hash", page="commands", onglet=True)
 kit.menu("Monitoring", "/monitoring", icone="signal", onglet=True)
 kit.menu("Historique", "/historique", icone="clock")
 kit.menu("Aide", "/aide", icone="help")   # le bouton Aide du bas de barre ouvre cette page
-# Pages ouvertes par l'outil Claude « site » (action verifier). Le kit les ouvre avec
-# le client de test de SA Flask : seules les adresses du kit y répondent (les pages
-# FastAPI de BotPanel n'y sont pas, voir la PR « panel-passerelle »).
+# Pages ouvertes par l'outil Claude « site » (action verifier), en plus de celles de la
+# barre ci-dessus. Le kit passe par l'adresse locale du serveur (1.3.0).
 kit.parcours = ["/statut", "/sante", "/manifest.webmanifest", "/sw.js", "/api/commun/contrat",
-                "/api/commun/version"]
+                "/api/commun/version", "/parametres", "/notifications/new", "/commands/new", "/monitoring/new"]
 
 
 # ----------------------------------------------------------------- boucle principale

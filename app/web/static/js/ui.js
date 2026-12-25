@@ -23,13 +23,15 @@ function esc(s) {
   }[c]));
 }
 
-// Icônes (SVG inline) pour les états vides
-const _ic = (nom) => `<svg class="i" aria-hidden="true"><use href="/commun/v1/icones.svg#i-${nom}"/></svg>`;
+// Les icônes communes : la même adresse que dans les pages (empreinte comprise), donc un seul fichier chargé.
+const SPRITE = document.documentElement.dataset.encreSprite || "/commun/v1/icones.svg";
+const icone = (nom, classes = "") => `<svg class="i ${classes}" aria-hidden="true"><use href="${SPRITE}#i-${nom}"/></svg>`;
+// Pour les états vides
 const ICONS = {
-  bell: _ic("bell"),
-  slash: _ic("hash"),
-  pulse: _ic("signal"),
-  clock: _ic("clock")
+  bell: icone("bell"),
+  slash: icone("hash"),
+  pulse: icone("signal"),
+  clock: icone("clock")
 };
 
 // Construit un état vide illustré (icône + titre + sous-texte + éventuel CTA)

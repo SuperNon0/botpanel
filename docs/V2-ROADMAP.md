@@ -38,10 +38,6 @@ privé) ; les choix cochés sont livrés dans la 2.5.0 et la 2.6.0.
   n'envoie donc que `{var:user}`, `{var:user_id}`, `{var:channel_id}`,
   `{var:commande}`. À ajouter : des options déclarées dans l'éditeur, passées en
   `{var:<option>}` au site appelé.
-- **Vérification des pages FastAPI par l'outil `site`** (2026-12-10) : l'action
-  `verifier` du kit ouvre les pages avec le client de test de SA Flask, qui ne voit
-  que les adresses du kit. À voir avec le kit de la Passerelle (kit non modifiable
-  dans BotPanel).
 - **Écran des comptes** (2026-12-10) : la section Comptes est retirée (personnes
   gérées dans Authentik) ; l'API `/api/auth/comptes` (suspendre / réactiver) reste,
   sans écran. À retirer ou à rebrancher sur la section commune « Comptes » du kit.
@@ -71,3 +67,5 @@ privé) ; les choix cochés sont livrés dans la 2.5.0 et la 2.6.0.
   textes avec image ou bouton à droite (Components V2, discord.py 2.7).
 - **Détail repliable, menu « ••• », questions au clic et Snooze au choix** (2.7.0) : nouveautés
   de Discord du 17/12/2026, rappels gardés après un redémarrage.
+- **Pages FastAPI vérifiées par l'outil `site`** (2.7.2, kit 1.3.0) : `verifier` ouvre aussi les
+  pages de BotPanel, par l'adresse locale.

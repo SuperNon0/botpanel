@@ -18,7 +18,7 @@ pour toute contribution.
   (quoi + pourquoi + décisions prises), pour ne rien perdre entre les sessions.
 - Y sont déjà notés : intégration Home Assistant (notifications en entités +
   action avec autocomplétion, **sans pousser de valeurs depuis HA**), options des
-  commandes slash, vérification des pages FastAPI par l'outil `site` du kit.
+  commandes slash.
 - Quand une idée de la roadmap est implémentée, la **retirer de la roadmap** et la
   documenter dans le README.
 
@@ -63,6 +63,8 @@ pour toute contribution.
    (`passerelle/kits/python/`, `passerelle/kits/cas.json`,
    `passerelle/hub/hub/static/kit/`). **Ne jamais les modifier** : s'il manque
    quelque chose, le dire à Noë.
+   L'agent les remplace sur le serveur à chaque mise à jour : le site peut avoir un kit
+   plus récent que celui du dépôt.
 2. `app/kit.py` : appli Flask qui ne porte que le kit (`Kit(id="botpanel",
    identite="seul")`), montée **en dernier** à la racine de FastAPI (a2wsgi). Le kit
    sert `/commun/v1/…`, `/api/commun/…`, `/sante`, `/statut`, manifeste, icônes,
@@ -77,12 +79,17 @@ pour toute contribution.
    `app/kit.py` (mêmes noms et paramètres, `genre` lire/modifier/supprimer, titre en
    français). Suppression = `confirm="OUI"`. Nouvel outil → l'ajouter à `TOOLS`,
    `HANDLERS` **et** `TITRES_OUTILS`.
+   `verifier` (outil `site`) ouvre les pages de `kit.menu` et de `kit.parcours`, FastAPI
+   comprises : une page hors de la barre → l'ajouter à `kit.parcours`.
 5. `passerelle.json` (racine) décrit le site à l'agent ; `nouveautes.json` (racine,
    la plus récente d'abord) donne la version : à compléter à chaque version.
 
 ## Design (interface commune de la Passerelle)
-1. Chaque page met dans son `<head>` (`_tete.html`) `/commun/v1/commun.css?v=…` et
-   `/commun/v1/commun.js?v=…` (thème Encre et barre commune servis par le kit), puis `botpanel.css`.
+1. Chaque page met dans son `<head>` (`_tete.html`) `/commun/v1/commun.css` et
+   `/commun/v1/commun.js` (thème Encre et barre commune servis par le kit), puis `botpanel.css`.
+   **Jamais de `?v=` écrit à la main** : `Pages` (`app/api/routes/web.py`) ajoute l'empreinte
+   (`kit.versionner`) et envoie la page en `Cache-Control: no-cache`. Toute page HTML passe donc
+   par `templates.TemplateResponse`. En JS, une icône commune s'écrit avec `icone("nom")` (`ui.js`).
    Sans copie de l'agent, le kit prend l'interface sur le hub (`PASSERELLE_HUB_URL`,
    sinon déduite de `PASSERELLE_URL_SITE`) et la garde dans `data/commun-secours/`.
    **Aucune copie maison** du style dans le dépôt (ni `encre.css` ni `design-encre/`).

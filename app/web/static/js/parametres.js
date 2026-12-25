@@ -12,7 +12,6 @@
   "use strict";
   const C = window.Commun, E = window.Encre;
   if (!C || !E) return;
-  const ic = (n, c) => `<svg class="i${c ? " " + c : ""}" aria-hidden="true"><use href="/commun/v1/icones.svg#i-${n}"/></svg>`;
   const q = (t, d) => `<button type="button" class="q" data-t="${esc(t)}" data-d="${esc(d)}" aria-label="Aide">?</button>`;
   const erreur = (e) => toast(e && e.message ? e.message : String(e), "error");
 
@@ -35,10 +34,10 @@
         <div class="reg-l" data-i="${i}">
           <input type="color" value="${colorToHex(c.color || 0)}" aria-label="Couleur" data-k="color">
           <div class="tx"><input class="input" value="${esc(c.name || "")}" placeholder="Alerte porte" aria-label="Nom" data-k="name"></div>
-          <button type="button" class="ib" data-del aria-label="Retirer">${ic("x", "s18")}</button>
-        </div>`).join("") : `<div class="vide">${ic("palette")}<b>Aucune couleur</b></div>`)
+          <button type="button" class="ib" data-del aria-label="Retirer">${icone("x", "s18")}</button>
+        </div>`).join("") : `<div class="vide">${icone("palette")}<b>Aucune couleur</b></div>`)
         + `<div class="cm-actions" style="display:flex;gap:8px;justify-content:space-between;margin-top:12px">
-             <button type="button" class="btn sm gh" data-ajout>${ic("plus", "s16")}Ajouter</button>
+             <button type="button" class="btn sm gh" data-ajout>${icone("plus", "s16")}Ajouter</button>
              <button type="button" class="btn pri" data-garder>Enregistrer</button></div>`;
     };
     el.addEventListener("input", (e) => {
@@ -69,12 +68,12 @@
     let favoris = [], salons = [], forums = [], fils = [];
     const ligneFavori = (f, i) => `
       <div class="reg-l" data-i="${i}">
-        ${ic("star", "s18 acc")}
+        ${icone("star", "s18 acc")}
         <div class="tx" style="display:flex;gap:8px;flex-wrap:wrap">
           <input class="input" style="flex:1 1 140px" value="${esc(f.name || "")}" placeholder="Alertes maison" aria-label="Nom" data-k="name">
           <input class="input mono" style="flex:1 1 170px" value="${esc(f.channel_id || "")}" placeholder="ID du salon" inputmode="numeric" aria-label="ID du salon" data-k="channel_id">
         </div>
-        <button type="button" class="ib" data-del aria-label="Retirer">${ic("x", "s18")}</button>
+        <button type="button" class="ib" data-del aria-label="Retirer">${icone("x", "s18")}</button>
       </div>`;
     const dessiner = () => {
       const ids = new Set(favoris.map((f) => String(f.channel_id)));
@@ -82,21 +81,21 @@
         <div class="lbl-mono">Favoris ${q("Salons favoris", "Proposés en premier (étoile) dans les éditeurs de notifications, de commandes et de monitoring.")}</div>
         <div data-favoris>${favoris.length ? favoris.map(ligneFavori).join("") : `<p class="statut">Aucun favori.</p>`}</div>
         <div style="display:flex;gap:8px;justify-content:space-between;margin:12px 0 18px">
-          <button type="button" class="btn sm gh" data-ajout>${ic("plus", "s16")}Ajouter un ID</button>
+          <button type="button" class="btn sm gh" data-ajout>${icone("plus", "s16")}Ajouter un ID</button>
           <button type="button" class="btn pri" data-garder>Enregistrer</button></div>
         <div style="display:flex;align-items:center;gap:8px">
           <div class="lbl-mono" style="flex:1">Salons du bot ${q("Salons du bot", "Les salons texte que le bot voit sur le serveur. L'étoile en fait un favori. « Nouveau salon » le crée sur Discord (le bot a besoin de la permission Gérer les salons).")}</div>
-          <button type="button" class="btn sm gh" data-nouveau>${ic("plus", "s16")}Nouveau salon</button></div>
+          <button type="button" class="btn sm gh" data-nouveau>${icone("plus", "s16")}Nouveau salon</button></div>
         <div>${salons.length ? salons.map((s) => `
           <div class="reg-l"><div class="tx"><b># ${esc(s.name)}</b><span class="mono">${s.category ? esc(s.category) + " · " : ""}${esc(s.id)}</span></div>
-            ${ids.has(String(s.id)) ? `<span class="statut">Favori</span>` : `<button type="button" class="ib" data-fav="${esc(s.id)}" data-nom="${esc(s.name)}" aria-label="Mettre en favori">${ic("star", "s18")}</button>`}</div>`).join("")
+            ${ids.has(String(s.id)) ? `<span class="statut">Favori</span>` : `<button type="button" class="ib" data-fav="${esc(s.id)}" data-nom="${esc(s.name)}" aria-label="Mettre en favori">${icone("star", "s18")}</button>`}</div>`).join("")
           : `<p class="statut">Aucun salon (le bot est-il en ligne ?).</p>`}</div>
         <div class="lbl-mono" style="margin-top:18px">Forums ${q("Salons forum", "Utilisables avec la destination « Post forum » des notifications.")}</div>
         <div>${forums.length ? forums.map((f) => `<div class="reg-l"><div class="tx"><b># ${esc(f.name)}</b><span class="mono">${f.category ? esc(f.category) + " · " : ""}${esc(f.id)}</span></div></div>`).join("")
           : `<p class="statut">Aucun forum.</p>`}</div>
         <div class="lbl-mono" style="margin-top:18px">Fils et posts ${q("Fils et posts mémorisés", "Créés tout seuls par les notifications rangées dans un fil ou un post forum. « Réinitialiser » : un nouveau est créé au prochain envoi.")}</div>
         <div>${fils.length ? fils.map((t) => `<div class="reg-l"><div class="tx"><b>${esc(t.group_name)}</b><span class="mono">${esc(t.channel_id)} · ${esc(t.thread_id)}</span></div>
-            <button type="button" class="ib" data-menu-fil="${t.id}" aria-label="Actions">${ic("dots", "s18")}</button></div>`).join("")
+            <button type="button" class="ib" data-menu-fil="${t.id}" aria-label="Actions">${icone("dots", "s18")}</button></div>`).join("")
           : `<p class="statut">Aucun fil.</p>`}</div>`;
     };
     const garder = async () => {
@@ -155,18 +154,18 @@
       el.innerHTML = `
         <div class="sec-h" style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
           <div class="lbl-mono" style="flex:1">Appareils connectés ${q("Appareils connectés", "La Passerelle a sa propre clé : c'est par elle que passent tous les sites. Home Assistant et Proxmox ont chacun la leur.")}</div>
-          <button type="button" class="btn pri sm" data-ajout>${ic("plus", "s16")}Ajouter un appareil</button>
+          <button type="button" class="btn pri sm" data-ajout>${icone("plus", "s16")}Ajouter un appareil</button>
         </div>
         <div>${data.cles.length ? data.cles.map((k) => `
           <div class="reg-l" data-cle="${k.id}">
-            <span class="li-ic${k.revoquee ? "" : " acc"}">${ic("key")}</span>
+            <span class="li-ic${k.revoquee ? "" : " acc"}">${icone("key")}</span>
             <div class="tx"><b>${esc(k.nom)} <button type="button" class="q" data-detail="${k.id}" aria-label="Détails">?</button></b><span${k.revoquee ? ' class="statut err"' : ""}>${esc(etat(k))}</span></div>
-            <button type="button" class="ib" data-menu="${k.id}" aria-label="Actions">${ic("dots", "s18")}</button>
-          </div>`).join("") : `<div class="vide">${ic("key")}<b>Aucun appareil</b><span>Sans clé, aucune machine n'entre dans BotPanel.</span></div>`}</div>
+            <button type="button" class="ib" data-menu="${k.id}" aria-label="Actions">${icone("dots", "s18")}</button>
+          </div>`).join("") : `<div class="vide">${icone("key")}<b>Aucun appareil</b><span>Sans clé, aucune machine n'entre dans BotPanel.</span></div>`}</div>
 
         <div class="reg-l" style="margin-top:12px">
           <div class="tx"><b>Secret des webhooks ${q("Secret des webhooks", "Signe les appels des boutons et des commandes webhook (en-tête X-BotPanel-Signature) : le site appelé vérifie ainsi qu'ils viennent bien de BotPanel. La Passerelle le connaît déjà.")}</b><span>Masqué</span></div>
-          <button type="button" class="ib" data-menu-secret aria-label="Actions">${ic("dots", "s18")}</button>
+          <button type="button" class="ib" data-menu-secret aria-label="Actions">${icone("dots", "s18")}</button>
         </div>
         <div class="reg-l">
           <div class="tx"><b>Home Assistant ${q("Home Assistant", "Le module BotPanel de Home Assistant (HACS) se connecte avec la clé d'un appareil « Home Assistant » (droits Notifications et Home Assistant et Proxmox). BotPanel joint aussi Home Assistant pour les boutons et les valeurs des messages.")}</b>
@@ -186,7 +185,7 @@
           <p class="statut">Copie-la maintenant : elle ne sera plus jamais montrée.</p>
           <div class="copie"><code class="mono" style="word-break:break-all">${esc(cle)}</code></div>
           <div class="conf"><div class="bts"><button type="button" class="btn" data-fin>Fermer</button>
-          <button type="button" class="btn pri" data-copier>${ic("copy", "s16")}Copier</button></div></div>
+          <button type="button" class="btn pri" data-copier>${icone("copy", "s16")}Copier</button></div></div>
         </div>` });
       f.el.querySelector("[data-copier]").addEventListener("click", (e) => E.copier(cle, e.currentTarget));
       f.el.querySelector("[data-fin]").addEventListener("click", () => f.fermer());

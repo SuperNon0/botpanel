@@ -558,7 +558,7 @@ function createHaButtonsBuilder(container, getList, onChange, menu) {
             <label class="form-label">Entité</label>
             <div style="display:flex; gap:0.3rem;">
               <input class="form-input ha-entity-input" data-bk="ha_entity_id" value="${esc(b.ha_entity_id || "")}" placeholder="light.salon" style="flex:1;">
-              <button type="button" class="md-btn" data-bpick title="Choisir une entité" aria-label="Choisir une entité"><svg class="i s16" aria-hidden="true"><use href="/commun/v1/icones.svg#i-search"/></svg></button>
+              <button type="button" class="md-btn" data-bpick title="Choisir une entité" aria-label="Choisir une entité">${icone("search", "s16")}</button>
             </div>
           </div>`;
     }
