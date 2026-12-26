@@ -264,6 +264,7 @@ _BLOCKS_SCHEMA = {
             "text": {"type": "string"},
             "name": {"type": "string", "description": "Bloc text : nom du champ (le bloc devient un champ seul)."},
             "same_line": {"type": "boolean", "description": "Champ seul : valeur à côté du nom (défaut : dessous)."},
+            "inline": {"type": "boolean", "description": "Champ seul : côte à côte avec les champs voisins qui l'ont aussi (fausses colonnes en police fixe, 3 par rangée)."},
             "image": {"type": "string"},
             "button": {"type": "string"},
             "urls": {"type": "array", "items": {"type": "string"}, "maxItems": 10},

@@ -181,6 +181,33 @@ function apercuClassique() {
     + imageHtml(grandeImage() || "", "bp-grande") + piedHtml() + rangeeHtml(buttons);
 }
 
+// Fausses colonnes des champs « côte à côte » qui se suivent : comme colonnes() de
+// app/bot/mise_en_page.py (bloc de code, 3 par rangée, largeur d'un téléphone).
+const largeur = (t) => [...t].reduce((n, c) => n + (/[\u0300-\u036f\u200b\u200d\ufe0e\ufe0f]/.test(c) ? 0
+  : c.codePointAt(0) >= 0x1F000 || /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60\uffe0-\uffe6]/.test(c) ? 2 : 1), 0);
+const propre = (t) => (t.trim().replace(/\*\*|__|`/g, "").split("\n"));
+function colonnesMd(champs) {
+  const cases = champs.map(([n, v]) => [propre(n), propre(v)]);
+  const large = (r) => r.reduce((s, [n, v]) => s + Math.max(...[...n, ...v].map(largeur)), 0) + 2 * (r.length - 1);
+  const rangees = [];
+  for (const c of cases) {
+    const essai = [...(rangees[rangees.length - 1] || []), c];
+    if (rangees.length && essai.length <= 3 && large(essai) <= 40) rangees[rangees.length - 1] = essai;
+    else rangees.push([c]);
+  }
+  const lignes = [];
+  for (const r of rangees) {
+    const l = r.map(([n, v]) => Math.max(...[...n, ...v].map(largeur)));
+    for (const p of [0, 1]) {
+      const h = Math.max(...r.map(c => c[p].length));
+      for (let i = 0; i < h; i++) lignes.push(r.map((c, k) => { const m = c[p][i] || ""; return m + " ".repeat(l[k] - largeur(m)); }).join("  ").trimEnd());
+    }
+    lignes.push("");
+  }
+  return "```\n" + lignes.join("\n").replace(/\n+$/, "") + "\n```";
+}
+const enColonne = (b) => b && b.champ && b.inline !== false && !b.droite;
+
 // Comme app/bot/mise_en_page.py : mêmes blocs, même ordre.
 function apercuEnrichi() {
   const places = new Set(blocs.filter(b => b.droite === "bouton").map(b => b.bouton));
@@ -206,7 +233,14 @@ function apercuEnrichi() {
   let sortie = "", titre = null;
   const fermer = () => { if (titre !== null) sortie += "</div></details>"; titre = null; };
   blocs.forEach((b, i) => {
-    const contenu = (html[b.type] || (() => ""))(b);
+    let contenu;
+    if (enColonne(b) && enColonne(blocs[i - 1]) && blocs[i - 1].plie === b.plie && titreDuPli(blocs[i - 1]) === titreDuPli(b)) contenu = "";
+    else if (enColonne(b) && enColonne(blocs[i + 1]) && titreDuPli(blocs[i + 1]) === titreDuPli(b)) {
+      const groupe = [];
+      for (let k = i; k < blocs.length && enColonne(blocs[k]) && titreDuPli(blocs[k]) === titreDuPli(b); k++) groupe.push(blocs[k]);
+      const md = colonnesMd(groupe.map(g => [avecValeurs(g.nom).trim() || "Champ", avecValeurs(g.text)]));
+      contenu = `<pre class="bp-colonnes">${esc(md.slice(4, -4))}</pre>`;
+    } else contenu = (html[b.type] || (() => ""))(b);
     const t = titreDuPli(b);
     if (t !== titre) fermer();
     if (!contenu) return;
@@ -243,7 +277,7 @@ function updatePreview() {
   mettreApercu(zone, classique ? apercuClassique() : apercuEnrichi());
   $("mode-dit").textContent = classique
     ? "Part en classique : les champs « côte à côte » sont en colonnes."
-    : "Part en enrichi : chaque champ a son nom, puis sa valeur dessous ou à côté.";
+    : "Part en enrichi : les champs « côte à côte » qui se suivent sont alignés en colonnes (police fixe).";
   montrerReglages(classique);
   direPlis();
 }
@@ -354,7 +388,7 @@ function lireBlocs(n) {
     if (b.type === "fields") return champs.map(c => ({ ...c, ...pli(b) }));
     const bouton = b.button != null ? (n.buttons || [])[b.button] || null : null;
     return [unBloc(b.type, {
-      text: b.text || "", champ: !!b.name, nom: b.name || "", memeLigne: !!b.same_line, image: b.image || "", bouton, urls: (b.urls || []).join("\n"),
+      text: b.text || "", champ: !!b.name, nom: b.name || "", memeLigne: !!b.same_line, inline: !!b.inline, image: b.image || "", bouton, urls: (b.urls || []).join("\n"),
       droite: b.image ? "image" : bouton ? "bouton" : "", line: b.line !== false, large: !!b.large, ...pli(b),
     })];
   });
@@ -402,6 +436,7 @@ function ecrireBlocs() {
       text: b.type === "text" ? b.text : "",
       name: b.type === "text" && b.champ ? b.nom.trim() || "Champ" : "",
       same_line: b.type === "text" && b.champ && b.memeLigne,
+      inline: b.type === "text" && b.champ && b.inline !== false,
       image: b.type === "text" && b.droite === "image" ? b.image.trim() || null : null,
       button: bouton >= 0 ? bouton : null,
       urls: b.type === "images" ? adresses(b) : [],
@@ -420,7 +455,7 @@ function corpsDuBloc(b) {
           <textarea class="form-textarea bp-bloc-texte bp-champ-val" data-k="text" rows="1" maxlength="1024" placeholder="Valeur : {state:sensor.salon}°C" aria-label="Valeur du champ">${esc(b.text)}</textarea></div>`
       : `<textarea class="form-textarea bp-bloc-texte" data-k="text" maxlength="4000" placeholder="Texte (Markdown accepté)" aria-label="Texte">${esc(b.text)}</textarea>`;
     const reglages = b.champ
-      ? `<label class="form-checkbox" data-pour="classique"><input type="checkbox" data-inline ${b.inline !== false ? "checked" : ""}> Côte à côte</label>`
+      ? `<label class="form-checkbox"><input type="checkbox" data-inline ${b.inline !== false ? "checked" : ""}> Côte à côte</label>`
         + `<label class="form-checkbox" data-pour="enrichi"><input type="checkbox" data-meme-ligne ${b.memeLigne ? "checked" : ""}> Valeur à côté du nom</label>`
       : "";
     return `${saisie}

@@ -1,7 +1,8 @@
 [
-  {"version": "2.8.1", "date": "2026-12-26", "titre": "Champs : le nom, puis la valeur dessous",
+  {"version": "2.8.1", "date": "2026-12-26", "titre": "Champs en colonnes, aussi en mode enrichi",
    "points": [
-     "En mode enrichi, chaque champ montre son nom puis sa valeur juste dessous. « Valeur à côté du nom » les remet sur une ligne, champ par champ."
+     "En mode enrichi, les champs « côte à côte » qui se suivent sont alignés en colonnes, nom dessus et valeur dessous (police fixe, 3 par rangée).",
+     "Les autres champs montrent leur nom puis leur valeur dessous, ou à côté avec « Valeur à côté du nom »."
    ]},
   {"version": "2.8.0", "date": "2026-12-26", "titre": "Une seule mise en page, rangée au doigt",
    "points": [

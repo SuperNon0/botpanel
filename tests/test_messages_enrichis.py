@@ -110,6 +110,17 @@ class EnvoiTests(_Base):
         self.assertEqual((cadre[3]["components"][0]["content"], cadre[3]["accessory"]["label"]),
                          ("**Statut** Éteint", "Rallumer"))
 
+    async def test_champs_cote_a_cote_en_fausses_colonnes(self):
+        """2.8.1 : en enrichi, les champs « côte à côte » qui se suivent sont alignés en police fixe."""
+        champ = lambda n, v: {"type": "text", "name": n, "text": v, "inline": True}
+        _, cadre, _ = await self._envoyer(blocks=[
+            {"type": "main"}, champ("🌡 Température", "17.2 °C"), champ("Humidité", "56 %"), champ("Statut", "**Éteint**"),
+            {"type": "separator"}, champ("Seul", "1")])
+        self.assertEqual([c["type"] for c in cadre], [TEXTE, TEXTE, TRAIT, TEXTE])
+        self.assertEqual(cadre[1]["content"],
+                         "```\n🌡 Température  Humidité  Statut\n17.2 °C         56 %      Éteint\n```")
+        self.assertEqual(cadre[3]["content"], "**Seul**\n1")
+
     async def test_grande_image_du_formulaire_gardee(self):
         _, cadre, _ = await self._envoyer(image_url=IMAGE, delete_button=True, blocks=[{"type": "main"}])
         self.assertEqual([c["type"] for c in cadre], [TEXTE, GALERIE, RANGEE])
