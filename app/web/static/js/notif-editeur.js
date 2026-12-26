@@ -517,6 +517,7 @@ function montrerReglages(classique = estClassique()) {
   $("blocs").querySelectorAll("[data-pour]").forEach(l => { l.hidden = (l.dataset.pour === "classique") !== classique; });
 }
 
+let blocsRendus = [];
 function dessinerBlocs() {
   if (!blocs) return;
   // Un bouton retiré plus haut, ou passé dans le menu, n'est plus à côté de son texte.
@@ -526,7 +527,9 @@ function dessinerBlocs() {
   const vide = {
     buttons: !$("f-del-btn").checked && !$("f-snz-btn").checked && buttons.every(x => !x.menu && blocs.some(b => b.bouton === x)),
   };
-  $("blocs").innerHTML = blocs.map((b, i) => `
+  // Les blocs glissent à leur nouvelle place (flèches, glisser, ajout, retrait) : anim.js.
+  BPAnim.glisser($("blocs"), l => blocsRendus[+l.dataset.i], () => {
+    $("blocs").innerHTML = blocs.map((b, i) => `
     <div class="ha-btn-row" data-i="${i}">
       <div class="bp-bloc-tete">
         <span class="bp-bloc-nom">${b.champ ? "Champ" : NOMS_BLOCS[b.type]}${vide[b.type] ? '<span class="form-hint">rien à afficher</span>' : ""}</span>
@@ -535,6 +538,8 @@ function dessinerBlocs() {
         ${["text", "images", "separator"].includes(b.type) ? '<button type="button" class="btn btn-danger btn-small" data-retirer>Retirer</button>' : ""}
       </div>${corpsDuBloc(b)}${pliDuBloc(b)}
     </div>`).join("");
+    blocsRendus = blocs.slice();
+  });
   accorderPlis();
   montrerReglages();
 }
@@ -580,11 +585,20 @@ $("blocs").addEventListener("change", (e) => {
   }
 });
 // Ranger en restant appuyé sur la tête d'un bloc puis en glissant (doigt ou souris).
+// Le bloc tenu suit le doigt, les autres glissent pour lui faire de la place.
 // ↑ ↓ restent là pour le clavier.
 (() => {
   const zone = $("blocs");
   let attente = null, glisse = null;
   const annuler = () => { clearTimeout(attente); attente = null; };
+  // Place du bloc tenu sans son décalage, et décalage qui le met sous le doigt.
+  const suivre = (y) => {
+    const l = glisse.ligne;
+    const haut = l.getBoundingClientRect().top - glisse.dy;
+    glisse.dy = y - glisse.prise - haut;
+    l.style.transform = `translateY(${glisse.dy}px) scale(1.02)`;
+    return haut;
+  };
   zone.addEventListener("contextmenu", (e) => { if (e.target.closest(".bp-bloc-tete")) e.preventDefault(); });
   zone.addEventListener("pointerdown", (e) => {
     const tete = e.target.closest(".bp-bloc-tete");
@@ -594,9 +608,10 @@ $("blocs").addEventListener("change", (e) => {
     annuler();
     attente = setTimeout(() => {
       attente = null;
-      glisse = { ligne, id: e.pointerId };
+      glisse = { ligne, id: e.pointerId, prise: y0 - ligne.getBoundingClientRect().top, dy: 0 };
       ligne.classList.add("bp-glisse");
       zone.classList.add("bp-on-glisse");
+      suivre(y0);
       try { tete.setPointerCapture(e.pointerId); } catch (_) { /* rien */ }
       if (navigator.vibrate) navigator.vibrate(15);
     }, e.pointerType === "mouse" ? 180 : 350);
@@ -604,27 +619,50 @@ $("blocs").addEventListener("change", (e) => {
     tete.addEventListener("pointermove", bouge);
     tete.addEventListener("pointerup", () => { annuler(); tete.removeEventListener("pointermove", bouge); }, { once: true });
   });
-  zone.addEventListener("pointermove", (e) => {
+  // Le bloc va à la place du doigt ; les autres glissent pour lui laisser la place.
+  const placer = (y) => {
+    const l = glisse.ligne;
+    const haut = suivre(y);
+    // Places sans animation (offsetTop) : les blocs qui glissent ne font pas osciller le choix.
+    const autres = [...zone.children].filter(x => x !== l);
+    const avant = autres.find(x => y < haut + x.offsetTop - l.offsetTop + x.offsetHeight / 2);
+    if (avant !== l.nextElementSibling || (!avant && zone.lastElementChild !== l)) {
+      BPAnim.glisser(zone, x => x, () => zone.insertBefore(l, avant || null), { sauf: l });
+      suivre(y);
+    }
+  };
+  // Près du haut ou du bas de l'écran, la page défile toute seule (la liste peut être longue).
+  const defiler = () => {
+    if (!glisse) return;
+    const y = glisse.y, bas = innerHeight - 120;
+    const v = y < 80 ? (y - 80) / 4 : y > bas ? (y - bas) / 4 : 0;
+    if (v) { scrollBy(0, Math.max(-18, Math.min(18, v))); placer(y); }
+    glisse.defile = requestAnimationFrame(defiler);
+  };
+  // Écouté sur la page : en changeant de place, le bloc tenu perd la capture du pointeur.
+  document.addEventListener("pointermove", (e) => {
     if (!glisse || e.pointerId !== glisse.id) return;
     e.preventDefault();
-    const autres = [...zone.children].filter(l => l !== glisse.ligne);
-    const avant = autres.find(l => { const r = l.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
-    if (avant !== glisse.ligne.nextElementSibling || (!avant && zone.lastElementChild !== glisse.ligne)) {
-      zone.insertBefore(glisse.ligne, avant || null);
-    }
+    glisse.y = e.clientY;
+    placer(e.clientY);
+    if (!glisse.defile) glisse.defile = requestAnimationFrame(defiler);
   });
   const finir = (e) => {
     annuler();
     if (!glisse || e.pointerId !== glisse.id) return;
     const ordre = [...zone.children].map(l => blocs[+l.dataset.i]);
-    glisse.ligne.classList.remove("bp-glisse");
+    const l = glisse.ligne;
+    cancelAnimationFrame(glisse.defile);
     zone.classList.remove("bp-on-glisse");
     glisse = null;
     if (ordre.some((b, i) => b !== blocs[i])) { blocs = ordre; markDirty(); }
+    // Le bloc garde sa place sous le doigt pendant que la liste est redessinée :
+    // il s'y pose en glissant (anim.js).
+    l.style.transform = l.style.transform.replace(/ scale\([^)]*\)/, "");
     blocsChanges();
   };
-  zone.addEventListener("pointerup", finir);
-  zone.addEventListener("pointercancel", finir);
+  document.addEventListener("pointerup", finir);
+  document.addEventListener("pointercancel", finir);
   // Sur téléphone, la page ne défile pas pendant qu'on glisse un bloc.
   document.addEventListener("touchmove", (e) => { if (glisse) e.preventDefault(); }, { passive: false });
 })();
