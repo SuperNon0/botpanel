@@ -336,10 +336,14 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 8px; }
 .bp-boutons-bot { gap: 4px 22px; margin-bottom: 12px; }
 .bp-boutons-bot input[type="number"] { width: 76px; min-height: 36px; padding: 6px 10px; }
 .bp-bloc-tete { display: flex; align-items: center; gap: 6px; }
+.bp-bloc-tete { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.bp-on-glisse, .bp-on-glisse * { cursor: grabbing; }
+.bp-glisse { outline: 2px solid var(--accent); outline-offset: 2px; opacity: .9; position: relative; z-index: 2; }
 .bp-bloc-nom { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; }
 .bp-bloc-nom .form-hint { margin: 0 0 0 8px; font-weight: 400; }
 .bp-bloc-tete + * { margin-top: 10px; }
 .bp-bloc-texte { min-height: 92px; }
+.bp-bloc-texte.bp-champ-val { min-height: 44px; }
 .bp-choisir {
   display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; cursor: pointer;
   border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: 500 15px var(--f-body);

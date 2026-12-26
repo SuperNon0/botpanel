@@ -132,27 +132,11 @@
     <button type="button" class="btn btn-secondary bp-dessous" id="btn-add">+ Ajouter un bouton</button>
   </div>
 
-  {% call pli("pli-champs", "Champs", "fields") %}
-    <div id="proxmox-panel-fields" class="proxmox-panel" style="display:none;">
-      <div class="proxmox-head">
-        <span class="help-label">Variables Proxmox — clique dans un champ (nom ou valeur) puis sur une variable</span>
-        <button type="button" class="help-dot" data-help="proxmox" title="Comment ça marche">?</button>
-      </div>
-      <div class="proxmox-vars" id="proxmox-vars-fields"></div>
-    </div>
-    <div class="buttons-builder" id="field-builder"></div>
-    <button type="button" class="btn btn-secondary bp-dessous" id="field-add">+ Ajouter un champ</button>
-  {% endcall %}
-
-  {% call pli("pli-images", "Images et pied de message", "images") %}
+  {% call pli("pli-images", "Petite image et pied de message", "images") %}
     <div class="form-row">
       <div class="form-group">
         <label class="form-label" for="f-icon">Petite image (URL)</label>
         <input class="form-input" name="icon_url" id="f-icon" placeholder="https://…" inputmode="url">
-      </div>
-      <div class="form-group" id="grande-image">
-        <label class="form-label" for="f-image">Grande image (URL)</label>
-        <input class="form-input" name="image_url" id="f-image" placeholder="https://…/affiche.jpg" inputmode="url">
       </div>
     </div>
     <div class="form-row">
@@ -167,11 +151,8 @@
   {% endcall %}
 
   {% call pli("pli-page", "Mise en page", "mise_en_page") %}
-    <div class="seg" id="mise-en-page">
-      <button type="button" data-v="classique">Classique</button>
-      <button type="button" data-v="enrichi">Enrichie</button>
-    </div>
-    <div id="blocs-zone" hidden>
+    <div class="form-hint" id="mode-dit"></div>
+    <div id="blocs-zone">
       <div class="buttons-builder bp-dessous" id="blocs"></div>
       <div class="bp-cote bp-dessous">
         <button type="button" class="btn btn-secondary btn-small" data-bloc="text" data-champ>+ Champ</button>

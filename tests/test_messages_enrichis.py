@@ -100,7 +100,7 @@ class EnvoiTests(_Base):
         self.assertEqual(mention, [])
 
     async def test_champs_seuls_melanges_aux_traits(self):
-        """2.7.3 : un champ par bloc, entre deux traits, avec un bouton à sa droite."""
+        """2.8.0 : un champ par bloc, entre deux traits, avec un bouton à sa droite."""
         _, cadre, _ = await self._envoyer(
             {"t": "17.2"}, buttons=[_btn("Rallumer")], blocks=[
                 {"type": "main"}, {"type": "text", "name": "Température", "text": "{var:t}°C"},
