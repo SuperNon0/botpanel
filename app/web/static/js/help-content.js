@@ -136,7 +136,7 @@ window.BP_HELP["mise_en_page"] = {
     '<ul>' +
     '<li>Un champ ou un texte peut avoir une petite image ou un de tes boutons à sa droite.</li>' +
     '<li><b>Replié sous un titre</b> : le bloc est caché, on touche le titre pour le voir. Pour un journal ou une longue liste. Deux blocs de suite au même titre vont ensemble.</li>' +
-    '<li>Titre, puis champs, textes et séparateurs dans l\'ordre voulu, puis une image et les boutons : le message part en <b>classique</b>, avec de vrais champs « côte à côte » en colonnes. Sinon il part en <b>enrichi</b> : les champs « côte à côte » qui se suivent sont alignés en colonnes (police fixe, cadre gris), les autres montrent leur nom puis la valeur dessous (ou à côté).</li>' +
+    '<li>Titre, puis champs et textes dans l\'ordre voulu, puis une image et les boutons : le message part en <b>classique</b>, avec de vrais champs « côte à côte » en colonnes. Un séparateur, un bouton à droite, un pli ou le menu le font partir en <b>enrichi</b> : pas de colonnes, chaque champ montre son nom puis sa valeur (ou à côté). L\'éditeur dit pourquoi.</li>' +
     '<li>4000 caractères et 40 éléments au plus par message.</li>' +
     '</ul>' +
     '<div class="hbox hbox-tip">Tes notifications existantes ne changent pas tant que tu ne les modifies pas.</div>',
@@ -173,7 +173,7 @@ window.BP_HELP["fields"] = {
   title: "Champs",
   html:
     '<p>Des <b>cases</b> affichées en grille dans l\'embed Discord (nom + valeur). Idéal pour présenter plusieurs infos proprement.</p>' +
-    '<p>En mise en page <b>enrichie</b>, pas de vraies colonnes : les champs « côte à côte » qui se suivent sont alignés en police fixe. Les champs se règlent dans <b>Mise en page</b>, bloc <b>+ Champ</b>.</p>' +
+    '<p>En mise en page <b>enrichie</b>, pas de colonnes : chaque champ montre son nom puis sa valeur. Les champs se règlent dans <b>Mise en page</b>, bloc <b>+ Champ</b>.</p>' +
     '<p>Le nom et la valeur acceptent les placeholders (<code>{state:...}</code>, <code>{var:...}</code>).</p>',
 };
 

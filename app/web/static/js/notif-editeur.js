@@ -177,39 +177,11 @@ function apercuClassique() {
       <div class="embed-field-val">${valeur ? renderDiscordMd(avecValeurs(valeur)) : "&#8203;"}</div>
     </div>`;
   const champs = blocs.map(b => b.champ ? champ(b.nom, b.text, b.inline !== false)
-    : b.type === "text" ? champ("", b.text, false)
-    : b.type === "separator" ? champ("", b.line ? TRAIT_CLASSIQUE : "", false) : "").join("");
+    : b.type === "text" ? champ("", b.text, false) : "").join("");
   return `<div class="bp-a-cote"><div>${titreHtml()}${messageHtml()}</div>${imageHtml($("f-icon").value, "bp-vignette")}</div>`
     + (champs ? `<div class="embed-fields">${champs}</div>` : "")
     + imageHtml(grandeImage() || "", "bp-grande") + piedHtml() + rangeeHtml(buttons);
 }
-
-// Fausses colonnes des champs « côte à côte » qui se suivent : comme colonnes() de
-// app/bot/mise_en_page.py (bloc de code, 3 par rangée, largeur d'un téléphone).
-const largeur = (t) => [...t].reduce((n, c) => n + (/[\u0300-\u036f\u200b\u200d\ufe0e\ufe0f]/.test(c) ? 0
-  : c.codePointAt(0) >= 0x1F000 || /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60\uffe0-\uffe6]/.test(c) ? 2 : 1), 0);
-const propre = (t) => (t.trim().replace(/\*\*|__|`/g, "").split("\n"));
-function colonnesMd(champs) {
-  const cases = champs.map(([n, v]) => [propre(n), propre(v)]);
-  const large = (r) => r.reduce((s, [n, v]) => s + Math.max(...[...n, ...v].map(largeur)), 0) + 2 * (r.length - 1);
-  const rangees = [];
-  for (const c of cases) {
-    const essai = [...(rangees[rangees.length - 1] || []), c];
-    if (rangees.length && essai.length <= 3 && large(essai) <= 40) rangees[rangees.length - 1] = essai;
-    else rangees.push([c]);
-  }
-  const lignes = [];
-  for (const r of rangees) {
-    const l = r.map(([n, v]) => Math.max(...[...n, ...v].map(largeur)));
-    for (const p of [0, 1]) {
-      const h = Math.max(...r.map(c => c[p].length));
-      for (let i = 0; i < h; i++) lignes.push(r.map((c, k) => { const m = c[p][i] || ""; return m + " ".repeat(l[k] - largeur(m)); }).join("  ").trimEnd());
-    }
-    lignes.push("");
-  }
-  return "```\n" + lignes.join("\n").replace(/\n+$/, "") + "\n```";
-}
-const enColonne = (b) => b && b.champ && b.inline !== false && !b.droite;
 
 // Comme app/bot/mise_en_page.py : mêmes blocs, même ordre.
 function apercuEnrichi() {
@@ -236,14 +208,7 @@ function apercuEnrichi() {
   let sortie = "", titre = null;
   const fermer = () => { if (titre !== null) sortie += "</div></details>"; titre = null; };
   blocs.forEach((b, i) => {
-    let contenu;
-    if (enColonne(b) && enColonne(blocs[i - 1]) && blocs[i - 1].plie === b.plie && titreDuPli(blocs[i - 1]) === titreDuPli(b)) contenu = "";
-    else if (enColonne(b) && enColonne(blocs[i + 1]) && titreDuPli(blocs[i + 1]) === titreDuPli(b)) {
-      const groupe = [];
-      for (let k = i; k < blocs.length && enColonne(blocs[k]) && titreDuPli(blocs[k]) === titreDuPli(b); k++) groupe.push(blocs[k]);
-      const md = colonnesMd(groupe.map(g => [avecValeurs(g.nom).trim() || "Champ", avecValeurs(g.text)]));
-      contenu = `<pre class="bp-colonnes">${esc(md.slice(4, -4))}</pre>`;
-    } else contenu = (html[b.type] || (() => ""))(b);
+    const contenu = (html[b.type] || (() => ""))(b);
     const t = titreDuPli(b);
     if (t !== titre) fermer();
     if (!contenu) return;
@@ -280,7 +245,7 @@ function updatePreview() {
   mettreApercu(zone, classique ? apercuClassique() : apercuEnrichi());
   $("mode-dit").textContent = classique
     ? "Part en classique : vrais champs, ceux « côte à côte » en colonnes."
-    : "Part en enrichi : les champs « côte à côte » qui se suivent sont alignés en colonnes (police fixe).";
+    : `Part en enrichi (raison : ${raisonEnrichi()}) : pas de colonnes, chaque champ a son nom puis sa valeur.`;
   montrerReglages(classique);
   direPlis();
 }
@@ -406,21 +371,30 @@ function lireBlocs(n) {
 
 // Le format classique de Discord (avec ses colonnes) ne sait faire que : titre, champs,
 // une grande image, boutons, dans cet ordre, sans rien de replié, à côté ni de menu.
-// Textes et traits entre les champs y passent aussi, en champs pleine largeur
-// (comme en_classique() de app/bot/mise_en_page.py).
+// Des textes entre les champs y passent aussi, en champs pleine largeur
+// (comme en_classique() de app/bot/mise_en_page.py). Un séparateur, non.
 function suiteDesBlocs() {
   return (blocs || []).map(b => {
     if (b.type === "text") return b.droite || b.text.length > 1024 ? "x" : b.champ ? "c" : "t";
     if (b.type === "images") return adresses(b).length === 1 ? "i" : "x";
-    return { main: "m", buttons: "b", separator: "s" }[b.type] || "x";
+    return { main: "m", buttons: "b" }[b.type] || "x";
   }).join("");
 }
 function estClassique() {
   if (!blocs || buttons.some(b => b.menu) || blocs.some(b => b.plie)) return false;
-  if (blocs.filter(b => b.type === "text" || b.type === "separator").length > 25) return false;
-  return /^m[cts]*i?b$/.test(suiteDesBlocs());
+  if (blocs.filter(b => b.type === "text").length > 25) return false;
+  return /^m[ct]*i?b$/.test(suiteDesBlocs());
 }
-const TRAIT_CLASSIQUE = "\u2500".repeat(22);
+// Pourquoi le message part en enrichi (pas de colonnes), en mots simples.
+function raisonEnrichi() {
+  if (buttons.some(b => b.menu)) return "le menu •••";
+  if (blocs.some(b => b.plie)) return "un bloc replié";
+  if (blocs.some(b => b.type === "separator")) return "un séparateur";
+  if (blocs.some(b => b.type === "text" && b.droite)) return "un bouton ou une image à droite";
+  if (blocs.some(b => b.type === "images" && adresses(b).length !== 1)) return "plusieurs images";
+  if (blocs.some(b => b.type === "text" && b.text.length > 1024)) return "un texte trop long";
+  return "l'ordre des blocs (titre en haut, image et boutons en bas)";
+}
 const grandeImage = () => { const b = (blocs || []).find(x => x.type === "images"); return b ? adresses(b)[0] : null; };
 
 // Ce qui part au serveur : champs + grande image en classique, blocs en enrichi.
@@ -465,7 +439,7 @@ function corpsDuBloc(b) {
           <textarea class="form-textarea bp-bloc-texte bp-champ-val" data-k="text" rows="1" maxlength="1024" placeholder="Valeur : {state:sensor.salon}°C" aria-label="Valeur du champ">${esc(b.text)}</textarea></div>`
       : `<textarea class="form-textarea bp-bloc-texte" data-k="text" maxlength="4000" placeholder="Texte (Markdown accepté)" aria-label="Texte">${esc(b.text)}</textarea>`;
     const reglages = b.champ
-      ? `<label class="form-checkbox"><input type="checkbox" data-inline ${b.inline !== false ? "checked" : ""}> Côte à côte</label>`
+      ? `<label class="form-checkbox" data-pour="classique"><input type="checkbox" data-inline ${b.inline !== false ? "checked" : ""}> Côte à côte</label>`
         + `<label class="form-checkbox" data-pour="enrichi"><input type="checkbox" data-meme-ligne ${b.memeLigne ? "checked" : ""}> Valeur à côté du nom</label>`
       : "";
     return `${saisie}

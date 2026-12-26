@@ -7,6 +7,12 @@
      "Les flèches ↑ ↓, l'ajout et le retrait font aussi glisser les blocs, les boutons et les valeurs du monitoring.",
      "Rien ne bouge si ton téléphone demande de réduire les animations."
    ]},
+  {"version": "2.8.3", "date": "2026-12-26", "titre": "Champs comme avant",
+   "points": [
+     "Plus de barre en caractères dans les champs : un séparateur fait passer le message en enrichi.",
+     "Plus de cadre gris en police fixe : en enrichi, chaque champ montre son nom puis sa valeur.",
+     "L'éditeur dit pourquoi un message part en enrichi (séparateur, bouton à droite, menu…)."
+   ]},
   {"version": "2.8.2", "date": "2026-12-26", "titre": "Une barre entre le message et les champs, en vrais champs",
    "points": [
      "Tu peux mettre des séparateurs et des textes entre le message et les champs, ou entre deux champs : le message garde ses vrais champs, en colonnes.",
