@@ -93,7 +93,7 @@ class EnvoiTests(_Base):
         self.assertEqual((cadre[2]["divider"], cadre[2]["spacing"]), (False, 2))
         self.assertEqual((cadre[3]["components"][0]["content"], cadre[3]["accessory"]["label"]), ("**Dune**", "Fermer"))
         self.assertEqual(cadre[4]["accessory"]["type"], VIGNETTE)
-        self.assertEqual(cadre[5]["content"], "**Note** 8\n**Durée** 2 h")
+        self.assertEqual(cadre[5]["content"], "**Note**\n8\n**Durée**\n2 h")
         # « Fermer » est à côté de son texte : il n'est pas répété dans la rangée.
         self.assertEqual([b["label"] for b in cadre[6]["components"]], ["Allumer", "Supprimer"])
         self.assertTrue(cadre[7]["content"].startswith("-# Plex"))
@@ -104,11 +104,22 @@ class EnvoiTests(_Base):
         _, cadre, _ = await self._envoyer(
             {"t": "17.2"}, buttons=[_btn("Rallumer")], blocks=[
                 {"type": "main"}, {"type": "text", "name": "Température", "text": "{var:t}°C"},
-                {"type": "separator"}, {"type": "text", "name": "Statut", "text": "Éteint", "button": 0}])
+                {"type": "separator"}, {"type": "text", "name": "Statut", "text": "Éteint", "button": 0, "same_line": True}])
         self.assertEqual([c["type"] for c in cadre], [TEXTE, TEXTE, TRAIT, SECTION])
-        self.assertEqual(cadre[1]["content"], "**Température** 17.2°C")
+        self.assertEqual(cadre[1]["content"], "**Température**\n17.2°C")
         self.assertEqual((cadre[3]["components"][0]["content"], cadre[3]["accessory"]["label"]),
                          ("**Statut** Éteint", "Rallumer"))
+
+    async def test_champs_cote_a_cote_en_fausses_colonnes(self):
+        """2.8.1 : en enrichi, les champs « côte à côte » qui se suivent sont alignés en police fixe."""
+        champ = lambda n, v: {"type": "text", "name": n, "text": v, "inline": True}
+        _, cadre, _ = await self._envoyer(blocks=[
+            {"type": "main"}, champ("🌡 Température", "17.2 °C"), champ("Humidité", "56 %"), champ("Statut", "**Éteint**"),
+            {"type": "separator"}, champ("Seul", "1")])
+        self.assertEqual([c["type"] for c in cadre], [TEXTE, TEXTE, TRAIT, TEXTE])
+        self.assertEqual(cadre[1]["content"],
+                         "```\n🌡 Température  Humidité  Statut\n17.2 °C         56 %      Éteint\n```")
+        self.assertEqual(cadre[3]["content"], "**Seul**\n1")
 
     async def test_grande_image_du_formulaire_gardee(self):
         _, cadre, _ = await self._envoyer(image_url=IMAGE, delete_button=True, blocks=[{"type": "main"}])

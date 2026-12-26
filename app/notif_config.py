@@ -483,7 +483,7 @@ MODELE = (
     "menu_group = titre au-dessus, description = petite ligne dessous.\n"
     "- blocks (facultatif) : message « enrichi », liste de blocs dans l'ordre d'affichage : {\"type\": \"main\"} "
     "(titre et message), {\"type\": \"fields\"}, {\"type\": \"buttons\"}, {\"type\": \"text\", \"text\", "
-    "\"image\" ou \"button\" (texte d'un bouton) affiché à droite ; avec \"name\" c'est un champ seul}, {\"type\": \"images\", \"urls\": [1 à 10]}, "
+    "\"image\" ou \"button\" (texte d'un bouton) affiché à droite ; avec \"name\" c'est un champ seul, valeur dessous sauf \"same_line\": true}, {\"type\": \"images\", \"urls\": [1 à 10]}, "
     "{\"type\": \"separator\"}. fold = \"Titre\" sur un bloc le replie sous ce titre (fold_hint : petite ligne, "
     "fold_open : true pour l'ouvrir d'avance) : pour un détail long. Sans blocks : message classique.\n\n"
     "Variables dans les textes :\n"

@@ -181,6 +181,33 @@ function apercuClassique() {
     + imageHtml(grandeImage() || "", "bp-grande") + piedHtml() + rangeeHtml(buttons);
 }
 
+// Fausses colonnes des champs « côte à côte » qui se suivent : comme colonnes() de
+// app/bot/mise_en_page.py (bloc de code, 3 par rangée, largeur d'un téléphone).
+const largeur = (t) => [...t].reduce((n, c) => n + (/[\u0300-\u036f\u200b\u200d\ufe0e\ufe0f]/.test(c) ? 0
+  : c.codePointAt(0) >= 0x1F000 || /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60\uffe0-\uffe6]/.test(c) ? 2 : 1), 0);
+const propre = (t) => (t.trim().replace(/\*\*|__|`/g, "").split("\n"));
+function colonnesMd(champs) {
+  const cases = champs.map(([n, v]) => [propre(n), propre(v)]);
+  const large = (r) => r.reduce((s, [n, v]) => s + Math.max(...[...n, ...v].map(largeur)), 0) + 2 * (r.length - 1);
+  const rangees = [];
+  for (const c of cases) {
+    const essai = [...(rangees[rangees.length - 1] || []), c];
+    if (rangees.length && essai.length <= 3 && large(essai) <= 40) rangees[rangees.length - 1] = essai;
+    else rangees.push([c]);
+  }
+  const lignes = [];
+  for (const r of rangees) {
+    const l = r.map(([n, v]) => Math.max(...[...n, ...v].map(largeur)));
+    for (const p of [0, 1]) {
+      const h = Math.max(...r.map(c => c[p].length));
+      for (let i = 0; i < h; i++) lignes.push(r.map((c, k) => { const m = c[p][i] || ""; return m + " ".repeat(l[k] - largeur(m)); }).join("  ").trimEnd());
+    }
+    lignes.push("");
+  }
+  return "```\n" + lignes.join("\n").replace(/\n+$/, "") + "\n```";
+}
+const enColonne = (b) => b && b.champ && b.inline !== false && !b.droite;
+
 // Comme app/bot/mise_en_page.py : mêmes blocs, même ordre.
 function apercuEnrichi() {
   const places = new Set(blocs.filter(b => b.droite === "bouton").map(b => b.bouton));
@@ -191,7 +218,8 @@ function apercuEnrichi() {
         : b.droite === "bouton" && b.bouton ? `<div class="embed-buttons">${previewButtonsHtml([b.bouton])}</div>` : "";
       const nom = b.champ ? avecValeurs(b.nom).trim() || "Champ" : "";
       const valeur = avecValeurs(b.text).trim();
-      const md = !nom ? avecValeurs(b.text) || "Texte" : valeur.includes("\n") ? `**${nom}**\n${valeur}` : `**${nom}** ${valeur}`;
+      const md = !nom ? avecValeurs(b.text) || "Texte"
+        : b.memeLigne && !valeur.includes("\n") ? `**${nom}** ${valeur}` : `**${nom}**\n${valeur}`;
       return `<div class="bp-a-cote"><div class="embed-desc">${renderDiscordMd(md)}</div>${cote}</div>`;
     },
     images: (b) => {
@@ -205,7 +233,14 @@ function apercuEnrichi() {
   let sortie = "", titre = null;
   const fermer = () => { if (titre !== null) sortie += "</div></details>"; titre = null; };
   blocs.forEach((b, i) => {
-    const contenu = (html[b.type] || (() => ""))(b);
+    let contenu;
+    if (enColonne(b) && enColonne(blocs[i - 1]) && blocs[i - 1].plie === b.plie && titreDuPli(blocs[i - 1]) === titreDuPli(b)) contenu = "";
+    else if (enColonne(b) && enColonne(blocs[i + 1]) && titreDuPli(blocs[i + 1]) === titreDuPli(b)) {
+      const groupe = [];
+      for (let k = i; k < blocs.length && enColonne(blocs[k]) && titreDuPli(blocs[k]) === titreDuPli(b); k++) groupe.push(blocs[k]);
+      const md = colonnesMd(groupe.map(g => [avecValeurs(g.nom).trim() || "Champ", avecValeurs(g.text)]));
+      contenu = `<pre class="bp-colonnes">${esc(md.slice(4, -4))}</pre>`;
+    } else contenu = (html[b.type] || (() => ""))(b);
     const t = titreDuPli(b);
     if (t !== titre) fermer();
     if (!contenu) return;
@@ -242,7 +277,8 @@ function updatePreview() {
   mettreApercu(zone, classique ? apercuClassique() : apercuEnrichi());
   $("mode-dit").textContent = classique
     ? "Part en classique : les champs « côte à côte » sont en colonnes."
-    : "Part en enrichi : un champ par ligne, tout dans l'ordre choisi.";
+    : "Part en enrichi : les champs « côte à côte » qui se suivent sont alignés en colonnes (police fixe).";
+  montrerReglages(classique);
   direPlis();
 }
 
@@ -336,7 +372,7 @@ const TRAITS = { trait: "Trait", "grand-trait": "Trait, plus d'espace", espace: 
 const adresses = (b) => b.urls.split("\n").map(u => u.trim()).filter(Boolean).slice(0, 10);
 
 const unBloc = (type, plus = {}) =>
-  ({ type, text: "", champ: false, nom: "", inline: true, droite: "", image: "", bouton: null, urls: "", line: true, large: false,
+  ({ type, text: "", champ: false, nom: "", inline: true, memeLigne: false, droite: "", image: "", bouton: null, urls: "", line: true, large: false,
     plie: false, titre: "", precision: "", ouvert: false, ...plus });
 const titreDuPli = (b) => (b.plie ? b.titre.trim() || "Détail" : null);
 
@@ -352,7 +388,7 @@ function lireBlocs(n) {
     if (b.type === "fields") return champs.map(c => ({ ...c, ...pli(b) }));
     const bouton = b.button != null ? (n.buttons || [])[b.button] || null : null;
     return [unBloc(b.type, {
-      text: b.text || "", champ: !!b.name, nom: b.name || "", image: b.image || "", bouton, urls: (b.urls || []).join("\n"),
+      text: b.text || "", champ: !!b.name, nom: b.name || "", memeLigne: !!b.same_line, inline: !!b.inline, image: b.image || "", bouton, urls: (b.urls || []).join("\n"),
       droite: b.image ? "image" : bouton ? "bouton" : "", line: b.line !== false, large: !!b.large, ...pli(b),
     })];
   });
@@ -399,6 +435,8 @@ function ecrireBlocs() {
       type: b.type, line: b.line, large: b.large,
       text: b.type === "text" ? b.text : "",
       name: b.type === "text" && b.champ ? b.nom.trim() || "Champ" : "",
+      same_line: b.type === "text" && b.champ && b.memeLigne,
+      inline: b.type === "text" && b.champ && b.inline !== false,
       image: b.type === "text" && b.droite === "image" ? b.image.trim() || null : null,
       button: bouton >= 0 ? bouton : null,
       urls: b.type === "images" ? adresses(b) : [],
@@ -416,10 +454,13 @@ function corpsDuBloc(b) {
       ? `<div class="bp-cote"><input class="form-input" data-k="nom" value="${esc(b.nom)}" maxlength="256" placeholder="Nom : Température" aria-label="Nom du champ">
           <textarea class="form-textarea bp-bloc-texte bp-champ-val" data-k="text" rows="1" maxlength="1024" placeholder="Valeur : {state:sensor.salon}°C" aria-label="Valeur du champ">${esc(b.text)}</textarea></div>`
       : `<textarea class="form-textarea bp-bloc-texte" data-k="text" maxlength="4000" placeholder="Texte (Markdown accepté)" aria-label="Texte">${esc(b.text)}</textarea>`;
-    const enLigne = b.champ ? `<label class="form-checkbox"><input type="checkbox" data-inline ${b.inline !== false ? "checked" : ""}> Côte à côte</label>` : "";
+    const reglages = b.champ
+      ? `<label class="form-checkbox"><input type="checkbox" data-inline ${b.inline !== false ? "checked" : ""}> Côte à côte</label>`
+        + `<label class="form-checkbox" data-pour="enrichi"><input type="checkbox" data-meme-ligne ${b.memeLigne ? "checked" : ""}> Valeur à côté du nom</label>`
+      : "";
     return `${saisie}
       <div class="bp-cote bp-dessous">
-        <button type="button" class="md-btn" data-entite>+ entité</button>${enLigne}
+        <button type="button" class="md-btn" data-entite>+ entité</button>${reglages}
         <select class="form-select" data-droite aria-label="À droite du texte">${choix.map(([v, t]) =>
           `<option value="${v}" ${v === actuel ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
       </div>
@@ -461,6 +502,11 @@ function accorderPlis() {
   });
 }
 
+// Seul le réglage de champ utile au format choisi est montré.
+function montrerReglages(classique = estClassique()) {
+  $("blocs").querySelectorAll("[data-pour]").forEach(l => { l.hidden = (l.dataset.pour === "classique") !== classique; });
+}
+
 function dessinerBlocs() {
   if (!blocs) return;
   // Un bouton retiré plus haut, ou passé dans le menu, n'est plus à côté de son texte.
@@ -480,6 +526,7 @@ function dessinerBlocs() {
       </div>${corpsDuBloc(b)}${pliDuBloc(b)}
     </div>`).join("");
   accorderPlis();
+  montrerReglages();
 }
 function blocsChanges() {
   dessinerBlocs();
@@ -502,6 +549,9 @@ $("blocs").addEventListener("change", (e) => {
     updatePreview();
   } else if (e.target.matches("[data-inline]")) {
     b.inline = e.target.checked;
+    updatePreview();
+  } else if (e.target.matches("[data-meme-ligne]")) {
+    b.memeLigne = e.target.checked;
     updatePreview();
   } else if (e.target.matches("[data-ouvert]")) {
     b.ouvert = e.target.checked;

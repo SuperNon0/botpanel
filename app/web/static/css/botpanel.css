@@ -727,3 +727,4 @@ form.is-dirty .savebar .dirty-flag { display: inline; }
 .login-card pre.cmd { margin: 6px 0 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: 500 12.5px/1.5 var(--f-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); text-align: left; }
 .pages.bp-simple { max-width: 860px; margin: 0 auto; padding-bottom: 60px; }
 
+.bp-colonnes { margin: 4px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; overflow-x: auto; }
