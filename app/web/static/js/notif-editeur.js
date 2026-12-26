@@ -2,7 +2,8 @@
    - l'essentiel d'abord : où, titre, message, couleur, importance ; le reste est replié
    - une nouvelle notification reprend les réglages de la dernière, son identifiant
      vient du titre
-   - aperçu en direct, classique ou « enrichi » (blocs dans l'ordre choisi)
+   - une seule mise en page en blocs (champs, textes, images, traits, boutons) ;
+     envoyée en classique (colonnes) quand elle le permet, sinon en « enrichi »
    Briques communes aux éditeurs : editor.js. */
 const form = document.getElementById("notif-form");
 const NOTIF_ID = +form.dataset.id || null;
@@ -84,8 +85,7 @@ function renderProxmoxVarsInto(id) {
   wrap.querySelectorAll(".pvar-btn").forEach(b => b.addEventListener("click", () => insertVar(b.dataset.v)));
 }
 function renderProxmoxVars() {
-  renderProxmoxVarsInto("proxmox-vars");         // palette sous le message
-  renderProxmoxVarsInto("proxmox-vars-fields");  // palette dans la section Champs
+  renderProxmoxVarsInto("proxmox-vars");         // palette sous le message (va dans le dernier champ touché)
 }
 
 function buildProxmoxHelp() {
@@ -119,8 +119,6 @@ function buildProxmoxHelp() {
 function setProxmoxMode(on) {
   proxmoxMode = on;
   $("proxmox-panel").style.display = on ? "" : "none";
-  const pf = $("proxmox-panel-fields");
-  if (pf) pf.style.display = on ? "" : "none";
   $("msg-proxmox").classList.toggle("active", on);
   if (on) { renderProxmoxVars(); buildProxmoxHelp(); }
 }
@@ -129,7 +127,7 @@ $("msg-proxmox").addEventListener("click", () => setProxmoxMode(!proxmoxMode));
 
 function detectProxmox() {
   const hay = [$("f-title").value, $("f-message").value,
-    $("f-footer").value, ...fields.map(f => (f.name||"")+" "+(f.value_template||""))].join(" ");
+    $("f-footer").value, ...champsDe().map(f => (f.name||"")+" "+(f.value_template||""))].join(" ");
   // Un seul {var:nom} ne suffit pas : bien d'autres messages ont un nom ou une durée.
   return new Set(hay.match(/\{var:(statut|vmid|nom|duree|taille|datastore|severite)\}/g)).size > 1;
 }
@@ -143,7 +141,9 @@ function fillProxmoxSample(text) {
 // Aperçu en direct
 // ============================================================
 let buttons = [];
-let fields = [];
+// Les champs sont des blocs « Champ » de la mise en page.
+const champsDe = () => (blocs || []).filter(b => b.champ)
+  .map(b => ({ name: b.nom, value_template: b.text, inline: b.inline !== false }));
 
 const estUneImage = (url) => /^https?:\/\/[^{}\s]+$/i.test(url);
 // Une adresse remplie à l'envoi ({var:affiche}) ne peut pas être montrée : on garde sa place.
@@ -171,14 +171,14 @@ const titreHtml = () => `<div class="embed-title">${renderDiscordMd(avecValeurs(
 const messageHtml = () => `<div class="embed-desc">${renderDiscordMd(avecValeurs($("f-message").value) || "Message")}</div>`;
 
 function apercuClassique() {
-  const champs = fields.map(f => `
+  const champs = champsDe().map(f => `
     <div class="embed-field ${f.inline !== false ? "inline" : ""}">
       <div class="embed-field-name">${renderDiscordMd(avecValeurs(f.name))}</div>
       <div class="embed-field-val">${renderDiscordMd(avecValeurs(f.value_template))}</div>
     </div>`).join("");
   return `<div class="bp-a-cote"><div>${titreHtml()}${messageHtml()}</div>${imageHtml($("f-icon").value, "bp-vignette")}</div>`
     + (champs ? `<div class="embed-fields">${champs}</div>` : "")
-    + imageHtml($("f-image").value, "bp-grande") + piedHtml() + rangeeHtml(buttons);
+    + imageHtml(grandeImage() || "", "bp-grande") + piedHtml() + rangeeHtml(buttons);
 }
 
 // Comme app/bot/mise_en_page.py : mêmes blocs, même ordre.
@@ -186,22 +186,13 @@ function apercuEnrichi() {
   const places = new Set(blocs.filter(b => b.droite === "bouton").map(b => b.bouton));
   const html = {
     main: () => `<div class="bp-a-cote"><div>${titreHtml()}${messageHtml()}</div>${imageHtml($("f-icon").value, "bp-vignette")}</div>`,
-    fields: () => {
-      const lignes = [];
-      let suite = [];
-      const finir = () => { if (suite.length) lignes.push(suite.join("\u2003")); suite = []; };
-      for (const f of fields) {
-        const nom = avecValeurs(f.name).trim(), valeur = avecValeurs(f.value_template).trim();
-        if (f.inline !== false && !valeur.includes("\n")) suite.push(nom ? `**${nom}** ${valeur}` : valeur);
-        else { finir(); lignes.push(nom ? `**${nom}**\n${valeur}` : valeur); }
-      }
-      finir();
-      return lignes.length ? `<div class="embed-desc">${renderDiscordMd(lignes.join("\n"))}</div>` : "";
-    },
     text: (b) => {
       const cote = b.droite === "image" ? imageHtml(b.image, "bp-vignette")
         : b.droite === "bouton" && b.bouton ? `<div class="embed-buttons">${previewButtonsHtml([b.bouton])}</div>` : "";
-      return `<div class="bp-a-cote"><div class="embed-desc">${renderDiscordMd(avecValeurs(b.text) || "Texte")}</div>${cote}</div>`;
+      const nom = b.champ ? avecValeurs(b.nom).trim() || "Champ" : "";
+      const valeur = avecValeurs(b.text).trim();
+      const md = !nom ? avecValeurs(b.text) || "Texte" : valeur.includes("\n") ? `**${nom}**\n${valeur}` : `**${nom}** ${valeur}`;
+      return `<div class="bp-a-cote"><div class="embed-desc">${renderDiscordMd(md)}</div>${cote}</div>`;
     },
     images: (b) => {
       const vues = adresses(b).map(u => imageHtml(u, "bp-tuile"));
@@ -214,7 +205,7 @@ function apercuEnrichi() {
   let sortie = "", titre = null;
   const fermer = () => { if (titre !== null) sortie += "</div></details>"; titre = null; };
   blocs.forEach((b, i) => {
-    const contenu = html[b.type](b);
+    const contenu = (html[b.type] || (() => ""))(b);
     const t = titreDuPli(b);
     if (t !== titre) fermer();
     if (!contenu) return;
@@ -246,8 +237,12 @@ function updatePreview() {
   montrer("snooze-choix", snooze && auChoix);
   const zone = $("preview");
   zone.style.borderLeftColor = $("f-color").value || "#e8c547";
-  zone.classList.toggle("bp-enrichi", !!blocs);
-  mettreApercu(zone, blocs ? apercuEnrichi() : apercuClassique());
+  const classique = estClassique();
+  zone.classList.toggle("bp-enrichi", !classique);
+  mettreApercu(zone, classique ? apercuClassique() : apercuEnrichi());
+  $("mode-dit").textContent = classique
+    ? "Part en classique : les champs « côte à côte » sont en colonnes."
+    : "Part en enrichi : un champ par ligne, tout dans l'ordre choisi.";
   direPlis();
 }
 
@@ -255,11 +250,10 @@ function updatePreview() {
 function direPlis() {
   const dire = (id, texte) => { $(id).querySelector(".bp-pli-etat").textContent = texte; };
   const n = (nb, mot) => `${nb} ${mot}${nb > 1 ? "s" : ""}`;
-  const images = [$("f-icon"), $("f-image")].filter(i => i.value.trim()).length;
-  dire("pli-champs", fields.length ? n(fields.length, "champ") : "Aucun");
-  dire("pli-images", [images ? n(images, "image") : "", $("f-footer").value.trim(), $("f-ts").checked ? "date" : ""]
+  const champs = champsDe().length;
+  dire("pli-images", [$("f-icon").value.trim() ? "petite image" : "", $("f-footer").value.trim(), $("f-ts").checked ? "date" : ""]
     .filter(Boolean).join(" · ") || "Rien");
-  dire("pli-page", blocs ? `Enrichie, ${n(blocs.length, "bloc")}` : "Classique");
+  dire("pli-page", [champs ? n(champs, "champ") : "", estClassique() ? "classique" : "enrichie"].filter(Boolean).join(" · "));
   dire("pli-groupe", $("f-list-group").value.trim() || "Sans groupe");
 }
 
@@ -271,14 +265,14 @@ let resolus = "";        // textes déjà résolus (inutile de redemander si rie
 let resolution = 0;      // numéro de la dernière demande (une réponse en retard est ignorée)
 
 async function refreshResolved(force) {
-  const extras = (blocs || []).flatMap(b => [...(b.type === "text" ? [b.text, b.image] : b.type === "images" ? adresses(b) : []),
+  const extras = (blocs || []).flatMap(b => [...(b.type === "text" ? [...(b.champ ? [] : [b.text]), b.image] : b.type === "images" ? adresses(b) : []),
     ...(b.plie ? [b.titre, b.precision] : [])])
     .concat(blocs ? buttons.filter(b => b.menu).map(b => b.description) : [])
     .filter(t => hasHaPlaceholder(t));
   const textes = {
     title: $("f-title").value, message: $("f-message").value, footer: $("f-footer").value,
-    icon_url: $("f-icon").value, image_url: $("f-image").value,
-    fields: fields.map(fl => ({ name: fl.name || "", value_template: fl.value_template || "" })),
+    icon_url: $("f-icon").value, image_url: "",
+    fields: champsDe().map(fl => ({ name: fl.name || "", value_template: fl.value_template || "" })),
     extras,
   };
   const { fields: champs, extras: _, ...simples } = textes;
@@ -315,12 +309,8 @@ const scheduleResolve = debounce(refreshResolved, 700);
 // Boutons et champs
 // ============================================================
 const btnBuilder = createHaButtonsBuilder(builder, () => buttons, () => { if (blocs) dessinerBlocs(); updatePreview(); }, {
-  actif: () => !!blocs,
-  activer() {
-    if (blocs) return;
-    miseEnPage.mettre("enrichi");
-    toast("Mise en page « Enrichie » : Discord la demande pour un menu.");
-  },
+  actif: () => true,
+  activer() { /* un menu fait partir le message en enrichi, tout seul */ },
 });
 $("btn-add").addEventListener("click", () => {
   btnBuilder.add();
@@ -329,75 +319,14 @@ $("btn-add").addEventListener("click", () => {
   rangee.querySelector('[data-bk="label"]').select();
 });
 
-const fieldBuilder = $("field-builder");
-
-function renderFields() {
-  fieldBuilder.innerHTML = fields.map((f, i) => `
-    <div class="button-row" data-fidx="${i}">
-      <div>
-        <label class="form-label">Nom du champ</label>
-        <input class="form-input" data-fk="name" value="${esc(f.name || '')}" placeholder="Serrure">
-        <label class="form-checkbox" style="margin-top:0.6rem;">
-          <input type="checkbox" data-fk="inline" ${f.inline !== false ? "checked" : ""}> En grille (côte à côte)
-        </label>
-      </div>
-      <div style="flex:2;">
-        <label class="form-label">Valeur (texte ou entité HA)</label>
-        <input class="form-input" data-fk="value_template" value="${esc(f.value_template || '')}" placeholder="{state:lock.porte_entree|--}">
-        <button type="button" class="md-btn" data-finsert="${i}" style="margin-top:0.4rem;">+ entité</button>
-      </div>
-      <button type="button" class="btn btn-danger btn-small" data-fremove="${i}">Retirer</button>
-    </div>
-  `).join("") || `<div class="hint" style="margin:0;">Aucun champ pour l'instant.</div>`;
-
-  fieldBuilder.querySelectorAll(".button-row").forEach(row => {
-    const idx = +row.dataset.fidx;
-    row.querySelectorAll("[data-fk]").forEach(inp => {
-      const sync = () => {
-        const v = inp.type === "checkbox" ? inp.checked : inp.value;
-        fields[idx][inp.dataset.fk] = v;
-        updatePreview();
-      };
-      inp.addEventListener("input", sync);
-      inp.addEventListener("change", sync);
-    });
-  });
-  fieldBuilder.querySelectorAll("[data-fremove]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      fields.splice(+btn.dataset.fremove, 1);
-      renderFields();
-      updatePreview();
-    });
-  });
-  fieldBuilder.querySelectorAll("[data-finsert]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const idx = +btn.dataset.finsert;
-      openEntityPicker((eid) => {
-        const inp = fieldBuilder.querySelector(`[data-fidx="${idx}"] [data-fk="value_template"]`);
-        const insert = `{state:${eid}|--}`;
-        inp.value = (inp.value || "") + (inp.value ? " " : "") + insert;
-        inp.dispatchEvent(new Event("input", { bubbles: true }));
-      }, "L'entité est ajoutée comme {state:…|--} : sa valeur en direct.");
-    });
-  });
-}
-
-$("field-add").addEventListener("click", () => {
-  fields.push({ name: "", value_template: "", inline: true });
-  renderFields();
-  updatePreview();
-});
-
 // ============================================================
-// Mise en page « enrichie » (Components V2 de Discord)
-//   blocs = null : message classique. Sinon la suite des blocs :
-//   {type, text, droite: ""|"image"|"bouton", image, bouton, urls (une par ligne), line, large,
+// Mise en page : la suite des blocs, toujours (jamais null une fois le formulaire prêt)
+//   {type, text, champ, nom, inline (champ : nom + valeur dans text), droite: ""|"image"|"bouton", image, bouton, urls (une par ligne), line, large,
 //    plie, titre, precision, ouvert}
 //   `bouton` est l'objet de `buttons`, pas son numéro : il suit s'il est déplacé.
 //   `plie` : replié sous `titre` ; deux blocs de suite au même titre partagent le pli.
 // ============================================================
 let blocs = null;
-let blocsGardes = null;     // retrouvés si on revient à « Enrichie » avant d'enregistrer
 const MENU_MAX = 8;         // limite de Discord
 const NOMS_BLOCS = {
   main: "Titre et message", fields: "Champs", buttons: "Boutons",
@@ -407,35 +336,69 @@ const TRAITS = { trait: "Trait", "grand-trait": "Trait, plus d'espace", espace: 
 const adresses = (b) => b.urls.split("\n").map(u => u.trim()).filter(Boolean).slice(0, 10);
 
 const unBloc = (type, plus = {}) =>
-  ({ type, text: "", droite: "", image: "", bouton: null, urls: "", line: true, large: false,
+  ({ type, text: "", champ: false, nom: "", inline: true, droite: "", image: "", bouton: null, urls: "", line: true, large: false,
     plie: false, titre: "", precision: "", ouvert: false, ...plus });
 const titreDuPli = (b) => (b.plie ? b.titre.trim() || "Détail" : null);
 
+// Classique : son ordre fixe (titre, champs, grande image, boutons). Enrichi : ses blocs,
+// le bloc « Champs » d'avant devenant un bloc par champ.
 function lireBlocs(n) {
-  if (!n.blocks || !n.blocks.length) return null;
-  const lus = n.blocks.map(b => {
+  const champs = (n.fields || []).map(f => unBloc("text",
+    { champ: true, nom: f.name || "", text: f.value_template || "", inline: f.inline !== false }));
+  const image = (n.image_url || "").trim() ? [unBloc("images", { urls: n.image_url.trim() })] : [];
+  if (!n.blocks || !n.blocks.length) return [unBloc("main"), ...champs, ...image, unBloc("buttons")];
+  const pli = (b) => ({ plie: !!b.fold, titre: b.fold || "", precision: b.fold_hint || "", ouvert: !!b.fold_open });
+  const lus = n.blocks.flatMap(b => {
+    if (b.type === "fields") return champs.map(c => ({ ...c, ...pli(b) }));
     const bouton = b.button != null ? (n.buttons || [])[b.button] || null : null;
-    return unBloc(b.type, {
-      text: b.text || "", image: b.image || "", bouton, urls: (b.urls || []).join("\n"),
-      droite: b.image ? "image" : bouton ? "bouton" : "", line: b.line !== false, large: !!b.large,
-      plie: !!b.fold, titre: b.fold || "", precision: b.fold_hint || "", ouvert: !!b.fold_open,
-    });
+    return [unBloc(b.type, {
+      text: b.text || "", champ: !!b.name, nom: b.name || "", image: b.image || "", bouton, urls: (b.urls || []).join("\n"),
+      droite: b.image ? "image" : bouton ? "bouton" : "", line: b.line !== false, large: !!b.large, ...pli(b),
+    })];
   });
-  // Ces trois-là ont toujours leur place, même vides : on peut la choisir d'avance.
+  // Le titre et les boutons ont toujours leur place, même vides : on peut la choisir d'avance.
   if (!lus.some(b => b.type === "main")) lus.unshift(unBloc("main"));
   if (!lus.some(b => b.type === "buttons")) lus.push(unBloc("buttons"));
-  if (!lus.some(b => b.type === "fields")) lus.splice(lus.findIndex(b => b.type === "buttons"), 0, unBloc("fields"));
+  const fin = lus.findIndex(b => b.type === "buttons");
+  if (!n.blocks.some(b => b.type === "fields")) lus.splice(fin, 0, ...champs);
+  if (!lus.some(b => b.type === "images")) lus.splice(lus.findIndex(b => b.type === "buttons"), 0, ...image);
   return lus;
 }
 
+// Le format classique de Discord (avec ses colonnes) ne sait faire que : titre, champs,
+// une grande image, boutons, dans cet ordre, sans rien de replié, à côté ni de menu.
+function estClassique() {
+  if (!blocs || buttons.some(b => b.menu) || blocs.some(b => b.plie)) return false;
+  if (blocs.filter(b => b.champ).length > 25) return false;
+  const suite = blocs.map(b => {
+    if (b.champ) return b.droite ? "x" : "c";
+    if (b.type === "images") return adresses(b).length === 1 ? "i" : "x";
+    return { main: "m", buttons: "b" }[b.type] || "x";
+  }).join("");
+  return /^mc*i?b$/.test(suite);
+}
+const grandeImage = () => { const b = (blocs || []).find(x => x.type === "images"); return b ? adresses(b)[0] : null; };
+
+// Ce qui part au serveur : champs + grande image en classique, blocs en enrichi.
+function miseEnPageAEnvoyer() {
+  if (estClassique()) {
+    return {
+      blocks: null, image_url: grandeImage(),
+      fields: blocs.filter(b => b.champ).map((b, i) => ({
+        position: i, name: b.nom.trim(), value_template: b.text, inline: b.inline !== false })),
+    };
+  }
+  return { blocks: ecrireBlocs(), fields: [], image_url: null };
+}
+
 function ecrireBlocs() {
-  if (!blocs) return null;
   const gardes = buttons.filter(isButtonComplete);     // comme cleanHaButtons
   return blocs.map(b => {
     const bouton = b.type === "text" && b.droite === "bouton" ? gardes.indexOf(b.bouton) : -1;
     return {
       type: b.type, line: b.line, large: b.large,
       text: b.type === "text" ? b.text : "",
+      name: b.type === "text" && b.champ ? b.nom.trim() || "Champ" : "",
       image: b.type === "text" && b.droite === "image" ? b.image.trim() || null : null,
       button: bouton >= 0 ? bouton : null,
       urls: b.type === "images" ? adresses(b) : [],
@@ -449,9 +412,14 @@ function corpsDuBloc(b) {
     const choix = [["", "Rien à droite"], ["image", "Petite image à droite"],
       ...buttons.map((x, i) => [`b${i}`, `Bouton « ${x.label || "sans texte"} » à droite`]).filter((_, i) => !buttons[i].menu)];
     const actuel = b.droite === "bouton" ? `b${buttons.indexOf(b.bouton)}` : b.droite;
-    return `<textarea class="form-textarea bp-bloc-texte" data-k="text" maxlength="4000" placeholder="Texte (Markdown accepté)" aria-label="Texte">${esc(b.text)}</textarea>
+    const saisie = b.champ
+      ? `<div class="bp-cote"><input class="form-input" data-k="nom" value="${esc(b.nom)}" maxlength="256" placeholder="Nom : Température" aria-label="Nom du champ">
+          <textarea class="form-textarea bp-bloc-texte bp-champ-val" data-k="text" rows="1" maxlength="1024" placeholder="Valeur : {state:sensor.salon}°C" aria-label="Valeur du champ">${esc(b.text)}</textarea></div>`
+      : `<textarea class="form-textarea bp-bloc-texte" data-k="text" maxlength="4000" placeholder="Texte (Markdown accepté)" aria-label="Texte">${esc(b.text)}</textarea>`;
+    const enLigne = b.champ ? `<label class="form-checkbox"><input type="checkbox" data-inline ${b.inline !== false ? "checked" : ""}> Côte à côte</label>` : "";
+    return `${saisie}
       <div class="bp-cote bp-dessous">
-        <button type="button" class="md-btn" data-entite>+ entité</button>
+        <button type="button" class="md-btn" data-entite>+ entité</button>${enLigne}
         <select class="form-select" data-droite aria-label="À droite du texte">${choix.map(([v, t]) =>
           `<option value="${v}" ${v === actuel ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
       </div>
@@ -500,13 +468,12 @@ function dessinerBlocs() {
     if (b.droite === "bouton" && (!buttons.includes(b.bouton) || b.bouton.menu)) { b.droite = ""; b.bouton = null; }
   });
   const vide = {
-    fields: !fields.length,
     buttons: !$("f-del-btn").checked && !$("f-snz-btn").checked && buttons.every(x => !x.menu && blocs.some(b => b.bouton === x)),
   };
   $("blocs").innerHTML = blocs.map((b, i) => `
     <div class="ha-btn-row" data-i="${i}">
       <div class="bp-bloc-tete">
-        <span class="bp-bloc-nom">${NOMS_BLOCS[b.type]}${vide[b.type] ? '<span class="form-hint">rien à afficher</span>' : ""}</span>
+        <span class="bp-bloc-nom">${b.champ ? "Champ" : NOMS_BLOCS[b.type]}${vide[b.type] ? '<span class="form-hint">rien à afficher</span>' : ""}</span>
         <button type="button" class="md-btn" data-haut ${i === 0 ? "disabled" : ""} title="Monter" aria-label="Monter">↑</button>
         <button type="button" class="md-btn" data-bas ${i === blocs.length - 1 ? "disabled" : ""} title="Descendre" aria-label="Descendre">↓</button>
         ${["text", "images", "separator"].includes(b.type) ? '<button type="button" class="btn btn-danger btn-small" data-retirer>Retirer</button>' : ""}
@@ -533,6 +500,9 @@ $("blocs").addEventListener("change", (e) => {
     b.plie = e.target.checked;
     accorderPlis();
     updatePreview();
+  } else if (e.target.matches("[data-inline]")) {
+    b.inline = e.target.checked;
+    updatePreview();
   } else if (e.target.matches("[data-ouvert]")) {
     b.ouvert = e.target.checked;
     updatePreview();
@@ -549,6 +519,56 @@ $("blocs").addEventListener("change", (e) => {
     blocsChanges();
   }
 });
+// Ranger en restant appuyé sur la tête d'un bloc puis en glissant (doigt ou souris).
+// ↑ ↓ restent là pour le clavier.
+(() => {
+  const zone = $("blocs");
+  let attente = null, glisse = null;
+  const annuler = () => { clearTimeout(attente); attente = null; };
+  zone.addEventListener("contextmenu", (e) => { if (e.target.closest(".bp-bloc-tete")) e.preventDefault(); });
+  zone.addEventListener("pointerdown", (e) => {
+    const tete = e.target.closest(".bp-bloc-tete");
+    if (!tete || e.target.closest("button, input, select, textarea") || e.button > 0) return;
+    const ligne = tete.closest("[data-i]");
+    const x0 = e.clientX, y0 = e.clientY;
+    annuler();
+    attente = setTimeout(() => {
+      attente = null;
+      glisse = { ligne, id: e.pointerId };
+      ligne.classList.add("bp-glisse");
+      zone.classList.add("bp-on-glisse");
+      try { tete.setPointerCapture(e.pointerId); } catch (_) { /* rien */ }
+      if (navigator.vibrate) navigator.vibrate(15);
+    }, e.pointerType === "mouse" ? 180 : 350);
+    const bouge = (ev) => { if (attente && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) annuler(); };
+    tete.addEventListener("pointermove", bouge);
+    tete.addEventListener("pointerup", () => { annuler(); tete.removeEventListener("pointermove", bouge); }, { once: true });
+  });
+  zone.addEventListener("pointermove", (e) => {
+    if (!glisse || e.pointerId !== glisse.id) return;
+    e.preventDefault();
+    const autres = [...zone.children].filter(l => l !== glisse.ligne);
+    const avant = autres.find(l => { const r = l.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+    if (avant !== glisse.ligne.nextElementSibling || (!avant && zone.lastElementChild !== glisse.ligne)) {
+      zone.insertBefore(glisse.ligne, avant || null);
+    }
+  });
+  const finir = (e) => {
+    annuler();
+    if (!glisse || e.pointerId !== glisse.id) return;
+    const ordre = [...zone.children].map(l => blocs[+l.dataset.i]);
+    glisse.ligne.classList.remove("bp-glisse");
+    zone.classList.remove("bp-on-glisse");
+    glisse = null;
+    if (ordre.some((b, i) => b !== blocs[i])) { blocs = ordre; markDirty(); }
+    blocsChanges();
+  };
+  zone.addEventListener("pointerup", finir);
+  zone.addEventListener("pointercancel", finir);
+  // Sur téléphone, la page ne défile pas pendant qu'on glisse un bloc.
+  document.addEventListener("touchmove", (e) => { if (glisse) e.preventDefault(); }, { passive: false });
+})();
+
 $("blocs").addEventListener("click", (e) => {
   const bouton = e.target.closest("button");
   if (!bouton) return;
@@ -563,32 +583,14 @@ $("blocs").addEventListener("click", (e) => {
 document.querySelectorAll("[data-bloc]").forEach(btn => btn.addEventListener("click", () => {
   // Avant les boutons : c'est presque toujours là qu'on veut un texte ou une image.
   const fin = blocs.findIndex(b => b.type === "buttons");
-  blocs.splice(fin < 0 ? blocs.length : fin, 0, unBloc(btn.dataset.bloc, "replie" in btn.dataset ? { plie: true, titre: "Détail" } : {}));
+  blocs.splice(fin < 0 ? blocs.length : fin, 0, unBloc(btn.dataset.bloc, "replie" in btn.dataset ? { plie: true, titre: "Détail" } : "champ" in btn.dataset ? { champ: true } : {}));
   markDirty();
   blocsChanges();
   const ligne = $("blocs").querySelector(`[data-i="${fin < 0 ? blocs.length - 1 : fin}"]`);
   ligne.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  const champ = ligne.querySelector("textarea");
+  const champ = ligne.querySelector("input[data-k], textarea");
   if (champ) champ.focus({ preventScroll: true });
 }));
-
-const miseEnPage = segments($("mise-en-page"), (v) => {
-  const image = $("f-image");
-  if (v === "enrichi" && !blocs) {
-    blocs = blocsGardes || [unBloc("main"), unBloc("fields"),
-      ...(image.value.trim() ? [unBloc("images", { urls: image.value.trim() })] : []), unBloc("buttons")];
-    image.value = "";                       // elle est maintenant dans un bloc « Images »
-  } else if (v === "classique" && blocs) {
-    blocsGardes = blocs;
-    const premiere = blocs.filter(b => b.type === "images").flatMap(adresses)[0];
-    if (premiere && !image.value.trim()) image.value = premiere;
-    blocs = null;
-  }
-  montrer("blocs-zone", !!blocs);
-  montrer("grande-image", !blocs || !!image.value.trim());
-  if (buttons.some(b => b.menu)) btnBuilder.render();     // « Dans le menu » n'existe qu'en enrichi
-  blocsChanges();
-});
 
 // ============================================================
 // Snooze : une durée fixe, ou des choix proposés au clic (minutes ou heures)
@@ -851,13 +853,10 @@ async function fillForm(n) {
     else el.value = val ?? "";
   }
   buttons = n.buttons || [];
-  fields = n.fields || [];
   blocs = lireBlocs(n);
-  blocsGardes = null;
-  renderFields();
   mettreSnooze(n.snooze_choices || []);
-  miseEnPage.mettre(blocs ? "enrichi" : "classique");
   btnBuilder.render();
+  dessinerBlocs();
   $("f-color").dispatchEvent(new Event("change"));  // aperçu et pastille active
   restoreMention(n.mention || null);
   importance.mettre(n.importance || "normal");
@@ -881,7 +880,6 @@ function buildPayload() {
     message: fd.get("message"),
     color: parseInt(fd.get("color").replace("#", ""), 16),
     icon_url: fd.get("icon_url") || null,
-    image_url: fd.get("image_url") || null,
     footer: fd.get("footer") || null,
     show_timestamp: $("f-ts").checked,
     delete_button: $("f-del-btn").checked,
@@ -894,10 +892,7 @@ function buildPayload() {
     mention: getMentionValue(),
     importance: importance.lire(),
     buttons: cleanHaButtons(buttons, true).map((b, i) => ({ ...b, position: i })),
-    fields: fields.map((f, i) => ({
-      position: i, name: f.name || "", value_template: f.value_template || "", inline: f.inline !== false,
-    })),
-    blocks: ecrireBlocs(),
+    ...miseEnPageAEnvoyer(),
   };
 }
 
@@ -919,13 +914,13 @@ function pretAEnvoyer() {
   if (["role", "user"].includes($("f-mention-type").value) && !/^\d{5,32}$/.test($("f-mention-id").value.trim()))
     return refuser("Colle l'ID à mentionner, ou choisis la première ligne de « Qui est mentionné ».", $("f-mention-id"));
   for (const [i, b] of (blocs || []).entries()) {
-    const vide = b.type === "text" ? !b.text.trim() : b.type === "images" && !adresses(b).length;
+    const vide = b.type === "text" ? !b.champ && !b.text.trim() : b.type === "images" && !adresses(b).length;
     if (vide) return refuser(`Mise en page : ${b.type === "text" ? "un texte" : "un bloc d'images"} est vide. Remplis-le ou retire-le.`,
       $("blocs").querySelector(`[data-i="${i}"] textarea`));
   }
   if ($("f-snz-btn").checked && $("f-snz-choix").checked && (snoozeChoix.size < 2 || snoozeChoix.size > 10))
     return refuser("Snooze : garde entre 2 et 10 choix.", $("f-snz-choix"));
-  if (blocs && buttons.filter(b => b.menu).length > MENU_MAX)
+  if (buttons.filter(b => b.menu).length > MENU_MAX)
     return refuser(`Le menu ••• accepte ${MENU_MAX} actions au plus.`, builder.querySelector("[data-bmenu]"));
   return boutonsPrets(buttons, builder);
 }
@@ -982,7 +977,7 @@ async function reprendre(n) {
   // Un post ou un fil à elle seule (nommé comme elle) ne se partage pas : on garde l'endroit, pas le nom.
   const partage = toutes.some(x => x.id !== n.id && x.channel_id === n.channel_id && x.group_name === n.group_name);
   if (n.group_name && !partage) repris.group_name = null;
-  await fillForm({ ...buildPayload(), buttons, fields, ...repris });
+  await fillForm({ ...buildPayload(), buttons, ...repris });
   $("reprise-nom").textContent = n.id ? `repris de « ${n.title} »` : "de départ";
   montrer("reprise", true);
 }
@@ -1139,9 +1134,9 @@ async function boot() {
   ["f-del-btn", "f-snz-btn"].forEach(id => $(id).addEventListener("change", dessinerBlocs));
   $("btn-refresh-preview").addEventListener("click", () => refreshResolved(true));
   bindColorPresets($("f-color"), $("color-swatches"));
-  miseEnPage.mettre("classique");
+  blocs = lireBlocs({});
   btnBuilder.render();
-  renderFields();
+  dessinerBlocs();
   mettreSnooze([]);
   direSlug();
   // Tout part en même temps : la notification s'affiche sans attendre Discord, et le

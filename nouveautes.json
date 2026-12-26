@@ -1,4 +1,12 @@
 [
+  {"version": "2.8.0", "date": "2026-12-26", "titre": "Une seule mise en page, rangée au doigt",
+   "points": [
+     "Plus de choix Classique ou Enrichie : tu ajoutes des champs, textes, images, traits et boutons, dans l'ordre que tu veux.",
+     "Reste appuyé sur un bloc et glisse-le pour le ranger, au doigt comme à la souris.",
+     "Un champ peut avoir un bouton à sa droite, et la rangée de boutons peut aller entre deux blocs.",
+     "Titre, champs, image puis boutons : le message garde ses colonnes. Sinon, un champ par ligne. L'éditeur te dit lequel.",
+     "Tes notifications existantes ne changent pas."
+   ]},
   {"version": "2.7.2", "date": "2026-12-25", "titre": "Pages plus légères et connexion expirée plus claire",
    "points": [
      "Le navigateur garde l'interface commune au lieu de la redemander à chaque page. Un changement fait sur le hub se voit dès la page suivante.",

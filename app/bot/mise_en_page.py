@@ -42,23 +42,17 @@ def _une_ligne(texte: str, limite: int = 100) -> str:
 
 
 def texte_des_champs(champs: list[tuple[str, str, bool]]) -> str:
-    """Les champs en texte : ceux « en grille » à la suite sur une ligne, les autres dessous."""
+    """Les champs en texte, un par ligne : Discord n'a pas de colonnes en enrichi.
+    « Côte à côte » = nom et valeur sur la même ligne ; sinon la valeur passe dessous."""
     lignes: list[str] = []
-    suite: list[str] = []
-
-    def finir() -> None:
-        if suite:
-            lignes.append("\u2003".join(suite))
-            suite.clear()
-
     for nom, valeur, en_ligne in champs:
         nom, valeur = nom.strip("\u200b").strip(), valeur.strip("\u200b").strip()
-        if en_ligne and "\n" not in valeur:
-            suite.append(f"**{nom}** {valeur}".strip() if nom else valeur)
+        if not nom:
+            lignes.append(valeur)
+        elif en_ligne and "\n" not in valeur:
+            lignes.append(f"**{nom}** {valeur}".strip())
         else:
-            finir()
-            lignes.append(f"**{nom}**\n{valeur}".strip() if nom else valeur)
-    finir()
+            lignes.append(f"**{nom}**\n{valeur}".strip())
     return "\n".join(l for l in lignes if l)
 
 
@@ -102,8 +96,9 @@ async def construire(
         return await asyncio.gather(*(resoudre(t or "") for t in textes))
 
     # Tous les textes propres aux blocs EN MEME TEMPS, comme pour l'embed.
-    textes, images, adresses, titres, precisions, explications = await asyncio.gather(
+    textes, noms, images, adresses, titres, precisions, explications = await asyncio.gather(
         resoudre_tous(b.text for b in blocs),
+        resoudre_tous(b.name for b in blocs),
         resoudre_tous(b.image for b in blocs),
         asyncio.gather(*(resoudre_tous(b.urls) for b in blocs)),
         resoudre_tous(b.fold for b in blocs),
@@ -165,6 +160,9 @@ async def construire(
     cadre: list[ui.Item] = []
     pli: str | None = None                          # titre du pli en cours, et ce qu'il contient
     dedans: list[ui.Item] = []
+    # Un champ seul (bloc texte avec un nom) : comme dans le bloc « Champs ».
+    textes = [texte_des_champs([(nom, contenu, True)]) if b.type == "text" and nom.strip() else contenu
+              for b, contenu, nom in zip(blocs, textes, noms)]
     for bloc, contenu, image, urls, titre, precision in zip(blocs, textes, images, adresses, titres, precisions):
         if bloc.type == "buttons" and grande:
             cadre.append(galerie([grande]))

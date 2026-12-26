@@ -179,7 +179,8 @@ class Block(BaseModel):
     main      : le titre et le message (avec la petite image a droite)
     fields    : les champs
     buttons   : la rangee de boutons (ceux qui ne sont pas places a cote d'un texte)
-    text      : un texte de plus, avec a sa droite une petite image ou un bouton
+    text      : un texte de plus, avec a sa droite une petite image ou un bouton ;
+                avec `name`, c'est un champ seul (nom en gras, puis la valeur `text`)
     images    : 1 a 10 images en mosaique
     separator : un espace, avec ou sans trait
 
@@ -189,6 +190,7 @@ class Block(BaseModel):
 
     type: Literal["main", "fields", "buttons", "text", "images", "separator"]
     text: str = Field(default="", max_length=TEXTE_ENRICHI_MAX)
+    name: str = Field(default="", max_length=256)    # bloc text : nom du champ
     image: Optional[str] = None
     button: Optional[int] = None     # position du bouton d'action, dans `buttons`
     urls: list[str] = Field(default_factory=list, max_length=10)
