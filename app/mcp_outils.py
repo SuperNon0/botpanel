@@ -248,8 +248,10 @@ _FIELDS_SCHEMA = {
 
 _BLOCKS_SCHEMA = {
     "type": "array",
-    "description": "Message « enrichi » : la suite des blocs, dans l'ordre d'affichage. Sans blocks (ou []), message "
-    "classique. main = titre et message ; fields = les champs ; buttons = la rangée de boutons ; text = un texte "
+    "description": "Mise en page : la suite des blocs, dans l'ordre d'affichage. Sans blocks (ou []), message "
+    "classique. Si les blocs sont main, puis champs (text avec name), textes et separator dans n'importe quel ordre, "
+    "au plus une image (images, 1 url), puis buttons, sans fold, sans rien à droite ni menu, le message part quand "
+    "même en classique (vrais champs, inline = colonnes ; textes et traits en champs pleine largeur). main = titre et message ; fields = les champs ; buttons = la rangée de boutons ; text = un texte "
     "de plus (text), avec à droite une petite image (image) ou un bouton (button = le texte d'un des buttons) ; "
     "text avec name = un champ seul (nom en gras, la valeur text dessous, ou à côté avec same_line=true), pour mélanger champs, séparateurs et boutons à droite ; images = 1 à 10 images en mosaïque (urls) ; separator = espace, avec un trait sauf line=false, plus grand si "
     "large=true. main, fields et buttons sont ajoutés s'ils manquent. Discord n'a pas de colonnes. "
@@ -1619,7 +1621,9 @@ async def _tool_preview_notification(args: dict) -> str:
         lines.append(f"Importance : {notif.importance}")
     if notif.blocks:
         noms = {"main": "titre et message", "fields": "champs", "buttons": "boutons", "separator": "séparateur"}
-        lines.append("Message enrichi, dans cet ordre : " + " / ".join([
+        from app.bot.mise_en_page import en_classique
+        forme = "Part en classique (vrais champs), blocs dans cet ordre" if en_classique(notif) else "Message enrichi, dans cet ordre"
+        lines.append(f"{forme} : " + " / ".join([
             f"champ « {await r(b.name)} : {(await r(b.text))[:80]} »" if b.type == "text" and b.name
             else f"texte « {(await r(b.text))[:80]} »" if b.type == "text"
             else f"{len(b.urls)} image(s)" if b.type == "images" else noms[b.type]

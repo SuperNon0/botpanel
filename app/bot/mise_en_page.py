@@ -21,7 +21,7 @@ from discord import ui
 
 from app.bot.composants import Menu, Plis
 from app.bot.ha_actions import sans_suivi
-from app.db.models import TEXTE_ENRICHI_MAX, Block, Notification
+from app.db.models import TEXTE_ENRICHI_MAX, Block, Notification, NotificationField
 
 Resoudre = Callable[[str], Awaitable[str]]
 
@@ -55,6 +55,51 @@ def texte_des_champs(champs: list[tuple[str, str, bool]]) -> str:
         else:
             lignes.append(f"**{nom}**\n{valeur}".strip())
     return "\n".join(l for l in lignes if l)
+
+
+# Un trait dans l'encadré classique : assez court pour ne pas passer à la ligne sur un téléphone.
+TRAIT_CLASSIQUE = "\u2500" * 22
+_CLASSIQUE = re.compile(r"m[ctsf]*i?b?")
+
+
+def en_classique(notif: Notification) -> Notification | None:
+    """La notification en encadré classique (vrais champs, colonnes), si ses blocs
+    le permettent : titre et message d'abord, puis champs, textes et traits dans
+    n'importe quel ordre, une grande image, les boutons en dernier ; rien de replié,
+    rien à droite, pas de menu. Textes et traits deviennent des champs pleine largeur.
+    Sinon None : elle part en enrichi."""
+    blocs = notif.blocks
+    if not blocs or any(b.menu for b in notif.buttons) or any(b.fold for b in blocs):
+        return None
+    sorte = {"main": "m", "buttons": "b", "separator": "s", "fields": "f"}
+    suite = ""
+    for b in blocs:
+        if b.type == "text":
+            if b.button is not None or b.image or len(b.text) > 1024:
+                return None
+            suite += "c" if b.name.strip() else "t"
+        elif b.type == "images":
+            if len(b.urls) != 1:
+                return None
+            suite += "i"
+        else:
+            suite += sorte[b.type]
+    if not _CLASSIQUE.fullmatch(suite):
+        return None
+    champs: list[NotificationField] = []
+    for b in blocs:
+        if b.type == "fields":
+            champs += sorted(notif.fields, key=lambda f: (f.position, f.id or 0))
+        elif b.type == "text":
+            champs.append(NotificationField(name=b.name.strip(), value_template=b.text,
+                                            inline=b.inline if b.name.strip() else False))
+        elif b.type == "separator":
+            champs.append(NotificationField(name="", value_template=TRAIT_CLASSIQUE if b.line else "", inline=False))
+    if len(champs) > 25:
+        return None
+    image = next((b.urls[0] for b in blocs if b.type == "images"), notif.image_url)
+    champs = [f.model_copy(update={"position": i, "id": None}) for i, f in enumerate(champs)]
+    return notif.model_copy(update={"blocks": None, "fields": champs, "image_url": image})
 
 
 LARGEUR_TELEPHONE = 40      # caractères d'un bloc de code sur un téléphone, à peu près, avant de passer à la ligne

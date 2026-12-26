@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from app import mcp_outils, notif_config, sauvegarde
 from app.api.routes.integration import VERSION
+from app.bot import mise_en_page
 from app.bot import notifications as N
 from app.bot.client import bot
 from app.db.models import Block, NotificationField
@@ -21,6 +22,8 @@ from tests.test_relecture_2 import PERSONNE, _btn, _notif
 # Numéros de Discord pour chaque élément.
 RANGEE, BOUTON, SECTION, TEXTE, VIGNETTE, GALERIE, TRAIT, CADRE = 1, 2, 9, 10, 11, 12, 14, 17
 IMAGE = "https://exemple.fr/a.png"
+# Un espace avant le titre : l'encadré classique ne sait pas le faire, le message part en enrichi.
+ENRICHI = [{"type": "separator", "line": False}, {"type": "main"}]
 
 
 def _types(blocs):
@@ -114,20 +117,40 @@ class EnvoiTests(_Base):
         """2.8.1 : en enrichi, les champs « côte à côte » qui se suivent sont alignés en police fixe."""
         champ = lambda n, v: {"type": "text", "name": n, "text": v, "inline": True}
         _, cadre, _ = await self._envoyer(blocks=[
-            {"type": "main"}, champ("🌡 Température", "17.2 °C"), champ("Humidité", "56 %"), champ("Statut", "**Éteint**"),
+            *ENRICHI, champ("🌡 Température", "17.2 °C"), champ("Humidité", "56 %"), champ("Statut", "**Éteint**"),
             {"type": "separator"}, champ("Seul", "1")])
-        self.assertEqual([c["type"] for c in cadre], [TEXTE, TEXTE, TRAIT, TEXTE])
-        self.assertEqual(cadre[1]["content"],
+        self.assertEqual([c["type"] for c in cadre], [TRAIT, TEXTE, TEXTE, TRAIT, TEXTE])
+        self.assertEqual(cadre[2]["content"],
                          "```\n🌡 Température  Humidité  Statut\n17.2 °C         56 %      Éteint\n```")
-        self.assertEqual(cadre[3]["content"], "**Seul**\n1")
+        self.assertEqual(cadre[4]["content"], "**Seul**\n1")
+
+    async def test_champs_textes_et_traits_partent_en_classique(self):
+        """2.8.2 : titre, trait, champs, texte, image, boutons : vrais champs dans un encadré."""
+        salon = _salon()
+        notif = await NotificationRepository().create(_notif(buttons=[_btn("Allumer")], blocks=[
+            {"type": "main"}, {"type": "separator"},
+            {"type": "text", "name": "Température", "text": "17 °C", "inline": True},
+            {"type": "text", "name": "Statut", "text": "Éteint", "inline": True},
+            {"type": "text", "text": "Une ligne"}, {"type": "separator", "line": False},
+            {"type": "images", "urls": [IMAGE]}, {"type": "buttons"}]))
+        with patch.object(bot, "is_ready", return_value=True), patch.object(bot, "get_channel", return_value=salon):
+            await N.send_notification_object(notif, source="api")
+        embed = salon.send.await_args.kwargs["embed"]
+        self.assertEqual([(f.name, f.value, f.inline) for f in embed.fields], [
+            ("\u200b", "\u2500" * 22, False), ("Température", "17 °C", True), ("Statut", "Éteint", True),
+            ("\u200b", "Une ligne", False), ("\u200b", "\u200b", False)])
+        self.assertEqual(embed.image.url, IMAGE)
+        # Un bouton à droite d'un champ : l'encadré ne sait pas, le message reste enrichi.
+        self.assertIsNone(mise_en_page.en_classique(_notif(buttons=[_btn("A")], blocks=[
+            {"type": "main"}, {"type": "text", "name": "T", "text": "1", "button": 0}])))
 
     async def test_grande_image_du_formulaire_gardee(self):
-        _, cadre, _ = await self._envoyer(image_url=IMAGE, delete_button=True, blocks=[{"type": "main"}])
-        self.assertEqual([c["type"] for c in cadre], [TEXTE, GALERIE, RANGEE])
+        _, cadre, _ = await self._envoyer(image_url=IMAGE, delete_button=True, blocks=ENRICHI)
+        self.assertEqual([c["type"] for c in cadre], [TRAIT, TEXTE, GALERIE, RANGEE])
 
     async def test_seule_la_mention_choisie_sonne(self):
         mention, _, charge = await self._envoyer(
-            {"journal": "@everyone <@5>"}, message="{var:journal}", importance="important", blocks=[{"type": "main"}])
+            {"journal": "@everyone <@5>"}, message="{var:journal}", importance="important", blocks=ENRICHI)
         self.assertEqual(mention, ["<@777>"])
         permis = charge["allowed_mentions"]
         self.assertEqual((permis.get("parse"), permis.get("users"), permis.get("roles")), ([], [777], []))
@@ -146,7 +169,7 @@ class EnvoiTests(_Base):
         self.assertEqual([c["type"] for c in cadre], [TEXTE, RANGEE])
 
     async def test_discret(self):
-        await self._envoyer(importance="discret", blocks=[])
+        await self._envoyer(importance="discret", blocks=ENRICHI)
         self.assertIs(self.silencieux, True)
 
 
