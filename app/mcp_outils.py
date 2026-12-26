@@ -251,7 +251,7 @@ _BLOCKS_SCHEMA = {
     "description": "Message « enrichi » : la suite des blocs, dans l'ordre d'affichage. Sans blocks (ou []), message "
     "classique. main = titre et message ; fields = les champs ; buttons = la rangée de boutons ; text = un texte "
     "de plus (text), avec à droite une petite image (image) ou un bouton (button = le texte d'un des buttons) ; "
-    "images = 1 à 10 images en mosaïque (urls) ; separator = espace, avec un trait sauf line=false, plus grand si "
+    "text avec name = un champ seul (nom en gras puis la valeur text, sur la même ligne), pour mélanger champs, séparateurs et boutons à droite ; images = 1 à 10 images en mosaïque (urls) ; separator = espace, avec un trait sauf line=false, plus grand si "
     "large=true. main, fields et buttons sont ajoutés s'ils manquent. Discord n'a pas de colonnes. "
     "fold = titre : replie le bloc (sauf main) sous ce titre, à ouvrir d'un toucher ; pour un détail long (journal, "
     "liste). Deux blocs de suite au même fold vont dans le même pli. "
@@ -262,6 +262,7 @@ _BLOCKS_SCHEMA = {
         "properties": {
             "type": {"type": "string", "enum": ["main", "fields", "buttons", "text", "images", "separator"]},
             "text": {"type": "string"},
+            "name": {"type": "string", "description": "Bloc text : nom du champ (le bloc devient un champ seul)."},
             "image": {"type": "string"},
             "button": {"type": "string"},
             "urls": {"type": "array", "items": {"type": "string"}, "maxItems": 10},
@@ -1617,7 +1618,8 @@ async def _tool_preview_notification(args: dict) -> str:
     if notif.blocks:
         noms = {"main": "titre et message", "fields": "champs", "buttons": "boutons", "separator": "séparateur"}
         lines.append("Message enrichi, dans cet ordre : " + " / ".join([
-            f"texte « {(await r(b.text))[:80]} »" if b.type == "text"
+            f"champ « {await r(b.name)} : {(await r(b.text))[:80]} »" if b.type == "text" and b.name
+            else f"texte « {(await r(b.text))[:80]} »" if b.type == "text"
             else f"{len(b.urls)} image(s)" if b.type == "images" else noms[b.type]
             for b in notif.blocks]))
         if plis := list(dict.fromkeys(b.fold for b in notif.blocks if b.fold)):

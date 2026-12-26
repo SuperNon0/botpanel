@@ -187,21 +187,23 @@ function apercuEnrichi() {
   const html = {
     main: () => `<div class="bp-a-cote"><div>${titreHtml()}${messageHtml()}</div>${imageHtml($("f-icon").value, "bp-vignette")}</div>`,
     fields: () => {
+      // Un champ par ligne (pas de colonnes en enrichi) ; « côte à côte » = valeur sur la même ligne.
       const lignes = [];
-      let suite = [];
-      const finir = () => { if (suite.length) lignes.push(suite.join("\u2003")); suite = []; };
       for (const f of fields) {
         const nom = avecValeurs(f.name).trim(), valeur = avecValeurs(f.value_template).trim();
-        if (f.inline !== false && !valeur.includes("\n")) suite.push(nom ? `**${nom}** ${valeur}` : valeur);
-        else { finir(); lignes.push(nom ? `**${nom}**\n${valeur}` : valeur); }
+        if (!nom) lignes.push(valeur);
+        else if (f.inline !== false && !valeur.includes("\n")) lignes.push(`**${nom}** ${valeur}`);
+        else lignes.push(`**${nom}**\n${valeur}`);
       }
-      finir();
       return lignes.length ? `<div class="embed-desc">${renderDiscordMd(lignes.join("\n"))}</div>` : "";
     },
     text: (b) => {
       const cote = b.droite === "image" ? imageHtml(b.image, "bp-vignette")
         : b.droite === "bouton" && b.bouton ? `<div class="embed-buttons">${previewButtonsHtml([b.bouton])}</div>` : "";
-      return `<div class="bp-a-cote"><div class="embed-desc">${renderDiscordMd(avecValeurs(b.text) || "Texte")}</div>${cote}</div>`;
+      const nom = b.champ ? avecValeurs(b.nom).trim() || "Champ" : "";
+      const valeur = avecValeurs(b.text).trim();
+      const md = !nom ? avecValeurs(b.text) || "Texte" : valeur.includes("\n") ? `**${nom}**\n${valeur}` : `**${nom}** ${valeur}`;
+      return `<div class="bp-a-cote"><div class="embed-desc">${renderDiscordMd(md)}</div>${cote}</div>`;
     },
     images: (b) => {
       const vues = adresses(b).map(u => imageHtml(u, "bp-tuile"));
@@ -271,7 +273,7 @@ let resolus = "";        // textes déjà résolus (inutile de redemander si rie
 let resolution = 0;      // numéro de la dernière demande (une réponse en retard est ignorée)
 
 async function refreshResolved(force) {
-  const extras = (blocs || []).flatMap(b => [...(b.type === "text" ? [b.text, b.image] : b.type === "images" ? adresses(b) : []),
+  const extras = (blocs || []).flatMap(b => [...(b.type === "text" ? [b.text, b.image, b.nom] : b.type === "images" ? adresses(b) : []),
     ...(b.plie ? [b.titre, b.precision] : [])])
     .concat(blocs ? buttons.filter(b => b.menu).map(b => b.description) : [])
     .filter(t => hasHaPlaceholder(t));
@@ -391,7 +393,7 @@ $("field-add").addEventListener("click", () => {
 // ============================================================
 // Mise en page « enrichie » (Components V2 de Discord)
 //   blocs = null : message classique. Sinon la suite des blocs :
-//   {type, text, droite: ""|"image"|"bouton", image, bouton, urls (une par ligne), line, large,
+//   {type, text, champ, nom (champ seul : nom + valeur dans text), droite: ""|"image"|"bouton", image, bouton, urls (une par ligne), line, large,
 //    plie, titre, precision, ouvert}
 //   `bouton` est l'objet de `buttons`, pas son numéro : il suit s'il est déplacé.
 //   `plie` : replié sous `titre` ; deux blocs de suite au même titre partagent le pli.
@@ -407,7 +409,7 @@ const TRAITS = { trait: "Trait", "grand-trait": "Trait, plus d'espace", espace: 
 const adresses = (b) => b.urls.split("\n").map(u => u.trim()).filter(Boolean).slice(0, 10);
 
 const unBloc = (type, plus = {}) =>
-  ({ type, text: "", droite: "", image: "", bouton: null, urls: "", line: true, large: false,
+  ({ type, text: "", champ: false, nom: "", droite: "", image: "", bouton: null, urls: "", line: true, large: false,
     plie: false, titre: "", precision: "", ouvert: false, ...plus });
 const titreDuPli = (b) => (b.plie ? b.titre.trim() || "Détail" : null);
 
@@ -416,7 +418,7 @@ function lireBlocs(n) {
   const lus = n.blocks.map(b => {
     const bouton = b.button != null ? (n.buttons || [])[b.button] || null : null;
     return unBloc(b.type, {
-      text: b.text || "", image: b.image || "", bouton, urls: (b.urls || []).join("\n"),
+      text: b.text || "", champ: !!b.name, nom: b.name || "", image: b.image || "", bouton, urls: (b.urls || []).join("\n"),
       droite: b.image ? "image" : bouton ? "bouton" : "", line: b.line !== false, large: !!b.large,
       plie: !!b.fold, titre: b.fold || "", precision: b.fold_hint || "", ouvert: !!b.fold_open,
     });
@@ -436,6 +438,7 @@ function ecrireBlocs() {
     return {
       type: b.type, line: b.line, large: b.large,
       text: b.type === "text" ? b.text : "",
+      name: b.type === "text" && b.champ ? b.nom.trim() || "Champ" : "",
       image: b.type === "text" && b.droite === "image" ? b.image.trim() || null : null,
       button: bouton >= 0 ? bouton : null,
       urls: b.type === "images" ? adresses(b) : [],
@@ -449,7 +452,11 @@ function corpsDuBloc(b) {
     const choix = [["", "Rien à droite"], ["image", "Petite image à droite"],
       ...buttons.map((x, i) => [`b${i}`, `Bouton « ${x.label || "sans texte"} » à droite`]).filter((_, i) => !buttons[i].menu)];
     const actuel = b.droite === "bouton" ? `b${buttons.indexOf(b.bouton)}` : b.droite;
-    return `<textarea class="form-textarea bp-bloc-texte" data-k="text" maxlength="4000" placeholder="Texte (Markdown accepté)" aria-label="Texte">${esc(b.text)}</textarea>
+    const saisie = b.champ
+      ? `<div class="bp-cote"><input class="form-input" data-k="nom" value="${esc(b.nom)}" maxlength="256" placeholder="Nom : Température" aria-label="Nom du champ">
+          <textarea class="form-textarea bp-bloc-texte" data-k="text" rows="1" maxlength="1024" placeholder="Valeur : {state:sensor.salon}°C" aria-label="Valeur du champ">${esc(b.text)}</textarea></div>`
+      : `<textarea class="form-textarea bp-bloc-texte" data-k="text" maxlength="4000" placeholder="Texte (Markdown accepté)" aria-label="Texte">${esc(b.text)}</textarea>`;
+    return `${saisie}
       <div class="bp-cote bp-dessous">
         <button type="button" class="md-btn" data-entite>+ entité</button>
         <select class="form-select" data-droite aria-label="À droite du texte">${choix.map(([v, t]) =>
@@ -506,7 +513,7 @@ function dessinerBlocs() {
   $("blocs").innerHTML = blocs.map((b, i) => `
     <div class="ha-btn-row" data-i="${i}">
       <div class="bp-bloc-tete">
-        <span class="bp-bloc-nom">${NOMS_BLOCS[b.type]}${vide[b.type] ? '<span class="form-hint">rien à afficher</span>' : ""}</span>
+        <span class="bp-bloc-nom">${b.champ ? "Champ" : NOMS_BLOCS[b.type]}${vide[b.type] ? '<span class="form-hint">rien à afficher</span>' : ""}</span>
         <button type="button" class="md-btn" data-haut ${i === 0 ? "disabled" : ""} title="Monter" aria-label="Monter">↑</button>
         <button type="button" class="md-btn" data-bas ${i === blocs.length - 1 ? "disabled" : ""} title="Descendre" aria-label="Descendre">↓</button>
         ${["text", "images", "separator"].includes(b.type) ? '<button type="button" class="btn btn-danger btn-small" data-retirer>Retirer</button>' : ""}
@@ -563,12 +570,12 @@ $("blocs").addEventListener("click", (e) => {
 document.querySelectorAll("[data-bloc]").forEach(btn => btn.addEventListener("click", () => {
   // Avant les boutons : c'est presque toujours là qu'on veut un texte ou une image.
   const fin = blocs.findIndex(b => b.type === "buttons");
-  blocs.splice(fin < 0 ? blocs.length : fin, 0, unBloc(btn.dataset.bloc, "replie" in btn.dataset ? { plie: true, titre: "Détail" } : {}));
+  blocs.splice(fin < 0 ? blocs.length : fin, 0, unBloc(btn.dataset.bloc, "replie" in btn.dataset ? { plie: true, titre: "Détail" } : "champ" in btn.dataset ? { champ: true } : {}));
   markDirty();
   blocsChanges();
   const ligne = $("blocs").querySelector(`[data-i="${fin < 0 ? blocs.length - 1 : fin}"]`);
   ligne.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  const champ = ligne.querySelector("textarea");
+  const champ = ligne.querySelector("input[data-k], textarea");
   if (champ) champ.focus({ preventScroll: true });
 }));
 

@@ -1,4 +1,9 @@
 [
+  {"version": "2.7.3", "date": "2026-12-26", "titre": "Champs une ligne à la fois, et bloc Champ en mode enrichi",
+   "points": [
+     "En mode enrichi, chaque champ a sa propre ligne, au lieu d'être collé aux autres. Le mode classique garde ses colonnes.",
+     "Nouveau bloc « Champ » : un nom et une valeur, à placer où tu veux, entre des traits, avec un bouton à sa droite."
+   ]},
   {"version": "2.7.2", "date": "2026-12-25", "titre": "Pages plus légères et connexion expirée plus claire",
    "points": [
      "Le navigateur garde l'interface commune au lieu de la redemander à chaque page. Un changement fait sur le hub se voit dès la page suivante.",

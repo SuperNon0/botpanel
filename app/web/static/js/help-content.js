@@ -174,6 +174,7 @@ window.BP_HELP["fields"] = {
   title: "Champs",
   html:
     '<p>Des <b>cases</b> affichées en grille dans l\'embed Discord (nom + valeur). Idéal pour présenter plusieurs infos proprement.</p>' +
+    '<p>En mise en page <b>enrichie</b>, pas de colonnes : un champ par ligne, la valeur à côté du nom si « côte à côte » est coché. Pour placer un champ entre deux traits ou lui mettre un bouton à droite : bloc <b>+ Champ</b>.</p>' +
     '<p>Le nom et la valeur acceptent les placeholders (<code>{state:...}</code>, <code>{var:...}</code>).</p>',
 };
 
