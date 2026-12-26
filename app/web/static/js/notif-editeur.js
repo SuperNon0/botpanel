@@ -171,11 +171,14 @@ const titreHtml = () => `<div class="embed-title">${renderDiscordMd(avecValeurs(
 const messageHtml = () => `<div class="embed-desc">${renderDiscordMd(avecValeurs($("f-message").value) || "Message")}</div>`;
 
 function apercuClassique() {
-  const champs = champsDe().map(f => `
-    <div class="embed-field ${f.inline !== false ? "inline" : ""}">
-      <div class="embed-field-name">${renderDiscordMd(avecValeurs(f.name))}</div>
-      <div class="embed-field-val">${renderDiscordMd(avecValeurs(f.value_template))}</div>
-    </div>`).join("");
+  const champ = (nom, valeur, inline) => `
+    <div class="embed-field ${inline ? "inline" : ""}">
+      <div class="embed-field-name">${nom ? renderDiscordMd(avecValeurs(nom)) : "&#8203;"}</div>
+      <div class="embed-field-val">${valeur ? renderDiscordMd(avecValeurs(valeur)) : "&#8203;"}</div>
+    </div>`;
+  const champs = blocs.map(b => b.champ ? champ(b.nom, b.text, b.inline !== false)
+    : b.type === "text" ? champ("", b.text, false)
+    : b.type === "separator" ? champ("", b.line ? TRAIT_CLASSIQUE : "", false) : "").join("");
   return `<div class="bp-a-cote"><div>${titreHtml()}${messageHtml()}</div>${imageHtml($("f-icon").value, "bp-vignette")}</div>`
     + (champs ? `<div class="embed-fields">${champs}</div>` : "")
     + imageHtml(grandeImage() || "", "bp-grande") + piedHtml() + rangeeHtml(buttons);
@@ -276,7 +279,7 @@ function updatePreview() {
   zone.classList.toggle("bp-enrichi", !classique);
   mettreApercu(zone, classique ? apercuClassique() : apercuEnrichi());
   $("mode-dit").textContent = classique
-    ? "Part en classique : les champs « côte à côte » sont en colonnes."
+    ? "Part en classique : vrais champs, ceux « côte à côte » en colonnes."
     : "Part en enrichi : les champs « côte à côte » qui se suivent sont alignés en colonnes (police fixe).";
   montrerReglages(classique);
   direPlis();
@@ -403,21 +406,28 @@ function lireBlocs(n) {
 
 // Le format classique de Discord (avec ses colonnes) ne sait faire que : titre, champs,
 // une grande image, boutons, dans cet ordre, sans rien de replié, à côté ni de menu.
+// Textes et traits entre les champs y passent aussi, en champs pleine largeur
+// (comme en_classique() de app/bot/mise_en_page.py).
+function suiteDesBlocs() {
+  return (blocs || []).map(b => {
+    if (b.type === "text") return b.droite || b.text.length > 1024 ? "x" : b.champ ? "c" : "t";
+    if (b.type === "images") return adresses(b).length === 1 ? "i" : "x";
+    return { main: "m", buttons: "b", separator: "s" }[b.type] || "x";
+  }).join("");
+}
 function estClassique() {
   if (!blocs || buttons.some(b => b.menu) || blocs.some(b => b.plie)) return false;
-  if (blocs.filter(b => b.champ).length > 25) return false;
-  const suite = blocs.map(b => {
-    if (b.champ) return b.droite ? "x" : "c";
-    if (b.type === "images") return adresses(b).length === 1 ? "i" : "x";
-    return { main: "m", buttons: "b" }[b.type] || "x";
-  }).join("");
-  return /^mc*i?b$/.test(suite);
+  if (blocs.filter(b => b.type === "text" || b.type === "separator").length > 25) return false;
+  return /^m[cts]*i?b$/.test(suiteDesBlocs());
 }
+const TRAIT_CLASSIQUE = "\u2500".repeat(22);
 const grandeImage = () => { const b = (blocs || []).find(x => x.type === "images"); return b ? adresses(b)[0] : null; };
 
 // Ce qui part au serveur : champs + grande image en classique, blocs en enrichi.
 function miseEnPageAEnvoyer() {
-  if (estClassique()) {
+  // Que des champs : enregistrée comme avant (classique sans blocs). Avec des textes ou
+  // des traits : les blocs sont gardés, et BotPanel l'envoie quand même en classique.
+  if (estClassique() && /^mc*i?b$/.test(suiteDesBlocs())) {
     return {
       blocks: null, image_url: grandeImage(),
       fields: blocs.filter(b => b.champ).map((b, i) => ({

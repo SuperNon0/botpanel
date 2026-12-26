@@ -531,6 +531,8 @@ async def send_notification_object(
     """
     channel_id = notif.channel_id or str(settings.discord_default_channel_id)
     log_repo = LogRepository()
+    # Des blocs qu'un encadré classique sait montrer partent en classique : vrais champs.
+    notif = mise_en_page.en_classique(notif) or notif
     # Origine de l'envoi (pour l'historique) : fournie par l'appelant, sinon
     # "test" pour un apercu (id=0), "manuel" pour un envoi normal.
     src = source or ("test" if not notif.id else "manuel")

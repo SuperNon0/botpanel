@@ -1,4 +1,9 @@
 [
+  {"version": "2.8.2", "date": "2026-12-26", "titre": "Une barre entre le message et les champs, en vrais champs",
+   "points": [
+     "Tu peux mettre des séparateurs et des textes entre le message et les champs, ou entre deux champs : le message garde ses vrais champs, en colonnes.",
+     "L'image en bas et les boutons sous le message restent obligatoires pour ça : un bouton à droite d'un champ fait passer en enrichi."
+   ]},
   {"version": "2.8.1", "date": "2026-12-26", "titre": "Champs en colonnes, aussi en mode enrichi",
    "points": [
      "En mode enrichi, les champs « côte à côte » qui se suivent sont alignés en colonnes, nom dessus et valeur dessous (police fixe, 3 par rangée).",
