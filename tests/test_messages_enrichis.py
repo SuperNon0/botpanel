@@ -113,34 +113,34 @@ class EnvoiTests(_Base):
         self.assertEqual((cadre[3]["components"][0]["content"], cadre[3]["accessory"]["label"]),
                          ("**Statut** Éteint", "Rallumer"))
 
-    async def test_champs_cote_a_cote_en_fausses_colonnes(self):
-        """2.8.1 : en enrichi, les champs « côte à côte » qui se suivent sont alignés en police fixe."""
+    async def test_pas_de_colonnes_en_enrichi(self):
+        """2.8.3 : en enrichi, chaque champ a son nom puis sa valeur, même « côte à côte »."""
         champ = lambda n, v: {"type": "text", "name": n, "text": v, "inline": True}
         _, cadre, _ = await self._envoyer(blocks=[
             *ENRICHI, champ("🌡 Température", "17.2 °C"), champ("Humidité", "56 %"), champ("Statut", "**Éteint**"),
             {"type": "separator"}, champ("Seul", "1")])
-        self.assertEqual([c["type"] for c in cadre], [TRAIT, TEXTE, TEXTE, TRAIT, TEXTE])
-        self.assertEqual(cadre[2]["content"],
-                         "```\n🌡 Température  Humidité  Statut\n17.2 °C         56 %      Éteint\n```")
-        self.assertEqual(cadre[4]["content"], "**Seul**\n1")
+        self.assertEqual([c["type"] for c in cadre], [TRAIT, TEXTE, TEXTE, TEXTE, TEXTE, TRAIT, TEXTE])
+        self.assertEqual(cadre[2]["content"], "**🌡 Température**\n17.2 °C")
+        self.assertEqual(cadre[6]["content"], "**Seul**\n1")
 
     async def test_champs_textes_et_traits_partent_en_classique(self):
-        """2.8.2 : titre, trait, champs, texte, image, boutons : vrais champs dans un encadré."""
+        """2.8.2 : titre, champs, texte, image, boutons : vrais champs dans un encadré."""
         salon = _salon()
         notif = await NotificationRepository().create(_notif(buttons=[_btn("Allumer")], blocks=[
-            {"type": "main"}, {"type": "separator"},
+            {"type": "main"},
             {"type": "text", "name": "Température", "text": "17 °C", "inline": True},
             {"type": "text", "name": "Statut", "text": "Éteint", "inline": True},
-            {"type": "text", "text": "Une ligne"}, {"type": "separator", "line": False},
+            {"type": "text", "text": "Une ligne"},
             {"type": "images", "urls": [IMAGE]}, {"type": "buttons"}]))
         with patch.object(bot, "is_ready", return_value=True), patch.object(bot, "get_channel", return_value=salon):
             await N.send_notification_object(notif, source="api")
         embed = salon.send.await_args.kwargs["embed"]
         self.assertEqual([(f.name, f.value, f.inline) for f in embed.fields], [
-            ("\u200b", "\u2500" * 22, False), ("Température", "17 °C", True), ("Statut", "Éteint", True),
-            ("\u200b", "Une ligne", False), ("\u200b", "\u200b", False)])
+            ("Température", "17 °C", True), ("Statut", "Éteint", True), ("\u200b", "Une ligne", False)])
         self.assertEqual(embed.image.url, IMAGE)
-        # Un bouton à droite d'un champ : l'encadré ne sait pas, le message reste enrichi.
+        # 2.8.3 : un séparateur (pas de faux trait dans les champs) ou un bouton à droite : enrichi.
+        self.assertIsNone(mise_en_page.en_classique(_notif(blocks=[
+            {"type": "main"}, {"type": "separator"}, {"type": "text", "name": "T", "text": "1"}])))
         self.assertIsNone(mise_en_page.en_classique(_notif(buttons=[_btn("A")], blocks=[
             {"type": "main"}, {"type": "text", "name": "T", "text": "1", "button": 0}])))
 

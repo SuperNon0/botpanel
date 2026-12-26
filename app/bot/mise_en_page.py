@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import asyncio
 import re
-import unicodedata
 from typing import Awaitable, Callable, Iterable
 
 import discord
@@ -57,17 +56,15 @@ def texte_des_champs(champs: list[tuple[str, str, bool]]) -> str:
     return "\n".join(l for l in lignes if l)
 
 
-# Un trait dans l'encadré classique : assez court pour ne pas passer à la ligne sur un téléphone.
-TRAIT_CLASSIQUE = "\u2500" * 22
-_CLASSIQUE = re.compile(r"m[ctsf]*i?b?")
+_CLASSIQUE = re.compile(r"m[ctf]*i?b?")
 
 
 def en_classique(notif: Notification) -> Notification | None:
     """La notification en encadré classique (vrais champs, colonnes), si ses blocs
-    le permettent : titre et message d'abord, puis champs, textes et traits dans
-    n'importe quel ordre, une grande image, les boutons en dernier ; rien de replié,
-    rien à droite, pas de menu. Textes et traits deviennent des champs pleine largeur.
-    Sinon None : elle part en enrichi."""
+    le permettent : titre et message d'abord, puis champs et textes dans n'importe
+    quel ordre, une grande image, les boutons en dernier ; rien de replié, rien à
+    droite, pas de menu, pas de séparateur (Noë ne veut pas de faux trait dans les
+    champs). Un texte devient un champ pleine largeur. Sinon None : elle part en enrichi."""
     blocs = notif.blocks
     if not blocs or any(b.menu for b in notif.buttons) or any(b.fold for b in blocs):
         return None
@@ -93,57 +90,11 @@ def en_classique(notif: Notification) -> Notification | None:
         elif b.type == "text":
             champs.append(NotificationField(name=b.name.strip(), value_template=b.text,
                                             inline=b.inline if b.name.strip() else False))
-        elif b.type == "separator":
-            champs.append(NotificationField(name="", value_template=TRAIT_CLASSIQUE if b.line else "", inline=False))
     if len(champs) > 25:
         return None
     image = next((b.urls[0] for b in blocs if b.type == "images"), notif.image_url)
     champs = [f.model_copy(update={"position": i, "id": None}) for i, f in enumerate(champs)]
     return notif.model_copy(update={"blocks": None, "fields": champs, "image_url": image})
-
-
-LARGEUR_TELEPHONE = 40      # caractères d'un bloc de code sur un téléphone, à peu près, avant de passer à la ligne
-
-
-def _largeur(texte: str) -> int:
-    """Largeur à l'écran en police fixe : un emoji ou un idéogramme en prend deux."""
-    n = 0
-    for c in texte:
-        if unicodedata.combining(c) or c in "\u200b\u200d\ufe0e\ufe0f":
-            continue
-        n += 2 if ord(c) >= 0x1F000 or unicodedata.east_asian_width(c) in "WF" else 1
-    return n
-
-
-def _propre(texte: str) -> list[str]:
-    """Un texte pour un bloc de code : sans gras ni accents graves, ligne par ligne."""
-    texte = re.sub(r"(\*\*|__|`)", "", texte.strip("\u200b").strip())
-    return texte.splitlines() or [""]
-
-
-def colonnes(champs: list[tuple[str, str]]) -> str:
-    """Des champs « côte à côte » en fausses colonnes : Discord n'en a pas en enrichi,
-    donc noms et valeurs alignés dans un bloc de code (police fixe). Trois par rangée,
-    moins si la rangée dépasse la largeur d'un téléphone."""
-    cases = [(_propre(nom), _propre(valeur)) for nom, valeur in champs]
-    rangees: list[list] = []
-    for case in cases:
-        essai = (rangees[-1] if rangees else []) + [case]
-        large = sum(max(map(_largeur, n + v)) for n, v in essai) + 2 * (len(essai) - 1)
-        if rangees and len(essai) <= 3 and large <= LARGEUR_TELEPHONE:
-            rangees[-1] = essai
-        else:
-            rangees.append([case])
-    lignes: list[str] = []
-    for rangee in rangees:
-        largeurs = [max(map(_largeur, n + v)) for n, v in rangee]
-        for partie in (0, 1):                       # les noms, puis les valeurs
-            hauteur = max(len(case[partie]) for case in rangee)
-            for i in range(hauteur):
-                morceaux = [(case[partie][i] if i < len(case[partie]) else "") for case in rangee]
-                lignes.append("  ".join(m + " " * (l - _largeur(m)) for m, l in zip(morceaux, largeurs)).rstrip())
-        lignes.append("")
-    return "```\n" + "\n".join(lignes).rstrip("\n") + "\n```"
 
 
 def mentions_permises(mention: str | None) -> discord.AllowedMentions:
@@ -250,28 +201,10 @@ async def construire(
     cadre: list[ui.Item] = []
     pli: str | None = None                          # titre du pli en cours, et ce qu'il contient
     dedans: list[ui.Item] = []
-    # Un champ seul (bloc texte avec un nom) : comme dans le bloc « Champs ». Ceux « côte à
-    # côte » qui se suivent (rien à droite, même pli) vont ensemble en fausses colonnes.
-    def en_colonne(i: int) -> bool:
-        b = blocs[i]
-        return b.type == "text" and bool(noms[i].strip()) and b.inline and b.button is None and not b.image
-    sortie = list(textes)
-    i = 0
-    while i < len(blocs):
-        j = i
-        while j < len(blocs) and en_colonne(j) and blocs[j].fold == blocs[i].fold:
-            j += 1
-        if j - i >= 2:
-            sortie[i] = colonnes([(noms[k], textes[k]) for k in range(i, j)])
-            for k in range(i + 1, j):
-                sortie[k] = ""                      # déjà dans les colonnes du premier
-            i = j
-            continue
-        b = blocs[i]
-        if b.type == "text" and noms[i].strip():
-            sortie[i] = texte_des_champs([(noms[i], textes[i], b.same_line)])
-        i += 1
-    textes = sortie
+    # Un champ seul (bloc texte avec un nom) : son nom, puis sa valeur dessous ou à côté.
+    # Pas de colonnes en enrichi (le cadre gris en police fixe n'a pas plu).
+    textes = [texte_des_champs([(nom, contenu, b.same_line)]) if b.type == "text" and nom.strip() else contenu
+              for b, contenu, nom in zip(blocs, textes, noms)]
     for bloc, contenu, image, urls, titre, precision in zip(blocs, textes, images, adresses, titres, precisions):
         if bloc.type == "buttons" and grande:
             cadre.append(galerie([grande]))
