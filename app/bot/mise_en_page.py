@@ -42,14 +42,14 @@ def _une_ligne(texte: str, limite: int = 100) -> str:
 
 
 def texte_des_champs(champs: list[tuple[str, str, bool]]) -> str:
-    """Les champs en texte, un par ligne : Discord n'a pas de colonnes en enrichi.
-    « Côte à côte » = nom et valeur sur la même ligne ; sinon la valeur passe dessous."""
+    """Les champs en texte (Discord n'a pas de colonnes en enrichi) : le nom en gras,
+    la valeur dessous ; `meme_ligne` la met à côté du nom (au choix, 2.8.1)."""
     lignes: list[str] = []
-    for nom, valeur, en_ligne in champs:
+    for nom, valeur, meme_ligne in champs:
         nom, valeur = nom.strip("\u200b").strip(), valeur.strip("\u200b").strip()
         if not nom:
             lignes.append(valeur)
-        elif en_ligne and "\n" not in valeur:
+        elif meme_ligne and "\n" not in valeur:
             lignes.append(f"**{nom}** {valeur}".strip())
         else:
             lignes.append(f"**{nom}**\n{valeur}".strip())
@@ -146,7 +146,7 @@ async def construire(
             a_droite = ui.Thumbnail(vignette) if vignette else bouton
             return [ui.Section(t, accessory=a_droite) if a_droite is not None else t]
         if bloc.type == "fields":
-            return [texte(texte_des_champs([(f.name, f.value, bool(f.inline)) for f in embed.fields]))]
+            return [texte(texte_des_champs([(f.name, f.value, False) for f in embed.fields]))]
         if bloc.type == "images":
             return [galerie(urls)]
         if bloc.type == "separator":
@@ -161,7 +161,7 @@ async def construire(
     pli: str | None = None                          # titre du pli en cours, et ce qu'il contient
     dedans: list[ui.Item] = []
     # Un champ seul (bloc texte avec un nom) : comme dans le bloc « Champs ».
-    textes = [texte_des_champs([(nom, contenu, True)]) if b.type == "text" and nom.strip() else contenu
+    textes = [texte_des_champs([(nom, contenu, b.same_line)]) if b.type == "text" and nom.strip() else contenu
               for b, contenu, nom in zip(blocs, textes, noms)]
     for bloc, contenu, image, urls, titre, precision in zip(blocs, textes, images, adresses, titres, precisions):
         if bloc.type == "buttons" and grande:

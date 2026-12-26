@@ -191,7 +191,8 @@ function apercuEnrichi() {
         : b.droite === "bouton" && b.bouton ? `<div class="embed-buttons">${previewButtonsHtml([b.bouton])}</div>` : "";
       const nom = b.champ ? avecValeurs(b.nom).trim() || "Champ" : "";
       const valeur = avecValeurs(b.text).trim();
-      const md = !nom ? avecValeurs(b.text) || "Texte" : valeur.includes("\n") ? `**${nom}**\n${valeur}` : `**${nom}** ${valeur}`;
+      const md = !nom ? avecValeurs(b.text) || "Texte"
+        : b.memeLigne && !valeur.includes("\n") ? `**${nom}** ${valeur}` : `**${nom}**\n${valeur}`;
       return `<div class="bp-a-cote"><div class="embed-desc">${renderDiscordMd(md)}</div>${cote}</div>`;
     },
     images: (b) => {
@@ -242,7 +243,8 @@ function updatePreview() {
   mettreApercu(zone, classique ? apercuClassique() : apercuEnrichi());
   $("mode-dit").textContent = classique
     ? "Part en classique : les champs « côte à côte » sont en colonnes."
-    : "Part en enrichi : un champ par ligne, tout dans l'ordre choisi.";
+    : "Part en enrichi : chaque champ a son nom, puis sa valeur dessous ou à côté.";
+  montrerReglages(classique);
   direPlis();
 }
 
@@ -336,7 +338,7 @@ const TRAITS = { trait: "Trait", "grand-trait": "Trait, plus d'espace", espace: 
 const adresses = (b) => b.urls.split("\n").map(u => u.trim()).filter(Boolean).slice(0, 10);
 
 const unBloc = (type, plus = {}) =>
-  ({ type, text: "", champ: false, nom: "", inline: true, droite: "", image: "", bouton: null, urls: "", line: true, large: false,
+  ({ type, text: "", champ: false, nom: "", inline: true, memeLigne: false, droite: "", image: "", bouton: null, urls: "", line: true, large: false,
     plie: false, titre: "", precision: "", ouvert: false, ...plus });
 const titreDuPli = (b) => (b.plie ? b.titre.trim() || "Détail" : null);
 
@@ -352,7 +354,7 @@ function lireBlocs(n) {
     if (b.type === "fields") return champs.map(c => ({ ...c, ...pli(b) }));
     const bouton = b.button != null ? (n.buttons || [])[b.button] || null : null;
     return [unBloc(b.type, {
-      text: b.text || "", champ: !!b.name, nom: b.name || "", image: b.image || "", bouton, urls: (b.urls || []).join("\n"),
+      text: b.text || "", champ: !!b.name, nom: b.name || "", memeLigne: !!b.same_line, image: b.image || "", bouton, urls: (b.urls || []).join("\n"),
       droite: b.image ? "image" : bouton ? "bouton" : "", line: b.line !== false, large: !!b.large, ...pli(b),
     })];
   });
@@ -399,6 +401,7 @@ function ecrireBlocs() {
       type: b.type, line: b.line, large: b.large,
       text: b.type === "text" ? b.text : "",
       name: b.type === "text" && b.champ ? b.nom.trim() || "Champ" : "",
+      same_line: b.type === "text" && b.champ && b.memeLigne,
       image: b.type === "text" && b.droite === "image" ? b.image.trim() || null : null,
       button: bouton >= 0 ? bouton : null,
       urls: b.type === "images" ? adresses(b) : [],
@@ -416,10 +419,13 @@ function corpsDuBloc(b) {
       ? `<div class="bp-cote"><input class="form-input" data-k="nom" value="${esc(b.nom)}" maxlength="256" placeholder="Nom : Température" aria-label="Nom du champ">
           <textarea class="form-textarea bp-bloc-texte bp-champ-val" data-k="text" rows="1" maxlength="1024" placeholder="Valeur : {state:sensor.salon}°C" aria-label="Valeur du champ">${esc(b.text)}</textarea></div>`
       : `<textarea class="form-textarea bp-bloc-texte" data-k="text" maxlength="4000" placeholder="Texte (Markdown accepté)" aria-label="Texte">${esc(b.text)}</textarea>`;
-    const enLigne = b.champ ? `<label class="form-checkbox"><input type="checkbox" data-inline ${b.inline !== false ? "checked" : ""}> Côte à côte</label>` : "";
+    const reglages = b.champ
+      ? `<label class="form-checkbox" data-pour="classique"><input type="checkbox" data-inline ${b.inline !== false ? "checked" : ""}> Côte à côte</label>`
+        + `<label class="form-checkbox" data-pour="enrichi"><input type="checkbox" data-meme-ligne ${b.memeLigne ? "checked" : ""}> Valeur à côté du nom</label>`
+      : "";
     return `${saisie}
       <div class="bp-cote bp-dessous">
-        <button type="button" class="md-btn" data-entite>+ entité</button>${enLigne}
+        <button type="button" class="md-btn" data-entite>+ entité</button>${reglages}
         <select class="form-select" data-droite aria-label="À droite du texte">${choix.map(([v, t]) =>
           `<option value="${v}" ${v === actuel ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
       </div>
@@ -461,6 +467,11 @@ function accorderPlis() {
   });
 }
 
+// Seul le réglage de champ utile au format choisi est montré.
+function montrerReglages(classique = estClassique()) {
+  $("blocs").querySelectorAll("[data-pour]").forEach(l => { l.hidden = (l.dataset.pour === "classique") !== classique; });
+}
+
 function dessinerBlocs() {
   if (!blocs) return;
   // Un bouton retiré plus haut, ou passé dans le menu, n'est plus à côté de son texte.
@@ -480,6 +491,7 @@ function dessinerBlocs() {
       </div>${corpsDuBloc(b)}${pliDuBloc(b)}
     </div>`).join("");
   accorderPlis();
+  montrerReglages();
 }
 function blocsChanges() {
   dessinerBlocs();
@@ -502,6 +514,9 @@ $("blocs").addEventListener("change", (e) => {
     updatePreview();
   } else if (e.target.matches("[data-inline]")) {
     b.inline = e.target.checked;
+    updatePreview();
+  } else if (e.target.matches("[data-meme-ligne]")) {
+    b.memeLigne = e.target.checked;
     updatePreview();
   } else if (e.target.matches("[data-ouvert]")) {
     b.ouvert = e.target.checked;
