@@ -249,9 +249,9 @@ _FIELDS_SCHEMA = {
 _BLOCKS_SCHEMA = {
     "type": "array",
     "description": "Mise en page : la suite des blocs, dans l'ordre d'affichage. Sans blocks (ou []), message "
-    "classique. Si les blocs sont main, puis champs (text avec name), textes et separator dans n'importe quel ordre, "
-    "au plus une image (images, 1 url), puis buttons, sans fold, sans rien à droite ni menu, le message part quand "
-    "même en classique (vrais champs, inline = colonnes ; textes et traits en champs pleine largeur). main = titre et message ; fields = les champs ; buttons = la rangée de boutons ; text = un texte "
+    "classique. Si les blocs sont main, puis champs (text avec name) et textes dans n'importe quel ordre, "
+    "au plus une image (images, 1 url), puis buttons, sans fold, separator, rien à droite ni menu, le message part "
+    "quand même en classique (vrais champs, inline = colonnes ; textes en champs pleine largeur). main = titre et message ; fields = les champs ; buttons = la rangée de boutons ; text = un texte "
     "de plus (text), avec à droite une petite image (image) ou un bouton (button = le texte d'un des buttons) ; "
     "text avec name = un champ seul (nom en gras, la valeur text dessous, ou à côté avec same_line=true), pour mélanger champs, séparateurs et boutons à droite ; images = 1 à 10 images en mosaïque (urls) ; separator = espace, avec un trait sauf line=false, plus grand si "
     "large=true. main, fields et buttons sont ajoutés s'ils manquent. Discord n'a pas de colonnes. "
@@ -266,7 +266,7 @@ _BLOCKS_SCHEMA = {
             "text": {"type": "string"},
             "name": {"type": "string", "description": "Bloc text : nom du champ (le bloc devient un champ seul)."},
             "same_line": {"type": "boolean", "description": "Champ seul : valeur à côté du nom (défaut : dessous)."},
-            "inline": {"type": "boolean", "description": "Champ seul : côte à côte avec les champs voisins qui l'ont aussi (fausses colonnes en police fixe, 3 par rangée)."},
+            "inline": {"type": "boolean", "description": "Champ seul : côte à côte (colonnes) quand le message part en classique ; sans effet en enrichi."},
             "image": {"type": "string"},
             "button": {"type": "string"},
             "urls": {"type": "array", "items": {"type": "string"}, "maxItems": 10},
