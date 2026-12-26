@@ -570,7 +570,15 @@ function createHaButtonsBuilder(container, getList, onChange, menu) {
           </div>`;
   }
 
+  // Les boutons glissent à leur nouvelle place quand on les range (anim.js).
+  let rendus = [];
   function render() {
+    BPAnim.glisser(container, row => rendus[+row.dataset.bidx], () => {
+      dessiner();
+      rendus = getList().slice();
+    });
+  }
+  function dessiner() {
     const list = getList();
     container.innerHTML = list.map((b, i) => {
       const act = b.action || "ha";

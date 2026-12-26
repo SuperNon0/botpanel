@@ -164,7 +164,15 @@ function fieldMode(f) {
   return f._mode || ((f.value_template || "").trim() ? "text" : "entity");
 }
 
+// Les valeurs glissent à leur nouvelle place quand on les range (anim.js).
+let fieldsRendus = [];
 function renderFields() {
+  BPAnim.glisser(fieldsRoot, row => fieldsRendus[+row.dataset.idx], () => {
+    dessinerFields();
+    fieldsRendus = fields.slice();
+  });
+}
+function dessinerFields() {
   fieldsRoot.innerHTML = fields.map((f, i) => {
     const mode = fieldMode(f);
     return `

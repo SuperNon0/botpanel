@@ -208,10 +208,10 @@ function dessinerStats(s) {
     s.bot_ready && s.bot_latency_ms != null ? `${Math.round(s.bot_latency_ms)} ms` : "");
   voyant("ha", s.ha_ok, s.ha_ok ? "Connecté" : "Injoignable", s.ha_ok ? "" : "Vérifie l'adresse et le jeton");
 
-  $id("m-sent").textContent = s.sent_today;
-  $id("m-errors").textContent = s.errors_today;
+  BPAnim.compter($id("m-sent"), s.sent_today);
+  BPAnim.compter($id("m-errors"), s.errors_today);
   $id("m-errors").style.color = s.errors_today > 0 ? "var(--danger)" : "var(--accent2)";
-  $id("m-clicks").textContent = s.clicks_today || 0;
+  BPAnim.compter($id("m-clicks"), s.clicks_today || 0);
 
   const { monitoring_total: total, monitoring_enabled: actifs, monitoring_errors: soucis } = s;
   $id("m-gauge").innerHTML = gaugeSVG(actifs, total,
@@ -222,8 +222,8 @@ function dessinerStats(s) {
     : !arretes ? "Tous les blocs sont actifs"
     : `${arretes} bloc${arretes > 1 ? "s" : ""} arrêté${arretes > 1 ? "s" : ""}`;
 
-  $id("m-notifs").textContent = s.notifications_total;
-  $id("m-week").textContent = s.activity_week;
+  BPAnim.compter($id("m-notifs"), s.notifications_total);
+  BPAnim.compter($id("m-week"), s.activity_week);
   if (s.daily) barChart(s.daily);
 }
 

@@ -1,4 +1,12 @@
 [
+  {"version": "2.9.0", "date": "2026-12-26", "titre": "Un site plus vivant",
+   "points": [
+     "Les pages et les listes apparaissent en douceur, en cascade.",
+     "Sur l'accueil, les compteurs montent jusqu'à leur valeur et les barres du graphique poussent.",
+     "Quand tu ranges un bloc, il suit ton doigt, les autres s'écartent et il se pose en glissant. La page défile toute seule près du bord.",
+     "Les flèches ↑ ↓, l'ajout et le retrait font aussi glisser les blocs, les boutons et les valeurs du monitoring.",
+     "Rien ne bouge si ton téléphone demande de réduire les animations."
+   ]},
   {"version": "2.8.3", "date": "2026-12-26", "titre": "Champs comme avant",
    "points": [
      "Plus de barre en caractères dans les champs : un séparateur fait passer le message en enrichi.",
