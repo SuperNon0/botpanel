@@ -10,7 +10,7 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import AliasChoices, BaseModel, Field
 
 from app import refus
 from app.bot.notifications import send_notification
@@ -24,7 +24,8 @@ class NotifyPayload(BaseModel):
     id: str  # slug de la notification
     # Variables dynamiques optionnelles : remplissent les {var:nom} du template.
     # Ex: {"vmid": "100", "duree": "2m34s"}
-    vars: Optional[dict] = None
+    # `variables` marche aussi : c'est le nom que donnait la config copiee jusqu'a la 2.9.0.
+    vars: Optional[dict] = Field(None, validation_alias=AliasChoices("vars", "variables"))
 
 
 @router.post("/notify")

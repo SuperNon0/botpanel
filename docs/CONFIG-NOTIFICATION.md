@@ -118,7 +118,7 @@ Clés (seuls title et message sont obligatoires) :
 - blocks (facultatif) : message « enrichi », liste de blocs dans l'ordre d'affichage : {"type": "main"} (titre et message), {"type": "fields"}, {"type": "buttons"}, {"type": "text", "text", "image" ou "button" (texte d'un bouton) affiché à droite}, {"type": "images", "urls": [1 à 10]}, {"type": "separator"}. fold = "Titre" sur un bloc le replie sous ce titre (fold_hint : petite ligne, fold_open : true pour l'ouvrir d'avance) : pour un détail long. Sans blocks : message classique.
 
 Variables dans les textes :
-- {var:nom} : valeur envoyée au moment du déclenchement (POST /api/notify avec {"id": "<slug>", "variables": {"nom": "..."}}).
+- {var:nom} : valeur envoyée au moment du déclenchement (POST /api/notify avec {"id": "<slug>", "vars": {"nom": "..."}}).
 - {state:entite|repli}, {attr:entite:attribut}, {unit:entite} : valeurs Home Assistant.
 
 Exemple :

@@ -255,6 +255,10 @@ _RAISONS = {
 }
 
 
+# Ce qui arrive quand Discord ou Internet ne repond pas : une ligne suffit dans le journal.
+PANNES = (discord.HTTPException, aiohttp.ClientError, asyncio.TimeoutError, OSError)
+
+
 def raison_discord(exc: BaseException) -> str:
     """Erreur Discord en une ligne lisible, avec le texte d'origine a la suite."""
     if isinstance(exc, SalonIndisponible):
@@ -574,8 +578,7 @@ async def send_notification_object(
 
     except Exception as exc:  # noqa: BLE001 — tout echec d'envoi laisse une trace dans l'historique
         raison = raison_discord(exc)
-        attendue = isinstance(exc, (SalonIndisponible, discord.HTTPException, aiohttp.ClientError,
-                                    asyncio.TimeoutError, OSError))
+        attendue = isinstance(exc, (SalonIndisponible, *PANNES))
         logger.error("Echec envoi notification %s : %s", notif.slug, raison,
                      exc_info=None if attendue else exc)
         await log_repo.add(

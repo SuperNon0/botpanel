@@ -14,7 +14,7 @@ travaille sur le hub ou sur un site de la Passerelle. Il explique comment un sit
   **Coller une config**, colle le JSON, relit, puis clique **Enregistrer**.
 - Pour **envoyer** la notification ensuite, le site appelle comme d'habitude
   `POST {BOTPANEL_URL}/api/notify` avec sa clé d'appareil (`docs/API.md`) :
-  `{"id": "<slug>", "variables": {...}}`.
+  `{"id": "<slug>", "vars": {...}}`.
 
 ## Ce que le site doit faire
 
@@ -23,7 +23,7 @@ travaille sur le hub ou sur un site de la Passerelle. Il explique comment un sit
    préfixé par le site (`cine_sortie`, `hub_demande_acces`…), parce que c'est lui
    que le site appellera dans `/api/notify`.
 2. Mettre les valeurs qui changent à chaque envoi en `{var:nom}` (titre du film,
-   nom de la personne…). Le site les envoie dans `variables` au moment de l'envoi.
+   nom de la personne…). Le site les envoie dans `vars` au moment de l'envoi.
 3. Afficher, dans ses Paramètres ou sur la page de la fonction, un bouton
    **« Copier pour BotPanel »** qui copie le JSON (`navigator.clipboard.writeText`),
    avec une phrase d'aide du genre « Colle-le dans BotPanel → Notifications →
@@ -94,7 +94,7 @@ POST {BOTPANEL_URL}/api/notify
 Authorization: Bearer bp_…
 Content-Type: application/json
 
-{"id": "hub_demande_acces", "variables": {"nom": "Alex", "email": "alex@exemple.fr",
+{"id": "hub_demande_acces", "vars": {"nom": "Alex", "email": "alex@exemple.fr",
  "site": "Ciné", "groupe": "Famille", "lien": "https://hub.super-nono.cc/demandes/42"}}
 ```
 

@@ -47,6 +47,7 @@ _CHEMINS: tuple[tuple[str, str], ...] = (
     ("/api/integration/notifications", "notifications"),
     ("/api/integration/monitoring", "monitoring"),
     ("/api/integration/state", "integration"),
+    ("/api/integration/tout", "integration"),
     ("/api/integration/trigger", "integration"),
     ("/api/integration/proxmox", "integration"),
 )
@@ -168,22 +169,44 @@ def oublier_limites() -> None:
 
 
 # ----------------------------------------------------------------- journal des appels
+# En mémoire, puis en base par lots (toutes les 5 minutes, avant chaque lecture et à
+# l'arrêt) : Home Assistant appelle toutes les 30 secondes, une écriture à chaque fois
+# usait le disque pour rien.
+_appels: collections.deque = collections.deque(maxlen=2000)
+
+
 async def noter_appel(cle_id: int, methode: str, chemin: str, statut: int) -> None:
-    async with get_connection() as db:
-        await db.execute(
-            "INSERT INTO cles_api_appels (cle_id, methode, chemin, statut) VALUES (?, ?, ?, ?)",
-            (cle_id, methode[:10], chemin[:200], int(statut)),
-        )
-        await db.execute(
-            "DELETE FROM cles_api_appels WHERE cle_id = ? AND id NOT IN "
-            "(SELECT id FROM cles_api_appels WHERE cle_id = ? ORDER BY id DESC LIMIT ?)",
-            (cle_id, cle_id, APPELS_GARDES),
-        )
-        await db.execute("UPDATE cles_api SET dernier_appel = datetime('now') WHERE id = ?", (cle_id,))
-        await db.commit()
+    _appels.append((cle_id, time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),
+                    methode[:10], chemin[:200], int(statut)))
+
+
+async def ecrire_appels() -> int:
+    """Vide les appels en attente dans la base. Rend leur nombre."""
+    lot = list(_appels)
+    _appels.clear()
+    if not lot:
+        return 0
+    try:
+        async with get_connection() as db:
+            await db.executemany(           # une clé supprimée entre-temps : ses appels aussi
+                "INSERT INTO cles_api_appels (cle_id, quand, methode, chemin, statut) "
+                "SELECT id, ?2, ?3, ?4, ?5 FROM cles_api WHERE id = ?1", lot)
+            for cle_id, quand in {a[0]: a[1] for a in lot}.items():    # le dernier de chaque clé
+                await db.execute(
+                    "DELETE FROM cles_api_appels WHERE cle_id = ? AND id NOT IN "
+                    "(SELECT id FROM cles_api_appels WHERE cle_id = ? ORDER BY id DESC LIMIT ?)",
+                    (cle_id, cle_id, APPELS_GARDES),
+                )
+                await db.execute("UPDATE cles_api SET dernier_appel = ? WHERE id = ?", (quand, cle_id))
+            await db.commit()
+    except BaseException:               # base occupée ou arrêt en cours : gardés pour la prochaine fois
+        _appels.extendleft(reversed(lot))
+        raise
+    return len(lot)
 
 
 async def appels(cle_id: int, n: int = 10) -> list[dict]:
+    await ecrire_appels()
     async with get_connection() as db:
         lignes = await db.execute_fetchall(
             "SELECT quand, methode, chemin, statut FROM cles_api_appels WHERE cle_id = ? ORDER BY id DESC LIMIT ?",
@@ -194,12 +217,14 @@ async def appels(cle_id: int, n: int = 10) -> list[dict]:
 
 # ----------------------------------------------------------------- gestion (Paramètres → Intégrations)
 async def lister() -> list[dict]:
+    await ecrire_appels()
     async with get_connection() as db:
         lignes = await db.execute_fetchall("SELECT * FROM cles_api ORDER BY revoquee, id")
     return [_ligne(r) for r in lignes]
 
 
 async def lire(cle_id: int) -> Optional[dict]:
+    await ecrire_appels()
     async with get_connection() as db:
         cur = await db.execute("SELECT * FROM cles_api WHERE id = ?", (cle_id,))
         r = await cur.fetchone()

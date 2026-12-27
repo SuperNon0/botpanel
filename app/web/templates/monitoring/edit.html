@@ -164,22 +164,15 @@ function fieldMode(f) {
   return f._mode || ((f.value_template || "").trim() ? "text" : "entity");
 }
 
-// Les valeurs glissent à leur nouvelle place quand on les range (anim.js).
-let fieldsRendus = [];
+const dessinerFields = rangerLignes(fieldsRoot, "Aucune valeur pour l'instant.");
 function renderFields() {
-  BPAnim.glisser(fieldsRoot, row => fieldsRendus[+row.dataset.idx], () => {
-    dessinerFields();
-    fieldsRendus = fields.slice();
-  });
-}
-function dessinerFields() {
-  fieldsRoot.innerHTML = fields.map((f, i) => {
+  dessinerFields(fields, (f, i) => {
     const mode = fieldMode(f);
     return `
     <div class="mon-field" data-idx="${i}">
       <div class="seg bp-seg">
-        <button type="button" data-mode="entity" class="${mode === "entity" ? "active" : ""}">Une entité</button>
-        <button type="button" data-mode="text" class="${mode === "text" ? "active" : ""}">Texte libre</button>
+        <button type="button" data-mode="entity" class="${mode === "entity" ? "on" : ""}">Une entité</button>
+        <button type="button" data-mode="text" class="${mode === "text" ? "on" : ""}">Texte libre</button>
       </div>
       <div class="mon-field-grid">
         <div>
@@ -230,7 +223,7 @@ function dessinerFields() {
         <button type="button" class="btn btn-danger btn-small" data-remove>Retirer</button>
       </div>
     </div>`;
-  }).join("") || `<div class="hint" style="margin:0;">Aucune valeur pour l'instant.</div>`;
+  });
 
   fieldsRoot.querySelectorAll(".mon-field").forEach(row => {
     const idx = +row.dataset.idx;

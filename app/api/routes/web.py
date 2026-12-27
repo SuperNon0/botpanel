@@ -40,83 +40,77 @@ router = APIRouter()
 @router.get("/setup", response_class=HTMLResponse)
 async def page_setup(request: Request):
     return templates.TemplateResponse(
-        "setup.html", {"request": request, "active_page": "setup"}
+        request, "setup.html", {"active_page": "setup"}
     )
 
 
 @router.get("/dashboard", response_class=HTMLResponse)
 async def page_dashboard(request: Request):
     return templates.TemplateResponse(
-        "dashboard.html", {"request": request, "active_page": "dashboard"}
+        request, "dashboard.html", {"active_page": "dashboard"}
     )
 
 
 @router.get("/notifications", response_class=HTMLResponse)
 async def page_notifications(request: Request):
     return templates.TemplateResponse(
-        "notifications/list.html", {"request": request, "active_page": "notifications"}
+        request, "notifications/list.html", {"active_page": "notifications"}
     )
 
 
 @router.get("/notifications/new", response_class=HTMLResponse)
 async def page_notification_new(request: Request):
     return templates.TemplateResponse(
-        "notifications/edit.html",
-        {"request": request, "active_page": "notifications", "notif_id": None},
+        request, "notifications/edit.html", {"active_page": "notifications", "notif_id": None},
     )
 
 
 @router.get("/notifications/{notif_id}", response_class=HTMLResponse)
 async def page_notification_edit(request: Request, notif_id: int):
     return templates.TemplateResponse(
-        "notifications/edit.html",
-        {"request": request, "active_page": "notifications", "notif_id": notif_id},
+        request, "notifications/edit.html", {"active_page": "notifications", "notif_id": notif_id},
     )
 
 
 @router.get("/commands", response_class=HTMLResponse)
 async def page_commands(request: Request):
     return templates.TemplateResponse(
-        "commands/list.html", {"request": request, "active_page": "commands"}
+        request, "commands/list.html", {"active_page": "commands"}
     )
 
 
 @router.get("/commands/new", response_class=HTMLResponse)
 async def page_command_new(request: Request):
     return templates.TemplateResponse(
-        "commands/edit.html",
-        {"request": request, "active_page": "commands", "cmd_id": None},
+        request, "commands/edit.html", {"active_page": "commands", "cmd_id": None},
     )
 
 
 @router.get("/commands/{cmd_id}", response_class=HTMLResponse)
 async def page_command_edit(request: Request, cmd_id: int):
     return templates.TemplateResponse(
-        "commands/edit.html",
-        {"request": request, "active_page": "commands", "cmd_id": cmd_id},
+        request, "commands/edit.html", {"active_page": "commands", "cmd_id": cmd_id},
     )
 
 
 @router.get("/monitoring", response_class=HTMLResponse)
 async def page_monitoring(request: Request):
     return templates.TemplateResponse(
-        "monitoring/list.html", {"request": request, "active_page": "monitoring"}
+        request, "monitoring/list.html", {"active_page": "monitoring"}
     )
 
 
 @router.get("/monitoring/new", response_class=HTMLResponse)
 async def page_monitoring_new(request: Request):
     return templates.TemplateResponse(
-        "monitoring/edit.html",
-        {"request": request, "active_page": "monitoring", "block_id": None},
+        request, "monitoring/edit.html", {"active_page": "monitoring", "block_id": None},
     )
 
 
 @router.get("/monitoring/{block_id}", response_class=HTMLResponse)
 async def page_monitoring_edit(request: Request, block_id: int):
     return templates.TemplateResponse(
-        "monitoring/edit.html",
-        {"request": request, "active_page": "monitoring", "block_id": block_id},
+        request, "monitoring/edit.html", {"active_page": "monitoring", "block_id": block_id},
     )
 
 
@@ -125,7 +119,7 @@ async def page_parametres(request: Request):
     """Page Paramètres commune : dessinée par l'interface commune de la Passerelle
     (<div data-commun-parametres>), avec les sections de BotPanel (app/kit.py)."""
     return templates.TemplateResponse(
-        "parametres.html", {"request": request, "active_page": "parametres"}
+        request, "parametres.html", {"active_page": "parametres"}
     )
 
 
@@ -137,12 +131,12 @@ async def page_settings_ancienne() -> RedirectResponse:
 @router.get("/historique", response_class=HTMLResponse)
 async def page_history(request: Request):
     return templates.TemplateResponse(
-        "history/index.html", {"request": request, "active_page": "historique"}
+        request, "history/index.html", {"active_page": "historique"}
     )
 
 
 @router.get("/aide", response_class=HTMLResponse)
 async def page_help(request: Request):
     return templates.TemplateResponse(
-        "help/index.html", {"request": request, "active_page": "aide"}
+        request, "help/index.html", {"active_page": "aide"}
     )

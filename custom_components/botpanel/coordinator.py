@@ -34,9 +34,7 @@ class BotpanelCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self) -> dict:
         try:
-            ping = await self.api.ping()
-            notifications = await self.api.notifications()
-            state = await self.api.state()
+            tout = await self.api.tout()
         except BotpanelAuthError as err:
             # HA propose alors « Reconfigurer » : on ne demande que la nouvelle clé.
             raise ConfigEntryAuthFailed(str(err)) from err
@@ -50,4 +48,5 @@ class BotpanelCoordinator(DataUpdateCoordinator):
             raise UpdateFailed(str(err)) from err
         except BotpanelApiError as err:
             raise UpdateFailed(f"Erreur BotPanel : {err}") from err
-        return {"notifications": notifications, "state": state, "cle": ping.get("cle") or {}}
+        return {"notifications": tout.get("notifications") or [], "state": tout.get("state") or {},
+                "cle": tout.get("cle") or {}}

@@ -325,6 +325,27 @@ class Notification(NotificationIn):
     id: int
 
 
+class NotificationLigne(BaseModel):
+    """Une notification dans une liste : ses reglages, sans son contenu (message, champs, blocs)."""
+
+    id: int
+    slug: str
+    title: str
+    channel_id: str
+    color: int
+    footer: Optional[str] = None
+    show_timestamp: bool
+    delete_button: bool
+    snooze_button: bool
+    snooze_minutes: int
+    snooze_choices: list[str]
+    group_name: Optional[str] = None
+    list_group: Optional[str] = None
+    thread_mode: str
+    importance: str
+    boutons: int                    # combien
+
+
 class NotificationStats(BaseModel):
     """La vie d'une notification (envois d'essai non comptes). Dates en UTC."""
 

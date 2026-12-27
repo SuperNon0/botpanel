@@ -1106,7 +1106,7 @@ async def _tool_create_command(args: dict) -> str:
 
 
 async def _tool_update_command(args: dict) -> str:
-    from app.api.routes.slash_commands import _resync_discord
+    from app.api.routes.slash_commands import _resync_discord, _vue_par_discord
 
     repo = SlashCommandRepository()
     cmd = await _get_command(repo, args)
@@ -1117,9 +1117,10 @@ async def _tool_update_command(args: dict) -> str:
         await _check_command_name(repo, new_name, cmd.id)
         data["name"] = new_name
     payload = SlashCommandIn(**data)
-    if await repo.update(cmd.id, payload) is None:
+    apres = await repo.update(cmd.id, payload)
+    if apres is None:
         raise RuntimeError("Mise à jour échouée.")
-    alerte = await _resync_discord()
+    alerte = await _resync_discord() if _vue_par_discord(apres) != _vue_par_discord(cmd) else ""
     suffix = f" (renommée /{payload.name})" if payload.name != cmd.name else ""
     return f"✅ Commande /{cmd.name} mise à jour{suffix}." + (f"\n⚠️ {alerte}" if alerte else "")
 

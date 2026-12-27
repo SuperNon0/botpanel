@@ -44,7 +44,7 @@ try {
 } catch { /* stockage coupé ou illisible */ }
 
 function rowHtml(n) {
-  const nb = n.buttons.length;
+  const nb = n.boutons;
   const boutons = [nb ? `${nb} bouton${nb > 1 ? "s" : ""}` : "", n.snooze_button ? "Snooze" : "",
     n.delete_button ? "Supprimer" : ""].filter(Boolean).join(" + ");
   const signe = n.importance === "important" ? ' <span class="tag tag-orange">Important</span>'
@@ -92,7 +92,7 @@ function dessiner(notifs) {
   lot.redessine();
 }
 
-const charger = () => chargerListe(root, "/notifications", dessiner);
+const charger = () => chargerListe(root, "/notifications/liste", dessiner);
 
 // Dernier envoi, clics, échecs : arrivent à part, la liste n'attend pas.
 function montrerVies(d) {
@@ -120,28 +120,26 @@ document.getElementById("filtres").addEventListener("click", (e) => {
 const lot = modifierPlusieurs({ root, notifs: () => _notifs, groupeDe, recharger: () => charger() });
 
 root.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-test],[data-dup],[data-del]");
+  const t = e.target.closest("[data-test],[data-menu]");
   if (!t) return;
-  const id = +(t.dataset.test || t.dataset.dup || t.dataset.del);
-  const n = _notifs.find(x => x.id === id);
+  const n = _notifs.find(x => x.id === +(t.dataset.test || t.dataset.menu));
+  if (!n) return;
   if (t.dataset.test) {
     occupe(t, async () => {
-      await API.post(`/notifications/${id}/test`);
-      toast(`Essai envoyé${n ? ` : ${n.title}` : ""}`);
+      await API.post(`/notifications/${n.id}/test`);
+      toast(`Essai envoyé : ${n.title}`);
     });
-  } else if (t.dataset.dup) {
-    occupe(t, async () => {
-      const copie = await API.post(`/notifications/${id}/duplicate`);
-      allerAvec("Notification clonée.", `/notifications/${copie.id}`);
-    });
-  } else {
-    occupe(t, async () => {
-      if (!await confirmBox(`Supprimer « ${n ? n.title : "cette notification"} » ?`)) return;
-      await API.del(`/notifications/${id}`);
-      toast("Notification supprimée.");
-      await charger();
-    });
+    return;
   }
+  menuDeLigne(t, n.title, async () => {
+    const copie = await API.post(`/notifications/${n.id}/duplicate`);
+    allerAvec("Notification clonée.", `/notifications/${copie.id}`);
+  }, async () => {
+    if (!await confirmBox(`Supprimer « ${n.title} » ?`)) return;
+    await API.del(`/notifications/${n.id}`);
+    toast("Notification supprimée.");
+    await charger();
+  });
 });
 
 charger();

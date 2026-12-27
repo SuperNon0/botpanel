@@ -46,6 +46,7 @@ Assistant et Proxmox ont chacun la leur.
 | `GET /api/integration/notifications` | notifications |
 | `/api/integration/monitoring…` | monitoring |
 | `/api/integration/state`, `/trigger`, `/proxmox/…` | integration |
+| `GET /api/integration/tout` | integration **et** notifications (la clé, l'état et la liste en un appel) |
 | `/api/integration/ping` | toute clé valable (rend son nom et ses droits) |
 
 - Pas de clé, fausse ou révoquée → **401** ; sans le droit → **403** ; plus de 120

@@ -84,10 +84,22 @@ function dessiner(cmds) {
 const charger = () => chargerListe(root, "/commands", dessiner);
 
 root.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-toggle],[data-test],[data-dup],[data-del]");
+  const t = e.target.closest("[data-toggle],[data-test],[data-menu]");
   if (!t) return;
-  const c = _cmds.find(x => x.id === +(t.dataset.toggle || t.dataset.test || t.dataset.dup || t.dataset.del));
+  const c = _cmds.find(x => x.id === +(t.dataset.toggle || t.dataset.test || t.dataset.menu));
   if (!c) return;
+  if (t.dataset.menu) {
+    menuDeLigne(t, `/${c.name}`, async () => {
+      const copie = await API.post(`/commands/${c.id}/duplicate`);
+      allerAvec(`Clonée en /${copie.name}, arrêtée pour l'instant.`, `/commands/${copie.id}`);
+    }, async () => {
+      if (!await confirmBox(`Supprimer /${c.name} ?`)) return;
+      await API.del(`/commands/${c.id}`);
+      toast("Commande supprimée.");
+      await charger();
+    });
+    return;
+  }
   occupe(t, async () => {
     if (t.dataset.toggle) {
       const { id, ...payload } = c;
@@ -95,19 +107,11 @@ root.addEventListener("click", (e) => {
       if (r && r.avertissement) toast(r.avertissement, "error");
       else toast(c.enabled ? `/${c.name} arrêtée.` : `/${c.name} active.`);
       await charger();
-    } else if (t.dataset.test) {
+    } else {
       const warn = c.action_type !== "message" ? "\nL'action sera VRAIMENT exécutée." : "";
       if (!await confirmBox(`Tester /${c.name} ?${warn}`)) return;
       const r = await API.post(`/commands/${c.id}/test`);
       toast("Réponse : " + (r.message || r.title || "(vide)").slice(0, 120));
-    } else if (t.dataset.dup) {
-      const copie = await API.post(`/commands/${c.id}/duplicate`);
-      allerAvec(`Clonée en /${copie.name}, arrêtée pour l'instant.`, `/commands/${copie.id}`);
-    } else if (t.dataset.del) {
-      if (!await confirmBox(`Supprimer /${c.name} ?`)) return;
-      await API.del(`/commands/${c.id}`);
-      toast("Commande supprimée.");
-      await charger();
     }
   });
 });
