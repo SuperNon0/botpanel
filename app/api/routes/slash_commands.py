@@ -30,7 +30,7 @@ def _vue_par_discord(cmd: SlashCommand) -> tuple:
 
 
 async def _check_name(payload: SlashCommandIn, cmd_id: int | None = None) -> None:
-    """Refuse un nom reserve (/ha, /clear) ou deja pris par une autre commande."""
+    """Refuse un nom reserve (/ha, /clear, /demande) ou deja pris par une autre commande."""
     from app.bot.slash_sync import RESERVED_NAMES
 
     if payload.name in RESERVED_NAMES:

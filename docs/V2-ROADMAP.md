@@ -24,6 +24,17 @@ privé) ; les choix cochés sont livrés dans la 2.5.0 et la 2.6.0.
 - **Pas de limite des boutons par rôle** : Noë est seul sur son serveur Discord. À
   revoir si quelqu'un d'autre y entre.
 
+## Décidé par Noë (2026-12-28)
+- **Discord sert à lire, pas à appuyer** : il l'utilise pour recevoir des notifications et garde
+  les boutons au cas où. Ne plus proposer d'actions à faire dans Discord.
+- Sur 22 idées (https://claude.ai/artifact/QESH7noxZE1qUfpEJsYpqA, privé), deux retenues et livrées
+  dans la 2.11.0 : `/demande` et l'aperçu avec un vrai envoi. Les 20 autres ne sont pas
+  retenues : ne pas les reproposer.
+- Neuf idées sans rien à appuyer attendent son choix
+  (https://claude.ai/artifact/6YsB3A9p9E4xoUJL9ZD1yC, privé) : impression 3D terminée, alerte
+  météo, piles à changer, semaine du chat, nom et photo de chaque appareil, infos dans la liste
+  des salons, statut du bot, graphique dans la conso EDF, « Ton année ». Rien à coder avant.
+
 ## Idées plus larges (à rediscuter)
 - **Passer des variables au déclenchement depuis Home Assistant** (on reste
   « par ID pur » pour l'instant).
@@ -69,3 +80,5 @@ privé) ; les choix cochés sont livrés dans la 2.5.0 et la 2.6.0.
   de Discord du 17/12/2026, rappels gardés après un redémarrage.
 - **Pages FastAPI vérifiées par l'outil `site`** (2.7.2, kit 1.3.0) : `verifier` ouvre aussi les
   pages de BotPanel, par l'adresse locale.
+- **`/demande`** (une question à la maison, par l'IA du hub, en lecture seule) et **aperçu rempli
+  avec le dernier vrai envoi** (2.11.0).

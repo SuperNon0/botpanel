@@ -18,6 +18,9 @@
   message=…, boutons=[("Marquer faite", "tache_faite")])`, `kit.notifier(slug, **variables)` (par le hub) et
   `@kit.action(nom, titre, donnees={…})` (lancée par BotPanel, par le hub qui vérifie la signature) ;
   Paramètres → BotPanel montre tout ce qu'il faut créer dans BotPanel ;
+- l'**IA par le hub** (1.4.0) : `r = kit.ia("Lis ce ticket.", texte, images=[octets], schema={…}, usage="lire un ticket")` rend
+  toujours un dictionnaire (`ok`, `texte`, `donnees` si `schema`, `raison`, `message`), jamais d'exception. Il faut un texte ou
+  une photo. La clé reste dans le hub ; sans agent, `ok` est faux. L'appel peut durer 100 s : montrer une attente ;
 - le **registre de données** (brique 2) : `taches = kit.type_donnees("tache", "Tâches", [Champ("titre", "texte", requis=True),
   Champ("pour", "compte"), Champ("pour_le", "date"), Champ("priorite", "liste", choix=[...]), Champ("faite", "oui_non")])`
   puis `taches.ajouter/lire/changer/supprimer/liste(**filtres)`. Types de champ : texte, nombre, date, oui_non, liste, compte.
@@ -62,7 +65,7 @@ la base de chaque page ; le site ajoute **par-dessus**, jamais à la place :
   `.feuille`, `.voile`, `.toasts`, `.toast`, `.q`, et les autres briques : `.btn`, `.carte`, `.liste-r`…) ;
 - aucun jeton d'Encre redéfini (`--bg`, `--card`, `--pop`, `--line`, `--text`, `--accent`, `--ok`, `--prog`,
   `--danger`, `--warn`, `--glass`, `--tab-h`, `--tt`, polices…) ;
-- aucun flou : le seul flou de la charte est celui de la barre du bas, réglé par Encre (pas de `backdrop-filter`
+- aucun flou : celui de la barre du bas est réglé par Encre (pas de `backdrop-filter`
   dans un site).
 Le site écrit ses propres composants avec ses propres classes (un préfixe à lui), avec les jetons d'Encre. Pour une
 variante d'un élément commun : une classe à soi posée sur l'élément (`.feuille.bp-aide`), jamais une règle sur la

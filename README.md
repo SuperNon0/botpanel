@@ -28,7 +28,8 @@ Hébergé dans un conteneur LXC Proxmox.
 - **« Tu es sûr ? »** (2.5.0) : une case à cocher sur chaque bouton Home Assistant ou webhook. L'appui affiche une question que seule la personne voit ; l'action part après « Oui »
 - **Vie de chaque notification** (2.5.0) : dernier envoi, nombre d'envois, échecs et clics, sur chaque ligne et dans l'éditeur ; filtre « Rien depuis 3 mois »
 - **Modifier plusieurs notifications à la fois** (2.5.0) : salon ou forum, groupe, importance, couleur, avec un résumé avant d'enregistrer
-- **Commandes slash Discord** : deux commandes fixes (`/ha`, `/clear`) + commandes personnalisées entièrement gérées depuis le site (répondre seulement / service / script / scène / notification / **webhook** vers un site), avec réponse contenant les **vraies valeurs HA**, en carte (titre, couleur, image), privée ou publique, et **boutons d'action HA**
+- **Poser une question à ta maison** (2.11.0) : `/demande` répond avec les valeurs de Home Assistant et l'Historique (« Quand le chat a été pesé ? »), visible de toi seul, sans jamais rien changer — voir [`/demande`](#demande--une-question-à-ta-maison)
+- **Commandes slash Discord** : trois commandes fixes (`/ha`, `/clear`, `/demande`) + commandes personnalisées entièrement gérées depuis le site (répondre seulement / service / script / scène / notification / **webhook** vers un site), avec réponse contenant les **vraies valeurs HA**, en carte (titre, couleur, image), privée ou publique, et **boutons d'action HA**
 - **Monitoring temps réel** : messages épinglés édités à intervalle configurable (min. 30 s), recréés automatiquement si supprimés côté Discord, avec **aperçu des vraies valeurs**, unité HA automatique, arrondi, texte libre, images et **boutons d'action HA / « Actualiser »**
 - **Templates dans les champs** : syntaxe BotPanel (`{state:sensor.x}`, `{attr:sensor.x:attr}`, `{unit:sensor.x}`) et Jinja HA natif (`{{ states('...') }}`, `{{ state_attr(...) }}`)
 - **Texte dynamique via l'API** : variables `{var:nom}` (avec valeur par défaut `{var:nom|défaut}`) remplies par n'importe quel projet — voir [docs/API.md](docs/API.md)
@@ -126,6 +127,8 @@ Un bouton d'action incomplet (service, adresse ou nom manquant) est signalé à 
 
 Un **aperçu live** du rendu Discord est affiché pendant l'édition. Un bouton "Tester" envoie la notification dans Discord sans sauvegarder.
 
+**L'aperçu se remplit avec le dernier vrai envoi** (2.11.0) : à la place des `{var:...}`, les valeurs de la dernière fois (« Rempli avec l'envoi d'hier 19:32 »). Un texte que Discord couperait et une image absente se voient tout de suite ; « Voir les variables » les remontre. « Tester » envoie ce que montre l'aperçu, mais ses boutons ne reçoivent pas ces valeurs : un clic dans un essai n'agit pas sur le vrai dernier envoi. BotPanel garde un seul jeu de valeurs par notification (table `notification_valeurs`, 6000 caractères par valeur) ; les essais, les échecs et les envois sans valeurs ne le changent pas, et il ne part pas dans l'export.
+
 > **Coller une configuration (2.2.0)** : le bouton **« Coller une config »** (en haut de l'éditeur, ou sur la liste pour une nouvelle notification) ouvre une feuille où l'on colle un JSON au format `botpanel-notification/1` : **tout le formulaire se remplit** (salon, fil / post forum, texte, couleur, images, champs, boutons, mention, mise en page). Rien n'est enregistré avant « Enregistrer ». Le format est celui de l'outil MCP `create_notification`, plus `channel` = **nom du salon** (sans #, emoji, accents ni casse ; un nom de forum passe en mode Forum). Le JSON peut être dans un bloc de code ou entouré de texte ; un slug déjà pris reçoit `_2` ; en modification le slug actuel est gardé ; les boutons incomplets sont écartés et listés dans « à vérifier ». Dans la même feuille : **« Copier le modèle pour un autre site »** (consignes + exemple à donner à un site ou un assistant) et, en modification, **« Copier la configuration de cette notification »** (exemple de style). Format complet : [docs/CONFIG-NOTIFICATION.md](docs/CONFIG-NOTIFICATION.md). Pour que le hub ou un site de la Passerelle prépare ses notifications à coller (sans jamais les créer lui-même) : [docs/HUB-NOTIFICATIONS-A-COLLER.md](docs/HUB-NOTIFICATIONS-A-COLLER.md).
 
 > **Aperçu avec vraies valeurs Home Assistant** : l'aperçu résout en direct les placeholders HA (`{state:...}`, `{attr:...}`, `{unit:...}`, Jinja HA) avec les **valeurs réelles** récupérées depuis Home Assistant (endpoint `POST /api/notifications/resolve-preview`, sans rien envoyer sur Discord). Un voyant indique l'état (point vert : valeurs en direct / point rouge : HA injoignable) et un bouton **« Valeurs HA »** rafraîchit. Les `{var:...}` (remplis au déclenchement) restent affichés tels quels. Le bouton **« + entité »** de la barre d'outils ouvre un sélecteur d'entités **groupé par domaine** (💡 Lumières, 🔌 Interrupteurs, 📊 Capteurs, 🌡️ Chauffage/clim…) avec des **puces de filtre** par domaine, une **recherche** par nom/`entity_id`, et l'**état/valeur en direct** affiché à droite de chaque entité (ex. `21.4 °C`, `on`) ; l'entité choisie est insérée sous forme `{state:...|--}` à l'endroit du curseur. Les domaines de **moins de 5 entités** sont automatiquement regroupés dans un fourre-tout **« 🗃️ Divers »** pour garder la barre lisible.
@@ -141,7 +144,7 @@ L'éditeur est organisé en blocs :
 - **Aperçu live** avec les valeurs HA réelles (voyant 🟢/🔴)
 - **Boutons sous la réponse** : boutons d'action HA, lien ou webhook (ex. « Éteindre »)
 
-Les utilisations des commandes et les clics sur leurs boutons sont tracés dans l'**Historique** (type « Commandes / »). Un compteur affiche le quota utilisé sur les 100 commandes autorisées par Discord ; les noms `ha` et `clear` sont refusés. Si Discord refuse la mise à jour des commandes ou ne répond pas, la commande est bien enregistrée et un message le dit. Si Discord refuse la mise à jour des commandes ou ne répond pas, la commande est bien enregistrée et un message le dit.
+Les utilisations des commandes et les clics sur leurs boutons sont tracés dans l'**Historique** (type « Commandes / »). Un compteur affiche le quota utilisé sur les 100 commandes autorisées par Discord ; les noms `ha`, `clear` et `demande` sont refusés. Si Discord refuse la mise à jour des commandes ou ne répond pas, la commande est bien enregistrée et un message le dit.
 
 ### Monitoring (`/monitoring`)
 
@@ -199,6 +202,16 @@ Supprime les N derniers messages du salon courant (1 à 1000). Fonctionne aussi
 dans les **posts de forum** et les **fils de discussion** (threads).  
 Nécessite la permission `Manage Messages` côté utilisateur **et** côté bot.
 
+### `/demande` — une question à ta maison
+
+`/demande question:La porte est verrouillée ?` (2.11.0). Réservé aux administrateurs du serveur Discord ; la réponse n'est visible que de toi, et finit par sa source (« D'après Home Assistant (Serrure). »).
+
+- **Lecture seule** : la commande n'appelle aucun service Home Assistant et n'envoie aucune notification (`app/demande.py`).
+- **Ce qui part chez Claude** : d'abord ta question et les *noms* de tes appareils et de tes notifications, sans leurs valeurs, pour choisir quoi lire ; puis les valeurs et les dates choisies, et rien d'autre. Jamais les caméras, les champs de texte libres (`input_text`) ni les attributs hors liste.
+- **Jusqu'où elle remonte** : 10 jours dans Home Assistant (ce qu'il garde par défaut), 30 jours dans l'Historique de BotPanel, avec les valeurs du dernier envoi de chaque notification.
+- **L'IA passe par le hub** (`kit.ia`, kit 1.4.0) : la clé Anthropic et le plafond de dépense se règlent dans la Passerelle → Paramètres → Intelligence artificielle. Sans clé, la commande le dit. Compter environ 0,003 $ par question avec un millier d'appareils.
+- Si Home Assistant ne répond pas, la réponse vient de l'Historique seul et le dit. Chaque question laisse une ligne dans l'Historique.
+
 ### Commandes personnalisées
 
 Créées et gérées depuis `/commands` sur le site. Elles sont synchronisées sur la guild instantanément à chaque modification. Six types d'action disponibles :
@@ -212,7 +225,7 @@ Créées et gérées depuis `/commands` sur le site. Elles sont synchronisées s
 | `notification` | Envoie une notification BotPanel — choisie dans une **liste déroulante** de toutes les notifications (regroupées par groupe), plus besoin de taper le slug |
 | `webhook` | `POST` signé vers l'adresse d'un site (comme les boutons webhook, événement `slash_command`) ; le `message` rendu par le site s'affiche en message éphémère, une erreur est dite en clair (« le site a répondu 404 »). Variables : `{var:user}`, `{var:user_id}`, `{var:channel_id}`, `{var:commande}`. Pour une action d'un site de la Passerelle : copier l'adresse et les données depuis Paramètres → BotPanel du site |
 
-> Les noms `ha` et `clear` sont réservés et ne peuvent pas être utilisés pour des commandes personnalisées.
+> Les noms `ha`, `clear` et `demande` sont réservés et ne peuvent pas être utilisés pour des commandes personnalisées.
 
 ## Architecture
 
@@ -224,6 +237,7 @@ app/
 ├── passerelle.py        # Adaptateur FastAPI : identité, comptes par e-mail
 ├── kit.py               # Petite appli Flask qui porte le kit (pages communes, MCP)
 ├── mcp_outils.py        # Outils de Claude
+├── demande.py           # /demande : question à la maison, par l'IA du hub (lecture seule)
 ├── cles_api.py          # Clés par appareil
 ├── refus.py             # Appels refusés notés dans l'Historique (regroupés, limités)
 ├── log_buffer.py        # Avertissements et erreurs du serveur, gardés en base (500)
@@ -657,7 +671,7 @@ action:
 - **Boutons Discord** : les `custom_id` sont de la forme `bp:<action>:<notif_id>[:<btn_id>]` (actions : `del`, `snz`, `btn`, `preview`, `cbtn`, `mbtn`, `mref`). Un bouton avec « Tu es sûr ? » répond par une question dont le « Oui » porte `bp:oui:<message>:<bouton d'origine>` : le clic, l'Historique et le webhook gardent le message d'origine. Un formulaire porte `bp:form:<bouton d'origine>`. **Modifier une notification garde l'id de ses boutons**, même si on en retire ou si on change leur ordre (2.4.0 : id donné, sinon le bouton qui fait la même action). Pour les commandes et le monitoring, l'id porte aussi une **empreinte de l'action** : un bouton d'un ancien message fait toujours ce qu'il annonçait, ou répond qu'il n'existe plus, jamais autre chose. Le **Snooze** renvoie la notification avec les mêmes `{var:...}` que le message d'origine ; les rappels en attente sont en base (table `rappels`), repris au démarrage, et une heure passée pendant l'arrêt part au retour. « 20:00 » est l'heure de Paris. Les boutons **lien** n'ont pas de `custom_id` (Discord ouvre l'URL lui-même). Un dispatcher global (`on_interaction`) route les clics — aucun besoin de reconstruire les Views au boot.
 - **Modes d'envoi** : `thread_mode` sur chaque notification — `none` (direct), `thread` (fil dans channel texte), `forum` (post dans channel forum). Les tests et previews depuis l'éditeur ignorent le mode et vont dans le channel direct ; **dans un forum** (qui n'accepte que des posts), ils vont dans le post « Tests BotPanel » (avant : erreur 500). Le `thread_id`/`post_id` est stocké en DB par `(group_name, channel_id)` ; si archivé → désarchivé, si supprimé → recréé automatiquement. En mode forum comme en mode fil, si le fil/post n'est pas en DB, le bot le cherche par nom dans les fils/posts **actifs puis archivés** (300 derniers) avant d'en créer un nouveau. Un forum qui **exige une étiquette** reçoit la première étiquette disponible. Une erreur d'envoi dans un post existant ne crée plus de doublon, ni deux envois au même moment dans un groupe neuf (2.4.0). Via le MCP, les messages rapides (`send_quick_message`) peuvent aussi viser un fil ou un post forum, et `thread_id` permet de poster dans un fil existant.
 - **Token HA** : créer un token avec uniquement les permissions nécessaires (lecture états + appel services).
-- **Sync slash** : les commandes sont poussées sur la **guild** (pas en global) → propagation immédiate. Les noms `ha` et `clear` sont réservés.
+- **Sync slash** : les commandes sont poussées sur la **guild** (pas en global) → propagation immédiate. Les noms `ha`, `clear` et `demande` sont réservés.
 - **Monitoring** : chaque bloc garde l'ID du message épinglé en DB. Si le message a été supprimé côté Discord, il est recréé au cycle suivant. Intervalle minimum : 30 secondes.
 - **Home Assistant** : un seul client HTTP partagé. Les valeurs `{state:...}` d'un message sont lues **en même temps** ; la liste des entités (autocomplétion du site et de `/ha`) est gardée 30 s, celle des services 5 min, le test « HA joignable » 10 s.
 - **Base SQLite** : mode **WAL** et attente de 10 s si la base est occupée (monitoring, API et kit écrivent en même temps sans « database is locked »).
@@ -758,7 +772,7 @@ Proxmox VE et PBS envoient leurs notifications (backups, sync, vérif…) **dire
   ```
 - BotPanel **parse** le message et expose des variables à placer où tu veux dans la notif : `{var:statut}`, `{var:vmid}`, `{var:nom}`, `{var:duree}`, `{var:taille}`, `{var:datastore}`, `{var:message}`… La **couleur passe en rouge automatiquement** sur erreur.
 - **PBS (sync)** : variables dédiées `{var:job_id}`, `{var:datastore}` (source), `{var:remote}`, `{var:remote_store}` (destination). Note : une **sync PBS** n'envoie ni durée ni taille dans sa notif (contrairement aux backups PVE) → `{var:duree}` / `{var:taille}` restent vides pour une sync.
-- Dans l'éditeur de notification, le bouton **« 🖥️ Proxmox »** affiche la palette de variables (sous le **message** *et* dans la section **Champs**) **et** un **« ? »** avec la config exacte à coller (URL + en-tête + corps, boutons *Copier*). On clique dans un champ puis sur une variable pour l'insérer. Le bouton **Tester** remplit des valeurs d'exemple.
+- Dans l'éditeur de notification, le bouton **« 🖥️ Proxmox »** affiche la palette de variables (sous le **message** *et* dans la section **Champs**) **et** un **« ? »** avec la config exacte à coller (URL + en-tête + corps, boutons *Copier*). On clique dans un champ puis sur une variable pour l'insérer. Avant le premier vrai backup, l'aperçu et **Tester** utilisent des valeurs d'exemple ; ensuite, celles du dernier envoi.
 - Côté Proxmox : ajouter une cible **Webhook** + un **Matcher** (ex. type `vzdump` pour les backups, `sync` pour l'envoi vers OVH). Historique BotPanel tagué **« Proxmox »**.
 - **Backup multi-VM → tableau récap** : quand un job sauvegarde plusieurs VMs/CT, la variable **`{var:resume}`** fournit un **tableau compact, une ligne courte par VM** (`✅ 108 · Cine · 33s · 1.021 GiB`), dans **une seule notification** (jamais de pavé de logs). La couleur passe en **rouge** si **au moins une** VM a échoué. Les variables `{var:vmid}`, `{var:nom}`, etc. restent dispo (elles prennent la 1ʳᵉ VM) ; pour tout lister, utilise `{var:resume}`.
 - Robustesse : les embeds sont **bornés aux limites Discord** (description 4096, champ 1024, total 6000, 25 champs max) — un log très long ne fait plus échouer l'envoi (le texte est tronqué avec …).

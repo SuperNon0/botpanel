@@ -30,6 +30,7 @@ Variables d'environnement (en plus de celles de passerelle_auth.py) :
 
 from __future__ import annotations
 
+import base64
 import collections
 import hmac
 import hashlib
@@ -57,7 +58,7 @@ from werkzeug.exceptions import HTTPException
 
 import passerelle_auth as pa
 
-VERSION_KIT = "1.3.0"  # même numéro que le kit Node : 1.3.0 = interface commune compressée et gardée par le navigateur ; 1.2.1 = code de Claude à usage unique entre processus
+VERSION_KIT = "1.4.0"  # même numéro que le kit Node : 1.4.0 = kit.ia (demandes à Claude par le hub) ; 1.3.0 = interface commune compressée et gardée par le navigateur ; 1.2.1 = code de Claude à usage unique entre processus
 VERSIONS_COMMUNES = ("v1",)
 TYPES = ("texte", "nombre", "interrupteur", "liste")
 
@@ -466,6 +467,16 @@ def _maintenant_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _type_image(octets: bytes) -> str:
+    """Le type d'une photo d'après ses premiers octets (jamais d'après son nom)."""
+    for debut, type_ in ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"), (b"GIF8", "image/gif")):
+        if octets.startswith(debut):
+            return type_
+    if octets[:4] == b"RIFF" and octets[8:12] == b"WEBP":
+        return "image/webp"
+    raise ValueError("Photo illisible : JPEG, PNG, WebP ou GIF seulement.")
+
+
 def _ecrire_atomique(chemin: Path, contenu: str) -> None:
     tmp = chemin.with_name(chemin.name + ".tmp")
     tmp.write_text(contenu, encoding="utf-8")
@@ -755,6 +766,26 @@ class Kit:
             return True
         code, d = self._appeler_hub("POST", "/api/site/v1/botpanel/notifier", corps)
         return code == 200, str(d.get("message") or d.get("erreur") or "")
+
+    def ia(self, consigne: str, texte: str = "", images: list | None = None, schema: dict | None = None,
+           usage: str = "") -> dict:
+        """Une petite demande à Claude, par le hub (il garde la clé et compte la dépense) :
+
+            r = kit.ia("Donne le total et la date de ce ticket.", images=[photo], usage="lire un ticket",
+                       schema={"type": "object", "properties": {"total": {"type": "number"}, "date": {"type": "string"}},
+                               "required": ["total", "date"], "additionalProperties": False})
+            if r["ok"]: r["donnees"]["total"]          # sans schema : r["texte"]
+            else: r["message"]                         # à montrer à la personne ; r["raison"] pour le code
+
+        images : octets (bytes) de photos JPEG, PNG, WebP ou GIF, 5 au plus, 3,5 Mo chacune. La réponse peut prendre
+        plus d'une minute : montre une attente. Ne lève pas d'erreur si l'IA ne répond pas."""
+        corps = {"consigne": consigne, "texte": texte, "usage": usage, "schema": schema,
+                 "images": [{"type": _type_image(i), "donnees": base64.b64encode(i).decode()} for i in images or []]}
+        code, d = self._appeler_hub("POST", "/api/site/v1/ia", corps, delai=100)
+        ok = code == 200 and bool(d.get("ok"))
+        return {"ok": ok, "texte": str(d.get("texte") or ""), "donnees": d.get("donnees"),
+                "raison": "" if ok else str(d.get("raison") or "erreur"),
+                "message": "" if ok else str(d.get("message") or d.get("erreur") or "L'IA n'a pas répondu.")}
 
     def action(self, nom: str, titre: str, donnees: dict | None = None):
         """Déclare une action que BotPanel peut lancer (bouton d'une notification, commande), par le hub :
@@ -1080,7 +1111,7 @@ class Kit:
         return self._appeler_hub(methode, chemin, corps, u)
 
     def _appeler_hub(self, methode: str, chemin: str, corps: dict | None = None,
-                     u: pa.Utilisateur | None = None) -> tuple[int, dict]:
+                     u: pa.Utilisateur | None = None, delai: float = 4) -> tuple[int, dict]:
         """Le site parle au hub avec son jeton (site.json) ; u : la personne pour qui, si besoin."""
         sj = self.site_json() or {}
         hub, jeton = str(sj.get("hub") or ""), str(sj.get("jeton") or "")
@@ -1094,7 +1125,7 @@ class Kit:
                                      data=json.dumps(corps).encode() if corps is not None else None,
                                      headers=entetes)
         try:
-            with urllib.request.urlopen(req, timeout=4) as r:   # noqa: S310 (adresse du hub, de site.json)
+            with urllib.request.urlopen(req, timeout=delai) as r:   # noqa: S310 (adresse du hub, de site.json)
                 return r.status, json.loads(r.read(1 << 20) or b"{}")
         except urllib.error.HTTPError as e:
             try:

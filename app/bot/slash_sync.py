@@ -18,6 +18,7 @@ import aiohttp
 import discord
 from discord import app_commands
 
+from app import demande
 from app.bot.ha_actions import build_ha_buttons_view, call_ha_service
 from app.config import settings
 from app.db.models import SlashCommand
@@ -28,7 +29,9 @@ from app.ha.client import HomeAssistantError
 logger = logging.getLogger(__name__)
 
 # Noms de commandes fixes (non utilisables pour une commande personnalisee).
-RESERVED_NAMES = {"ha", "clear"}
+RESERVED_NAMES = {"ha", "clear", "demande"}
+
+_COULEUR_DEMANDE = 0x49A0DF
 
 
 def _make_callback(command: SlashCommand):
@@ -137,22 +140,26 @@ async def _log_command(
     detail: str | None = None,
 ) -> None:
     """Trace l'utilisation d'une commande dans l'historique."""
+    await _noter(interaction, cmd.name, detail or cmd.action_type, success)
+
+
+async def _noter(interaction: discord.Interaction, nom: str, detail: str, success: bool) -> None:
     from app.db.repositories import LogRepository
 
     user = interaction.user
     try:
         await LogRepository().add(
             kind="command",
-            notification_slug=f"/{cmd.name}",
+            notification_slug=f"/{nom}",
             channel_id=str(interaction.channel_id) if interaction.channel_id else None,
             user_id=str(user.id) if user else None,
             user_name=str(user) if user else None,
-            detail=(detail or cmd.action_type)[:300],
+            detail=detail[:300],
             source="discord",
             success=success,
         )
     except Exception:  # noqa: BLE001 — l'historique ne doit pas casser la commande
-        logger.exception("Log de la commande /%s impossible", cmd.name)
+        logger.exception("Log de la commande /%s impossible", nom)
 
 
 async def render_command_response(cmd: SlashCommand) -> dict:
@@ -475,6 +482,37 @@ def _build_clear_command() -> app_commands.Command:
     return _clear
 
 
+def _build_demande_command() -> app_commands.Command:
+    """Factory : /demande question:<texte>, repondu par l'IA du hub (app/demande.py). Lecture seule."""
+
+    @app_commands.command(name="demande", description="Pose une question à ta maison (lecture seule)")
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.describe(question="Par exemple : la porte est verrouillée ?")
+    async def _demande(interaction: discord.Interaction, question: app_commands.Range[str, 3, demande.QUESTION_MAX]) -> None:
+        if not _can_use_generic_ha(interaction):
+            await interaction.response.send_message("Commande réservée aux administrateurs du serveur.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            reponse = await demande.repondre(question)
+        except Exception as exc:  # noqa: BLE001 — sans réponse, Discord resterait sur « réfléchit… »
+            logger.exception("/demande : réponse impossible")
+            await _noter(interaction, "demande", f"{question} -> {type(exc).__name__}", False)
+            await interaction.followup.send("❌ Je n'ai pas réussi à répondre. Le détail est dans le journal de BotPanel.",
+                                            ephemeral=True)
+            return
+        if reponse.ok:
+            embed = discord.Embed(title=question[:256], description=reponse.texte[:4096], color=_COULEUR_DEMANDE)
+            if reponse.source:
+                embed.set_footer(text=reponse.source[:2048])
+            await interaction.followup.send(embed=embed, ephemeral=True)
+        else:
+            await interaction.followup.send(f"❌ {reponse.texte}"[:2000], ephemeral=True)
+        await _noter(interaction, "demande", question if reponse.ok else f"{question} -> {reponse.texte}", reponse.ok)
+
+    return _demande
+
+
 # Deux synchronisations en meme temps se marcheraient dessus (l'une vide l'arbre
 # pendant que l'autre le remplit).
 _verrou_sync = asyncio.Lock()
@@ -500,7 +538,7 @@ async def _sync_slash_commands(bot_: discord.Client) -> bool:
     tree.clear_commands(guild=guild)
 
     # 1) Commandes generiques (toujours presentes)
-    for builder in (_build_generic_ha_command, _build_clear_command):
+    for builder in (_build_generic_ha_command, _build_clear_command, _build_demande_command):
         try:
             tree.add_command(builder(), guild=guild)
         except app_commands.CommandAlreadyRegistered as exc:

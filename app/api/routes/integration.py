@@ -30,7 +30,7 @@ from app.db.repositories import LogRepository, MonitoringRepository, Notificatio
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-VERSION = "2.10.0"
+VERSION = "2.11.0"
 
 _COLOR_ERROR = 0xE85C47    # rouge — override auto sur erreur
 _COLOR_WARNING = 0xE87C47  # orange — override auto sur avertissement

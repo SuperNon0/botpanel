@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Optional
 
 from app.db.database import get_connection
@@ -11,6 +12,15 @@ from app.db.models import NotificationLog
 # Ce qui compte comme une erreur, partout pareil : tout echec, sauf le monitoring
 # (son etat se lit dans sa propre page).
 _ERREUR = "success = 0 AND kind != 'monitoring'"
+
+# Un journal de sauvegarde peut faire des pages : Discord n'en montre que 4096 caracteres.
+_VALEUR_MAX = 6000
+
+
+def _valeurs_json(valeurs: dict) -> str:
+    def court(v):
+        return [court(x) for x in v[:25]] if isinstance(v, list) else v[:_VALEUR_MAX] if isinstance(v, str) else v
+    return json.dumps({k: court(v) for k, v in valeurs.items()}, ensure_ascii=False, default=str)
 
 
 class LogRepository:
@@ -36,7 +46,9 @@ class LogRepository:
         detail: Optional[str] = None,
         source: Optional[str] = None,
         success: bool = True,
+        valeurs: Optional[dict] = None,
     ) -> int:
+        """`valeurs` : les {var:...} de cet envoi, gardees si c'est un vrai envoi reussi."""
         async with get_connection() as db:
             cursor = await db.execute(
                 """
@@ -53,6 +65,15 @@ class LogRepository:
             log_id = cursor.lastrowid
             if notification_id and source != "test":
                 await self._compter(db, notification_id, log_id, kind, success)
+                if valeurs and success:
+                    await db.execute(
+                        """
+                        INSERT OR REPLACE INTO notification_valeurs (notification_id, vars_json, envoye_le)
+                        SELECT n.id, ?, l.created_at FROM notifications n, notification_logs l
+                        WHERE n.id = ? AND l.id = ?
+                        """,
+                        (_valeurs_json(valeurs), notification_id, log_id),
+                    )
             await db.commit()
             return log_id
 
@@ -75,6 +96,21 @@ class LogRepository:
             """,
             (notification_id, log_id),
         )
+
+    async def envois_depuis(self, jours: int, ids: Optional[list[int]] = None, limite: int = 200) -> list[NotificationLog]:
+        """Les vrais envois des derniers jours (essais exclus), du plus recent au plus ancien ;
+        `ids` : seulement ceux de ces notifications."""
+        filtre = "" if ids is None else f"AND notification_id IN ({', '.join('?' for _ in ids)})"
+        async with get_connection() as db:
+            rows = await db.execute_fetchall(
+                f"""
+                SELECT * FROM notification_logs
+                WHERE kind = 'send' AND COALESCE(source, '') != 'test' AND created_at >= datetime('now', ?) {filtre}
+                ORDER BY id DESC LIMIT ?
+                """,
+                (f"-{jours} days", *(ids or ()), limite),
+            )
+        return [NotificationLog(**dict(r)) for r in rows]
 
     async def list_recent(
         self,
@@ -122,24 +158,7 @@ class LogRepository:
             )
             rows = await cursor.fetchall()
 
-        return [
-            NotificationLog(
-                id=row["id"],
-                notification_id=row["notification_id"],
-                notification_slug=row["notification_slug"],
-                channel_id=row["channel_id"],
-                message_id=row["message_id"],
-                kind=row["kind"],
-                user_id=row["user_id"],
-                user_name=row["user_name"],
-                button_label=row["button_label"],
-                detail=row["detail"],
-                source=row["source"] if "source" in row.keys() else None,
-                success=bool(row["success"]),
-                created_at=row["created_at"],
-            )
-            for row in rows
-        ]
+        return [NotificationLog(**dict(row)) for row in rows]
 
     async def stats_today(self) -> dict:
         """Compte les envois/erreurs/clics depuis minuit, heure du serveur.
