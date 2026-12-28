@@ -9,11 +9,14 @@ droit du chemin (`app/cles_api.py`). Elles ne dependent JAMAIS du login humain.
 - GET  /api/integration/monitoring              -> blocs de monitoring (droit monitoring)
 - POST /api/integration/monitoring/{id}/refresh -> met a jour un bloc tout de suite (droit monitoring)
 - GET  /api/integration/state                   -> capteurs (droit integration)
+- GET  /api/integration/tout                    -> les trois d'un coup : cle, notifications, capteurs
+                                                   (droits integration et notifications)
 - POST /api/integration/trigger                 -> declenche une notif (droit integration)
 - POST /api/integration/proxmox/{slug}          -> webhook Proxmox / PBS (droit integration)
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -27,7 +30,7 @@ from app.db.repositories import LogRepository, MonitoringRepository, Notificatio
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-VERSION = "2.9.0"
+VERSION = "2.10.0"
 
 _COLOR_ERROR = 0xE85C47    # rouge — override auto sur erreur
 _COLOR_WARNING = 0xE87C47  # orange — override auto sur avertissement
@@ -45,14 +48,15 @@ async def _inconnue(request: Request, slug: str, source: str) -> None:
                       chemin=request.url.path, qui=cle.nom if cle else "", source=source)
 
 
+def _cle(request: Request) -> dict | None:
+    cle = getattr(request.state, "cle_api", None)
+    return {"nom": cle.nom, "droits": cle.droits} if cle else None
+
+
 @router.get("/ping")
 async def ping(request: Request) -> dict:
     """Identite du serveur et de la cle utilisee (sert a valider l'URL + la cle cote Home Assistant)."""
-    cle = getattr(request.state, "cle_api", None)
-    return {
-        "name": "BotPanel", "version": VERSION, "ok": True,
-        "cle": {"nom": cle.nom, "droits": cle.droits} if cle else None,
-    }
+    return {"name": "BotPanel", "version": VERSION, "ok": True, "cle": _cle(request)}
 
 
 @router.get("/monitoring")
@@ -72,11 +76,21 @@ async def refresh_monitoring_from_machine(block_id: int) -> dict:
 @router.get("/notifications")
 async def list_for_integration() -> list[dict]:
     """Liste compacte des notifications (pour construire boutons + autocompletion)."""
-    notifs = await NotificationRepository().list_all()
+    notifs = await NotificationRepository().lignes()
     return [
         {"id": n.id, "slug": n.slug, "title": n.title, "group": n.list_group or ""}
         for n in notifs
     ]
+
+
+@router.get("/tout")
+async def tout_pour_integration(request: Request) -> dict:
+    """Ce que Home Assistant relit toutes les 30 secondes, en un seul appel."""
+    cle = _cle(request)
+    if cle and "notifications" not in cle["droits"]:       # « integration » est deja verifie par le garde
+        raise HTTPException(403, f"La clé « {cle['nom']} » n'a pas le droit « notifications ».")
+    etat, notifs = await asyncio.gather(integration_state(), list_for_integration())
+    return {"cle": cle, "state": etat, "notifications": notifs}
 
 
 @router.get("/state")
@@ -90,10 +104,10 @@ async def integration_state() -> dict:
         bot_online = False
 
     log_repo = LogRepository()
-    today = await log_repo.stats_today()
-    total = await log_repo.count_sends_total()
-    last = await log_repo.last_send()
-    notif_count = await NotificationRepository().count_all()
+    today, total, last, notif_count = await asyncio.gather(
+        log_repo.stats_today(), log_repo.count_sends_total(), log_repo.last_send(),
+        NotificationRepository().count_all(),
+    )
 
     return {
         "bot_online": bot_online,

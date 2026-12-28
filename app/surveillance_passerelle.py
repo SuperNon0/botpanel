@@ -145,10 +145,11 @@ async def passage(client: httpx.AsyncClient) -> None:
 
 async def surveiller() -> None:
     """Boucle de fond, lancée par app/main.py ; ne s'arrête jamais d'elle-même."""
-    while True:
-        await asyncio.sleep(INTERVALLE_S)
-        try:
-            async with httpx.AsyncClient(timeout=15, follow_redirects=False, headers=ENTETES) as client:
+    # Un seul client : en créer un relit tous les certificats (la boucle attendait à chaque minute).
+    async with httpx.AsyncClient(timeout=15, follow_redirects=False, headers=ENTETES) as client:
+        while True:
+            await asyncio.sleep(INTERVALLE_S)
+            try:
                 await passage(client)
-        except Exception:  # noqa: BLE001 : la surveillance ne s'arrête jamais
-            logger.exception("Surveillance de la Passerelle")
+            except Exception:  # noqa: BLE001 : la surveillance ne s'arrête jamais
+                logger.exception("Surveillance de la Passerelle")

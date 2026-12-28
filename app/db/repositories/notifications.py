@@ -12,6 +12,7 @@ from app.db.models import (
     NotificationButton,
     NotificationField,
     NotificationIn,
+    NotificationLigne,
     NotificationStats,
 )
 
@@ -74,6 +75,20 @@ class NotificationRepository:
             rows = await db.execute_fetchall("SELECT * FROM notifications ORDER BY slug")
             boutons, champs = await self._list_buttons(db), await self._list_fields(db)
         return [self._row_to_model(r, boutons.get(r["id"], []), champs.get(r["id"], [])) for r in rows]
+
+    async def lignes(self) -> list[NotificationLigne]:
+        """La liste sans le contenu des messages : une seule lecture, dix fois moins de donnees."""
+        async with get_connection() as db:
+            rows = await db.execute_fetchall(
+                """
+                SELECT id, slug, title, channel_id, color, footer, show_timestamp, delete_button,
+                       snooze_button, snooze_minutes, snooze_choices, group_name, list_group,
+                       COALESCE(thread_mode, 'none') AS thread_mode, importance,
+                       (SELECT COUNT(*) FROM notification_buttons b WHERE b.notification_id = n.id) AS boutons
+                FROM notifications n ORDER BY slug
+                """)
+        return [NotificationLigne(**{**dict(r), "snooze_choices": json.loads(r["snooze_choices"] or "[]")})
+                for r in rows]
 
     async def list_slugs(self, sauf_id: int | None = None) -> set[str]:
         """Les slugs deja pris (sans lire toute la configuration)."""

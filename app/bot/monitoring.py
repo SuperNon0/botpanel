@@ -406,10 +406,13 @@ async def _passage(bot_: discord.Client, block_id: int) -> tuple[Optional[Monito
         try:
             message, ok, detail = await _update_block_message(bot_, block)
         except Exception as exc:  # noqa: BLE001 — la boucle ne doit jamais mourir en silence
-            from app.bot.notifications import raison_discord
+            from app.bot.notifications import PANNES, raison_discord
 
-            logger.exception("Cycle de monitoring en erreur (bloc %s)", block_id)
             message, ok, detail = None, False, raison_discord(exc)
+            if isinstance(exc, PANNES):         # Internet coupé : rien à corriger dans BotPanel
+                logger.warning("Bloc « %s » pas mis à jour : %s", block.name, detail)
+            else:
+                logger.exception("Cycle de monitoring en erreur (bloc %s)", block_id)
         await _noter_passage(block, message, ok, detail)
         return block, ok, detail
 

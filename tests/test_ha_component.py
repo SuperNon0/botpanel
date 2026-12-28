@@ -198,6 +198,26 @@ def test_donnees_contiennent_la_cle():
     assert data["cle"]["nom"] == "Home Assistant"
 
 
+def test_un_seul_appel_et_ancien_botpanel_en_trois():
+    corps = {"cle": {"nom": "HA"}, "state": {"sent_today": 3}, "notifications": [{"slug": "porte"}]}
+    session = _Session(defaut=_Reponse(200, corps))
+    assert _run(bp_api.BotpanelApi(session, "http://bp", "bp_x").tout()) == corps
+    assert [a["url"] for a in session.appels] == ["http://bp/api/integration/tout"]
+
+    class _Ancien(_Session):                      # avant la 2.10.0 : /tout n'existe pas
+        def request(self, methode, url, headers=None, json=None):
+            super().request(methode, url, headers, json)
+            fin = url.rsplit("/", 1)[1]
+            if fin == "tout":
+                return _Reponse(404)
+            return _Reponse(200, {"cle": corps["cle"]} if fin == "ping" else corps[fin])
+
+    session = _Ancien()
+    coord = coordinator.BotpanelCoordinator(types.SimpleNamespace(), bp_api.BotpanelApi(session, "http://bp", "bp_x"))
+    assert _run(coord._async_update_data()) == corps
+    assert len(session.appels) == 4
+
+
 def _flow(session, entry_data=None):
     flow = config_flow.BotpanelConfigFlow()
     flow.hass = types.SimpleNamespace(session=session)

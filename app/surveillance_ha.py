@@ -125,6 +125,14 @@ async def active() -> bool:
     return bool(await asyncio.to_thread(kit.reglage, "alerte_panne"))
 
 
+async def rien_a_dire() -> bool:
+    """Tout va bien et aucune panne en cours : inutile de vérifier Internet."""
+    from app.bot.monitoring import etats
+
+    return (all(p["ok"] for p in etats().values()) and not await SettingsRepository().get(REGLAGE, {})
+            and not await ha_client.probleme())
+
+
 async def surveiller() -> None:
     """Boucle de fond, lancée par app/main.py ; ne s'arrête jamais d'elle-même."""
     while True:
@@ -133,6 +141,8 @@ async def surveiller() -> None:
             if not await active():
                 if await SettingsRepository().get(REGLAGE, {}):
                     await SettingsRepository().set(REGLAGE, {})
+                continue
+            if await rien_a_dire():
                 continue
             # Internet coupé : Discord est injoignable, un message ne partirait pas.
             async with httpx.AsyncClient(timeout=15, headers=ENTETES) as client:

@@ -97,10 +97,27 @@ async function chargerEtats() {
 }
 
 root.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-toggle],[data-push],[data-dup],[data-del]");
+  const t = e.target.closest("[data-toggle],[data-push],[data-menu]");
   if (!t) return;
-  const b = _blocks.find(x => x.id === +(t.dataset.toggle || t.dataset.push || t.dataset.dup || t.dataset.del));
+  const b = _blocks.find(x => x.id === +(t.dataset.toggle || t.dataset.push || t.dataset.menu));
   if (!b) return;
+  if (t.dataset.menu) {
+    menuDeLigne(t, b.name, async () => {
+      const copie = await API.post(`/monitoring/${b.id}/duplicate`);
+      allerAvec("Bloc cloné, arrêté pour l'instant.", `/monitoring/${copie.id}`);
+    }, async () => {
+      const question = `Supprimer le bloc « ${b.name} » ?`;
+      const rep = b.message_id
+        ? await effacerAussiLeMessage(question, { ok: "Supprimer", danger: true })
+        : { coche: false, ok: await confirmBox(question) };
+      if (!rep || rep.ok === false) return;
+      const r = await API.del(`/monitoring/${b.id}?effacer_message=${rep.coche}`);
+      if (r.message_efface === false) toast("Bloc supprimé, mais son message est resté sur Discord : efface-le à la main.", "error");
+      else toast("Bloc supprimé.");
+      await charger();
+    });
+    return;
+  }
   occupe(t, async () => {
     if (t.dataset.toggle) {
       const { id, message_id, message_channel_id, ...payload } = b;
@@ -114,24 +131,11 @@ root.addEventListener("click", (e) => {
       if (effacer && apres.message_id) toast("Bloc arrêté, mais son message n'a pas pu être effacé.", "error");
       else toast(b.enabled ? "Bloc arrêté." : "Bloc actif : le message Discord arrive.");
       await charger();
-    } else if (t.dataset.push) {
+    } else {
       try {
         await API.post(`/monitoring/${b.id}/refresh`);
         toast("Message Discord mis à jour.");
       } finally { chargerEtats(); }
-    } else if (t.dataset.dup) {
-      const copie = await API.post(`/monitoring/${b.id}/duplicate`);
-      allerAvec("Bloc cloné, arrêté pour l'instant.", `/monitoring/${copie.id}`);
-    } else if (t.dataset.del) {
-      const question = `Supprimer le bloc « ${b.name} » ?`;
-      const rep = b.message_id
-        ? await effacerAussiLeMessage(question, { ok: "Supprimer", danger: true })
-        : { coche: false, ok: await confirmBox(question) };
-      if (!rep || rep.ok === false) return;
-      const r = await API.del(`/monitoring/${b.id}?effacer_message=${rep.coche}`);
-      if (r.message_efface === false) toast("Bloc supprimé, mais son message est resté sur Discord : efface-le à la main.", "error");
-      else toast("Bloc supprimé.");
-      await charger();
     }
   });
 });

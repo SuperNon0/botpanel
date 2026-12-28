@@ -27,10 +27,16 @@ class BotpanelRateLimitError(BotpanelApiError):
     """Trop d'appels pour cette clé (HTTP 429) : on réessaie au cycle suivant."""
 
 
+class BotpanelAncienError(BotpanelApiError):
+    """Ce BotPanel ne connaît pas encore /tout (avant la 2.10.0)."""
+
+
+TOUT = "/api/integration/tout"
 _DROITS = {
     "/api/integration/notifications": "notifications",
     "/api/integration/trigger": "integration",
     "/api/integration/state": "integration",
+    "/api/integration/tout": "integration » et « notifications",
 }
 
 
@@ -54,6 +60,8 @@ class BotpanelApi:
                 ) as resp:
                     if resp.status == 401:
                         raise BotpanelAuthError("Clé BotPanel refusée (fausse ou révoquée).")
+                    if resp.status == 404 and path == TOUT:
+                        raise BotpanelAncienError("BotPanel d'avant la 2.10.0.")
                     if resp.status == 403:
                         droit = _DROITS.get(path, "demandé")
                         raise BotpanelForbiddenError(
@@ -78,6 +86,14 @@ class BotpanelApi:
 
     async def state(self) -> dict:
         return await self._appel("GET", "/api/integration/state")
+
+    async def tout(self) -> dict:
+        """Clé, notifications et état en un seul appel ; en trois avec un ancien BotPanel."""
+        try:
+            return await self._appel("GET", TOUT)
+        except BotpanelAncienError:
+            ping = await self.ping()
+            return {"cle": ping.get("cle"), "notifications": await self.notifications(), "state": await self.state()}
 
     async def trigger(self, notif_id: int | None = None, slug: str | None = None) -> dict:
         return await self._appel("POST", "/api/integration/trigger", {"id": notif_id, "slug": slug})

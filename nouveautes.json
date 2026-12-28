@@ -1,4 +1,12 @@
 [
+  {"version": "2.10.0", "date": "2026-12-27", "titre": "Plus léger, et plus de clic sans réponse",
+   "points": [
+     "Dans Multi-outils, quitter une page modifiée te demande enfin « Quitter sans enregistrer ? ». Avant, le clic ne faisait rien et le site semblait figé.",
+     "Un rappel (Snooze) n'est plus perdu si Discord ou Internet est coupé à l'heure dite : BotPanel réessaie pendant 4 heures.",
+     "Home Assistant demande tout en un appel au lieu de trois, et BotPanel n'écrit plus sur le disque à chaque appel. Mets aussi à jour le module BotPanel dans HACS.",
+     "Les animations sont maintenant celles du hub : bouton qui tourne puis se coche, menu « ⋯ », listes, compteurs. « Moins d'animations » les coupe toutes.",
+     "La configuration copiée d'une notification marche telle quelle : les valeurs s'appellent « vars » partout."
+   ]},
   {"version": "2.9.0", "date": "2026-12-26", "titre": "Un site plus vivant",
    "points": [
      "Les pages et les listes apparaissent en douceur, en cascade.",

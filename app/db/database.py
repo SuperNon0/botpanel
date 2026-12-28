@@ -459,11 +459,18 @@ async def init_db() -> None:
     await cles_api.reprendre_anciennes_cles()
 
 
+def _ouvrir() -> sqlite3.Connection:
+    """Ouverture et reglages d'un seul coup, dans le fil de la connexion."""
+    db = sqlite3.connect(settings.database_path, timeout=10)
+    # synchronous NORMAL (sans risque avec WAL) : le disque n'est plus force a chaque
+    # enregistrement ; une coupure de courant peut perdre la derniere seconde, jamais la base.
+    db.executescript("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;")
+    db.row_factory = sqlite3.Row
+    return db
+
+
 @asynccontextmanager
 async def get_connection() -> AsyncIterator[aiosqlite.Connection]:
     """Context manager qui fournit une connexion SQLite configuree."""
-    async with aiosqlite.connect(settings.database_path, timeout=10) as db:
-        await db.execute("PRAGMA foreign_keys = ON")
-        await db.execute("PRAGMA busy_timeout = 10000")
-        db.row_factory = aiosqlite.Row
+    async with aiosqlite.Connection(_ouvrir, iter_chunk_size=64) as db:
         yield db

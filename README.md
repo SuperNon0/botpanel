@@ -16,12 +16,12 @@ Hébergé dans un conteneur LXC Proxmox.
 - **Notifications Discord** configurables depuis le site — HA n'a qu'un seul appel à faire (`rest_command.bot_discord` avec `id: <slug>`)
 - **Création rapide** (2.6.0) : un titre et un message suffisent. Une nouvelle notification reprend le salon, la couleur et le rangement de la dernière, son identifiant vient du titre, et le reste est replié
 - **Messages enrichis** (2.6.0) : plusieurs images en mosaïque, séparateurs, textes avec une petite image ou un bouton à droite, le tout dans l'ordre voulu (Components V2 de Discord). Les notifications existantes restent classiques
-- **Site animé** (2.9.0) : apparitions en cascade, compteurs et graphique animés sur l'accueil, blocs qui suivent le doigt et glissent à leur place quand on les range — voir [Le site web](#le-site-web)
+- **Site animé** : les animations communes du hub (cascade, compteurs, graphique), et des blocs qui suivent le doigt et glissent à leur place quand on les range — voir [Le site web](#le-site-web)
 - **Une seule mise en page** (2.8.0) : champs, textes, images, séparateurs et boutons en blocs rangés au doigt ; envoi en classique (colonnes) quand c'est possible, sinon en enrichi (nom du champ puis valeur dessous, bouton à droite d'un champ)
 - **Détail repliable** (2.7.0) : dans un message enrichi, un bloc caché sous un titre, que chacun ouvre chez soi (journal, longue liste)
 - **Menu « ••• »** (2.7.0) : jusqu'à 8 actions rangées derrière un bouton, par groupes, Home Assistant, webhook et lien mélangés
 - **Questions au clic** (2.7.0) : un bouton ouvre un petit formulaire dans Discord (quelle pièce ? combien de temps ?), puis agit avec les réponses — voir [Questions au clic](#questions-au-clic-formulaire)
-- **Snooze au choix** (2.7.0) : « Me le rappeler… » demande quand (15 min, 1 h, 20:00…) ; un rappel survit à un redémarrage de BotPanel
+- **Snooze au choix** (2.7.0) : « Me le rappeler… » demande quand (15 min, 1 h, 20:00…) ; un rappel survit à un redémarrage de BotPanel et à une coupure (nouveaux essais pendant 4 h, 2.10.0)
 - **Trois modes d'envoi** par notification : *Direct* (channel texte), *Thread* (fil dans un channel texte, regroupé par groupe), *Forum* (post dans un channel forum Discord)
 - **Boutons interactifs** (persistants, survivent au timeout 15 min et aux redémarrages) : Supprimer, Snooze, et boutons d'action au choix : **service Home Assistant**, **lien** (ouvre une page, ex. `{var:lien}`) ou **webhook** (BotPanel appelle ton site, signé HMAC) — voir [Boutons lien et webhook](#boutons-lien-et-webhook)
 - **Discret, normal ou important** (2.5.0) : réglé une fois par notification. *Discret* arrive sans sonner ; *normal* suit les réglages Discord du salon ; *important* mentionne la personne choisie, sinon le propriétaire du serveur
@@ -56,13 +56,15 @@ Le site est l'interface d'administration du bot, accessible sur `http://IP_LXC:8
 
 > **Aide contextuelle** : partout où c'est utile, un petit **« ? »** ouvre une feuille d'explication (identifiant, salon ou forum, placeholders, clé API, Claude, sauvegarde…), y compris l'intro de chaque page (Commandes, Monitoring, éditeurs), avec encadrés colorés et blocs de code copiables. Plus besoin d'une page Aide séparée (l'ancienne reste accessible sur `/aide` en secours).
 
-> **Animations** (plus vivantes depuis la 2.9.0) : les blocs de chaque page apparaissent en fondu et en cascade, et les listes aussi quand leurs données arrivent (une seule fois : un rafraîchissement ou un filtre ne rejoue rien). Les tuiles se soulèvent sous la souris et s'enfoncent au toucher, les groupes se déplient en glissant, le menu « ⋯ » sort de son bouton, le bouton « + Nouveau » arrive en dernier. Sur l'accueil, les compteurs montent jusqu'à leur valeur, les barres du graphique poussent et le voyant vert respire. Dans les éditeurs, les blocs de « Mise en page », les boutons et les valeurs du monitoring **glissent à leur nouvelle place** (flèches ↑ ↓, ajout, retrait) ; un bloc tenu au doigt **suit le doigt**, les autres s'écartent pour lui laisser la place, il se pose en glissant, et la page défile toute seule près du haut ou du bas de l'écran. Outils dans `static/js/anim.js` (`BPAnim.glisser`, `BPAnim.compter`), styles dans `static/css/botpanel.css`, seulement sur les classes de BotPanel (rien sur les éléments communs d'Encre). Tout est coupé si l'appareil demande de **réduire les animations** (`prefers-reduced-motion`).
+> **Animations** (2.10.0 : toutes prises au hub) : BotPanel n'écrit plus aucune animation, il utilise celles de l'interface commune (`Anim`, `Encre`, voir `passerelle/docs/animations.md` du dépôt SuperNon0/site) : une amélioration faite sur le hub se voit donc ici sans rien changer. Les listes arrivent en cascade (une seule fois), les compteurs de l'accueil montent (`data-nombre`), les barres du graphique poussent (`.vb`), un bouton qui travaille tourne puis dessine sa coche (`Encre.occupe`), le menu « ⋯ » est celui du hub (feuille du bas sur téléphone). Dans les éditeurs, blocs, boutons et valeurs **glissent à leur nouvelle place** (`rangerLignes` dans `static/js/editor.js`, qui s'appuie sur `Anim.ranger`) ; un bloc tenu **suit le doigt**, les autres s'écartent, et la page défile toute seule près du haut ou du bas de l'écran. « Moins d'animations » (Paramètres) et le réglage de l'appareil coupent tout. S'il en manque une, elle se demande au projet Hub ; un test vérifie qu'aucune n'est écrite dans le site.
 >
 > **Squelettes de chargement** : à la première visite, les listes (notifications, commandes, monitoring, historique) affichent des blocs animés (`data-skeleton`) le temps que les données arrivent. Ensuite, la **dernière liste vue s'affiche tout de suite** (gardée dans l'onglet, `sessionStorage`) puis se met à jour.
 >
 > **Pages rapides (2.4.0)** : les fichiers `/static/…` ont une adresse qui change avec leur contenu (`?v=<empreinte>`, `app/statique.py`) : le navigateur les garde un an sans redemander, et une mise à jour est visible tout de suite. Les fichiers de l'interface commune (`/commun/v1/…`) sont gardés de la même façon depuis la 2.7.2 : chaque page est redemandée (`Cache-Control: no-cache`) et porte l'empreinte de la copie servie (`kit.versionner`), donc un changement fait sur le hub se voit à la page suivante. Les réponses de plus de 1 Ko sont **compressées** (gzip), sauf `/api/mcp` et celles qui le sont déjà (interface commune). Les entités Home Assistant ne sont demandées qu'au moment d'ouvrir une liste, une fois par page.
 >
-> **Retour à sa place** : après avoir enregistré ou annulé, la liste revient sur la ligne modifiée, brièvement encadrée. Un double clic n'envoie qu'une fois.
+> **Retour à sa place** : après avoir enregistré ou annulé, la liste revient sur la ligne modifiée, une lumière en fait le tour. Un double clic n'envoie qu'une fois.
+>
+> **Changements non enregistrés** : quitter un éditeur modifié demande confirmation. Dans le logiciel Multi-outils, qui n'a pas la fenêtre « Quitter la page ? » des navigateurs, c'est BotPanel qui pose la question (2.10.0) ; avant, le logiciel annulait le départ sans rien dire et le site semblait figé (`static/js/ux.js`).
 >
 > **États vides illustrés** : quand une liste est vide, un écran avec icône + message + bouton d'action s'affiche (au lieu d'un simple texte).
 >
@@ -361,6 +363,8 @@ Intégrations → Appareils connectés** :
   `/api/integration/notifications`), `monitoring` (`/api/integration/monitoring`),
   `integration` (`/api/integration/state`, `/trigger`, `/proxmox/…`).
   `/api/integration/ping` accepte toute clé valable et rend son nom et ses droits.
+  `/api/integration/tout` (2.10.0) rend la clé, l'état et les notifications en un seul appel :
+  il demande `integration` **et** `notifications`.
 - **Envoi** : `Authorization: Bearer bp_…` (à préférer) ou `X-API-Key: bp_…`. Jamais dans
   l'adresse.
 - **Réponses** : pas de clé, clé fausse ou révoquée → **401** ; clé sans le droit → **403**
@@ -368,7 +372,8 @@ Intégrations → Appareils connectés** :
   (`Retry-After: 60`).
 - Seule l'**empreinte SHA-256** est gardée en base (comparée à temps constant) ; les logs
   ne montrent que les 6 premiers caractères. Chaque appel est noté (date, chemin, statut),
-  200 derniers par clé.
+  200 derniers par clé ; ils sont écrits par lot, toutes les 5 minutes et quand on les regarde
+  (2.10.0).
 - **Reprise** : au premier démarrage de la 2.0.0, l'ancienne clé de Home Assistant
   (`INTEGRATION_API_KEY` ou celle des Paramètres) devient « Ancienne clé (Home
   Assistant) » et chaque jeton `SERVICE_JETONS` devient « Ancien jeton 1 (nom) »… avec
@@ -411,7 +416,8 @@ version dans `nouveautes.json`) :
 | Méthode | Route | Usage |
 |---------|-------|-------|
 | `POST` | `/api/notify` | Déclenche une notification — `{"id": "<slug>"}` (HA ou tout projet, voir [docs/API.md](docs/API.md)) |
-| `GET` | `/api/notifications` | Liste toutes les notifications |
+| `GET` | `/api/notifications` | Liste toutes les notifications, en entier |
+| `GET` | `/api/notifications/liste` | La même liste en léger (sans les textes, nombre de boutons) : c'est elle qu'affiche le site |
 | `POST` | `/api/notifications` | Crée une notification |
 | `GET` | `/api/notifications/{id}` | Détail d'une notification |
 | `PUT` | `/api/notifications/{id}` | Modifie une notification |

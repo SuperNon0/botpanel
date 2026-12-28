@@ -1,7 +1,7 @@
 """Rappels : une notification remise à plus tard (bouton Snooze).
 
-Chaque rappel est en base (table `rappels`) : un redémarrage ou une mise à jour de
-BotPanel ne le perd plus. Une heure passée pendant l'arrêt part au retour.
+Chaque rappel est en base (table `rappels`) jusqu'à son envoi : ni un redémarrage, ni une
+coupure d'Internet ne le perd. Une heure passée pendant l'arrêt part au retour.
 """
 
 from __future__ import annotations
@@ -20,6 +20,9 @@ from app.heures import PARIS
 logger = logging.getLogger(__name__)
 
 QUAND, OPTIONS, DISCRET = "quand", "options", "discret"     # questions et réponse du formulaire
+
+# Discord ou Internet coupé à l'heure dite : nouveaux essais (en secondes), environ 4 h en tout.
+ESSAIS = (60, 300, 900, 1800, 3600, 7200)
 
 _taches: dict[int, asyncio.Task] = {}
 
@@ -98,21 +101,31 @@ def _attendre(rappel_id: int, quand: int) -> None:
 
 
 async def _envoyer(rappel_id: int, quand: int) -> None:
+    await asyncio.sleep(max(0, quand - time.time()))
+    for attente in (0, *ESSAIS):
+        await asyncio.sleep(attente)
+        if await _partir(rappel_id):
+            break
+    else:
+        logger.error("Rappel %d abandonné : Discord n'a pas répondu pendant 4 h.", rappel_id)
+    async with get_connection() as db:
+        await db.execute("DELETE FROM rappels WHERE id = ?", (rappel_id,))
+        await db.commit()
+
+
+async def _partir(rappel_id: int) -> bool:
+    """Envoie le rappel. True s'il n'y a plus rien à envoyer (parti, ou notification supprimée)."""
     from app.bot.client import bot                                  # imports tardifs (cycle)
     from app.bot.notifications import send_notification_object
 
-    await asyncio.sleep(max(0, quand - time.time()))
     await bot.wait_until_ready()
     async with get_connection() as db:
         cursor = await db.execute("SELECT * FROM rappels WHERE id = ?", (rappel_id,))
         rappel = await cursor.fetchone()
-        await db.execute("DELETE FROM rappels WHERE id = ?", (rappel_id,))
-        await db.commit()
-    # Plus de rappel, ou plus de notification : elle a été supprimée entre-temps.
     notif = await NotificationRepository().get_by_id(rappel["notification_id"]) if rappel else None
     if notif is None:
-        return
+        return True
     if rappel["discret"]:
         notif = notif.model_copy(update={"importance": "discret"})
     variables = json.loads(rappel["vars_json"]) if rappel["vars_json"] else None
-    await send_notification_object(notif, variables, source="snooze")
+    return await send_notification_object(notif, variables, source="snooze") is not None

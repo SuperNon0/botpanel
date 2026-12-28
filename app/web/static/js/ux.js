@@ -1,6 +1,6 @@
 // Confort d'utilisation (design « encre ») :
 //  - confirmBox()      : fenêtre de confirmation au style du site
-//  - menu « ⋯ »        : .row-menu > .row-menu-btn + .row-menu-list
+//  - menu « ⋯ »        : rowMenuHtml(id) puis menuDeLigne() au clic sur [data-menu]
 //  - recherche         : <div class="list-search"><input data-search="#groups-root"></div>
 //  - Ctrl/Cmd+S        : enregistre le formulaire d'édition de la page
 //  - modifs non enregistrées : <form data-dirty-guard>, prévient avant de quitter
@@ -45,41 +45,14 @@ function confirmerAvecCase(message, texteCase, { ok = "Oui, continuer", danger =
 const effacerAussiLeMessage = (message, opts) =>
   confirmerAvecCase(message, "Effacer aussi son message sur Discord", opts);
 
-// ---------- Menu « ⋯ » ----------
-function closeRowMenus(except) {
-  document.querySelectorAll(".row-menu.open").forEach(m => {
-    if (m === except) return;
-    m.classList.remove("open");
-    const b = m.querySelector(".row-menu-btn");
-    if (b) b.setAttribute("aria-expanded", "false");
-  });
-}
-document.addEventListener("click", (e) => {
-  const btn = e.target.closest(".row-menu-btn");
-  if (btn) {
-    const menu = btn.closest(".row-menu");
-    const open = !menu.classList.contains("open");
-    closeRowMenus(menu);
-    menu.classList.toggle("open", open);
-    btn.setAttribute("aria-expanded", String(open));
-    if (open) { const first = menu.querySelector(".row-menu-list button"); if (first) first.focus(); }
-    return;
-  }
-  // un clic sur une action du menu ou ailleurs referme les menus
-  closeRowMenus(null);
-});
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeRowMenus(null); });
-
-// HTML du menu « ⋯ » d'une ligne (Cloner + Supprimer)
+// ---------- Menu « ⋯ » d'une ligne (Encre.menu : menu sur ordinateur, feuille du bas sur téléphone) ----------
 function rowMenuHtml(id) {
-  return `<div class="row-menu">
-    <button type="button" class="btn btn-secondary btn-small row-menu-btn" aria-haspopup="true" aria-expanded="false" title="Plus d'actions" aria-label="Plus d'actions">⋯</button>
-    <div class="row-menu-list" role="menu">
-      <button type="button" role="menuitem" data-dup="${id}">Cloner</button>
-      <button type="button" role="menuitem" class="danger" data-del="${id}">Supprimer</button>
-    </div>
-  </div>`;
+  return `<button type="button" class="btn btn-secondary btn-small bp-plus" data-menu="${id}" aria-haspopup="true" title="Plus d'actions" aria-label="Plus d'actions">⋯</button>`;
 }
+const menuDeLigne = (bouton, titre, cloner, supprimer) => Encre.menu(bouton, [
+  { icone: "copy", texte: "Cloner", action: () => occupe(bouton, cloner) },
+  { icone: "trash", texte: "Supprimer", danger: true, action: () => occupe(bouton, supprimer) },
+], { titre });
 
 // ---------- Recherche dans les listes ----------
 function norm(s) {
@@ -147,6 +120,27 @@ function markDirty() {
   formDirty = true;
   editForm.classList.add("is-dirty");
 }
+// Le logiciel Multi-outils (Electron) n'a pas la fenêtre « Quitter la page ? » des
+// navigateurs : il annulait le départ sans rien dire, et BotPanel semblait figé.
+// Dans le logiciel, c'est donc la page qui pose la question.
+let depart = null, questionPosee = false;
+if (window.passerelleHote && window.navigation) {
+  navigation.addEventListener("navigate", (e) => {
+    if (!e.destination.sameDocument) depart = e.navigationType === "reload" ? "" : e.destination.url;
+  });
+}
+async function demanderAvantDePartir() {
+  if (!window.passerelleHote || questionPosee) return;
+  questionPosee = true;
+  await new Promise(f => setTimeout(f));        // une fois le départ annulé
+  const oui = await confirmBox("Tes changements ne sont pas enregistrés.",
+    { title: "Quitter sans enregistrer ?", ok: "Quitter", danger: true });
+  questionPosee = false;
+  if (!oui) return;
+  markSaved();
+  if (depart) location.href = depart; else location.reload();
+}
+
 if (editForm) {
   // Les champs sont remplis par script au chargement : on ne compte les
   // changements qu'après une vraie action de l'utilisateur dans le formulaire.
@@ -165,6 +159,7 @@ if (editForm) {
     if (!formDirty) return;
     e.preventDefault();
     e.returnValue = "";
+    demanderAvantDePartir();
   });
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {

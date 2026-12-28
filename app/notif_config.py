@@ -488,7 +488,7 @@ MODELE = (
     "fold_open : true pour l'ouvrir d'avance) : pour un détail long. Sans blocks : message classique.\n\n"
     "Variables dans les textes :\n"
     "- {var:nom} : valeur envoyée au moment du déclenchement (POST /api/notify avec "
-    "{\"id\": \"<slug>\", \"variables\": {\"nom\": \"...\"}}).\n"
+    "{\"id\": \"<slug>\", \"vars\": {\"nom\": \"...\"}}).\n"
     "- {state:entite|repli}, {attr:entite:attribut}, {unit:entite} : valeurs Home Assistant.\n\n"
     "Exemple :\n"
     + json.dumps(_EXEMPLE, ensure_ascii=False, indent=2)

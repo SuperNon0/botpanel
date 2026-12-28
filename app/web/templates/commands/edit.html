@@ -327,7 +327,7 @@ let slugVoulu = "";
 slugSel.addEventListener("change", () => { slugVoulu = slugSel.value; });
 
 function loadNotifSlugs() {
-  return API.voir("/notifications", (notifs) => {
+  return API.voir("/notifications/liste", (notifs) => {
     const groups = {};
     for (const n of notifs) {
       const g = (n.list_group || "").trim() || "Sans groupe";

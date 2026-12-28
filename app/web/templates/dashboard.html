@@ -39,7 +39,7 @@
   <a class="gf-panel gf-lien" href="/historique?kind=send">
     <div class="gf-panel-title">Envois</div>
     <div class="gf-panel-body gf-stat-body">
-      <div class="gf-stat-num" id="m-sent" style="color:var(--pending)">—</div>
+      <div class="gf-stat-num" data-nombre id="m-sent" style="color:var(--pending)">—</div>
       <div class="gf-stat-sub">aujourd'hui</div>
     </div>
   </a>
@@ -47,7 +47,7 @@
   <a class="gf-panel gf-lien" href="/historique?echecs=1">
     <div class="gf-panel-title">Échecs</div>
     <div class="gf-panel-body gf-stat-body">
-      <div class="gf-stat-num" id="m-errors">—</div>
+      <div class="gf-stat-num" data-nombre id="m-errors">—</div>
       <div class="gf-stat-sub">aujourd'hui</div>
     </div>
   </a>
@@ -55,7 +55,7 @@
   <a class="gf-panel gf-lien" href="/historique?kind=button">
     <div class="gf-panel-title">Clics</div>
     <div class="gf-panel-body gf-stat-body">
-      <div class="gf-stat-num" id="m-clicks" style="color:var(--accent3)">—</div>
+      <div class="gf-stat-num" data-nombre id="m-clicks" style="color:var(--accent3)">—</div>
       <div class="gf-stat-sub">aujourd'hui</div>
     </div>
   </a>
@@ -76,7 +76,7 @@
   <a class="gf-panel gf-lien" href="/notifications">
     <div class="gf-panel-title">Notifications</div>
     <div class="gf-panel-body gf-stat-body">
-      <div class="gf-stat-num" id="m-notifs" style="color:var(--accent)">—</div>
+      <div class="gf-stat-num" data-nombre id="m-notifs" style="color:var(--accent)">—</div>
       <div class="gf-stat-sub">configurées</div>
     </div>
   </a>
@@ -84,7 +84,7 @@
   <a class="gf-panel gf-lien" href="/historique">
     <div class="gf-panel-title">Activité</div>
     <div class="gf-panel-body gf-stat-body">
-      <div class="gf-stat-num" id="m-week" style="color:var(--accent2)">—</div>
+      <div class="gf-stat-num" data-nombre id="m-week" style="color:var(--accent2)">—</div>
       <div class="gf-stat-sub">événements en 7 jours</div>
     </div>
   </a>
@@ -98,7 +98,6 @@
     <div class="gf-chart-wrap">
       <div id="chart-yaxis" class="gf-chart-yaxis"></div>
       <div style="flex:1;min-width:0;">
-        <div id="chart-bars" class="gf-chart"></div>
         <div id="chart-labels" class="gf-chart-labels"></div>
       </div>
     </div>
@@ -167,8 +166,15 @@ function barChart(daily) {
   const days   = ["Dim","Lun","Mar","Mer","Jeu","Ven","Sam"];
 
   const yax  = document.getElementById("chart-yaxis");
-  const bars = document.getElementById("chart-bars");
   const lbls = document.getElementById("chart-labels");
+  // Posé avec ses barres : le hub (.vb) les fait pousser une fois, quand on les découvre.
+  let bars = document.getElementById("chart-bars");
+  if (!bars) {
+    bars = document.createElement("div");
+    bars.id = "chart-bars";
+    bars.className = "gf-chart vb";
+    lbls.before(bars);
+  }
 
   yax.innerHTML = Array.from({length: ySteps + 1}, (_, i) => {
     const v = Math.round(yMax * (ySteps - i) / ySteps);
@@ -182,8 +188,8 @@ function barChart(daily) {
                 + (d.errors ? `, ${d.errors} échec${d.errors > 1 ? "s" : ""}` : "");
     return `<div class="gf-bar-wrap" title="${title}">
       <span class="gf-bar-nb">${total(d) || ""}</span>
-      ${d.errors ? `<div class="gf-bar gf-bar-err" style="height:${part(d.errors)}%"></div>` : ""}
-      ${d.sent ? `<div class="gf-bar" style="height:${part(d.sent)}%"></div>` : ""}
+      ${d.errors ? `<i class="gf-bar gf-bar-err" style="height:${part(d.errors)}%"></i>` : ""}
+      ${d.sent ? `<i class="gf-bar" style="height:${part(d.sent)}%"></i>` : ""}
     </div>`;
   }).join("");
 
@@ -208,10 +214,10 @@ function dessinerStats(s) {
     s.bot_ready && s.bot_latency_ms != null ? `${Math.round(s.bot_latency_ms)} ms` : "");
   voyant("ha", s.ha_ok, s.ha_ok ? "Connecté" : "Injoignable", s.ha_ok ? "" : "Vérifie l'adresse et le jeton");
 
-  BPAnim.compter($id("m-sent"), s.sent_today);
-  BPAnim.compter($id("m-errors"), s.errors_today);
+  $id("m-sent").textContent = s.sent_today;
+  $id("m-errors").textContent = s.errors_today;
   $id("m-errors").style.color = s.errors_today > 0 ? "var(--danger)" : "var(--accent2)";
-  BPAnim.compter($id("m-clicks"), s.clicks_today || 0);
+  $id("m-clicks").textContent = s.clicks_today || 0;
 
   const { monitoring_total: total, monitoring_enabled: actifs, monitoring_errors: soucis } = s;
   $id("m-gauge").innerHTML = gaugeSVG(actifs, total,
@@ -222,8 +228,8 @@ function dessinerStats(s) {
     : !arretes ? "Tous les blocs sont actifs"
     : `${arretes} bloc${arretes > 1 ? "s" : ""} arrêté${arretes > 1 ? "s" : ""}`;
 
-  BPAnim.compter($id("m-notifs"), s.notifications_total);
-  BPAnim.compter($id("m-week"), s.activity_week);
+  $id("m-notifs").textContent = s.notifications_total;
+  $id("m-week").textContent = s.activity_week;
   if (s.daily) barChart(s.daily);
 }
 

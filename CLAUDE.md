@@ -131,7 +131,12 @@ pour toute contribution.
    (`.pages.bp-pages`, `.seg.bp-seg`), jamais une règle sur la classe commune
    seule. S'il manque quelque chose dans Encre, le dire à Noë : ça s'ajoute au hub,
    pour tous les sites.
-6. Écran d'accueil : `/manifest.webmanifest`, `/icone-192.png`, `/icone-512.png`,
+6. **Aucune animation dans BotPanel** (règle de Noë, 26/12/2026) : ni `@keyframes`, ni
+   `.animate()`. Elles viennent toutes du hub (`Anim.…`, `Encre.occupe`, `Encre.animerEntree`,
+   `data-nombre`, `.vb` : `passerelle/docs/animations.md` de SuperNon0/site), appelées avec
+   `window.Anim && …`. Il en manque une → la demander au projet Hub. Une liste qu'on range passe
+   par `rangerLignes` (`static/js/editor.js`). Un test le vérifie (`tests/test_relecture_3.py`).
+7. Écran d'accueil : `/manifest.webmanifest`, `/icone-192.png`, `/icone-512.png`,
    `/icone-maskable.png`, `/apple-touch-icon.png` (fichiers dans
    `app/web/static/icones/`), servis par le kit.
 

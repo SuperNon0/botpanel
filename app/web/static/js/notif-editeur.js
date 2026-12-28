@@ -491,7 +491,7 @@ function montrerReglages(classique = estClassique()) {
   $("blocs").querySelectorAll("[data-pour]").forEach(l => { l.hidden = (l.dataset.pour === "classique") !== classique; });
 }
 
-let blocsRendus = [];
+const rangerBlocs = rangerLignes($("blocs"), "", () => { accorderPlis(); montrerReglages(); });
 function dessinerBlocs() {
   if (!blocs) return;
   // Un bouton retiré plus haut, ou passé dans le menu, n'est plus à côté de son texte.
@@ -501,9 +501,7 @@ function dessinerBlocs() {
   const vide = {
     buttons: !$("f-del-btn").checked && !$("f-snz-btn").checked && buttons.every(x => !x.menu && blocs.some(b => b.bouton === x)),
   };
-  // Les blocs glissent à leur nouvelle place (flèches, glisser, ajout, retrait) : anim.js.
-  BPAnim.glisser($("blocs"), l => blocsRendus[+l.dataset.i], () => {
-    $("blocs").innerHTML = blocs.map((b, i) => `
+  rangerBlocs(blocs, (b, i) => `
     <div class="ha-btn-row" data-i="${i}">
       <div class="bp-bloc-tete">
         <span class="bp-bloc-nom">${b.champ ? "Champ" : NOMS_BLOCS[b.type]}${vide[b.type] ? '<span class="form-hint">rien à afficher</span>' : ""}</span>
@@ -511,11 +509,7 @@ function dessinerBlocs() {
         <button type="button" class="md-btn" data-bas ${i === blocs.length - 1 ? "disabled" : ""} title="Descendre" aria-label="Descendre">↓</button>
         ${["text", "images", "separator"].includes(b.type) ? '<button type="button" class="btn btn-danger btn-small" data-retirer>Retirer</button>' : ""}
       </div>${corpsDuBloc(b)}${pliDuBloc(b)}
-    </div>`).join("");
-    blocsRendus = blocs.slice();
-  });
-  accorderPlis();
-  montrerReglages();
+    </div>`);
 }
 function blocsChanges() {
   dessinerBlocs();
@@ -601,7 +595,8 @@ $("blocs").addEventListener("change", (e) => {
     const autres = [...zone.children].filter(x => x !== l);
     const avant = autres.find(x => y < haut + x.offsetTop - l.offsetTop + x.offsetHeight / 2);
     if (avant !== l.nextElementSibling || (!avant && zone.lastElementChild !== l)) {
-      BPAnim.glisser(zone, x => x, () => zone.insertBefore(l, avant || null), { sauf: l });
+      const deplacer = () => zone.insertBefore(l, avant || null);
+      if (window.Anim) Anim.ranger({ children: autres }, deplacer); else deplacer();   // pas le bloc tenu
       suivre(y);
     }
   };
@@ -631,7 +626,7 @@ $("blocs").addEventListener("change", (e) => {
     glisse = null;
     if (ordre.some((b, i) => b !== blocs[i])) { blocs = ordre; markDirty(); }
     // Le bloc garde sa place sous le doigt pendant que la liste est redessinée :
-    // il s'y pose en glissant (anim.js).
+    // il s'y pose en glissant (Anim.ranger).
     l.style.transform = l.style.transform.replace(/ scale\([^)]*\)/, "");
     blocsChanges();
   };
@@ -1082,7 +1077,7 @@ $("reprise-changer").addEventListener("click", () => {
 // Groupes, fils et identifiants déjà pris ; pour une nouvelle, les réglages de la dernière.
 let repriseFaite = !!NOTIF_ID;
 function chargerAutres() {
-  return API.voir("/notifications", (d) => {
+  return API.voir("/notifications/liste", (d) => {
     toutes = d;
     fillDatalist($("group-list"), d.map(n => n.list_group));
     fillDatalist($("thread-name-list"), d.filter(n => n.thread_mode === "thread").map(n => n.group_name));

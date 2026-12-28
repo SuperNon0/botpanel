@@ -523,6 +523,39 @@ function segments(el, surChoix) {
 }
 
 // ============================================================
+// Liste qu'on range (boutons, valeurs, blocs) : le même objet garde sa ligne d'un dessin à
+// l'autre, et le hub fait glisser celles qui changent de place (Anim.ranger).
+// Renvoie dessiner(objets, (objet, rang) => html de sa ligne). `apres` règle ce qui change la
+// hauteur des lignes, avant que le hub mesure leur nouvelle place.
+// ============================================================
+function rangerLignes(zone, vide, apres = () => {}) {
+  const lignes = new WeakMap();
+  const neuve = (html) => {
+    const t = document.createElement("template");
+    t.innerHTML = html.trim();
+    return t.content.firstElementChild;
+  };
+  const placer = (objets, html) => {
+    zone.replaceChildren(...objets.map((o, i) => {
+      const l = neuve(html(o, i)), garde = lignes.get(o);
+      if (!garde) { lignes.set(o, l); return l; }
+      garde.className = l.className;
+      garde.style.transform = "";                  // bloc posé après un glisser
+      Object.assign(garde.dataset, l.dataset);
+      garde.replaceChildren(...l.childNodes);
+      return garde;
+    }));
+    apres();
+  };
+  return (objets, html) => {
+    if (!objets.length) zone.innerHTML = `<div class="hint" style="margin:0;">${vide}</div>`;
+    // Rien d'animé quand tout est nouveau (la page arrive, une configuration est collée).
+    else if (window.Anim && objets.some(o => lignes.has(o))) Anim.ranger(zone, () => placer(objets, html));
+    else placer(objets, html);
+  };
+}
+
+// ============================================================
 // Constructeur de boutons d'action (Home Assistant, lien, webhook)
 //   list     : tableau d'objets {label, style, emoji, action, url,
 //              ha_service, ha_entity_id, ha_data_json}
@@ -570,17 +603,10 @@ function createHaButtonsBuilder(container, getList, onChange, menu) {
           </div>`;
   }
 
-  // Les boutons glissent à leur nouvelle place quand on les range (anim.js).
-  let rendus = [];
+  const dessiner = rangerLignes(container, "Aucun bouton pour l'instant.");
   function render() {
-    BPAnim.glisser(container, row => rendus[+row.dataset.bidx], () => {
-      dessiner();
-      rendus = getList().slice();
-    });
-  }
-  function dessiner() {
     const list = getList();
-    container.innerHTML = list.map((b, i) => {
+    dessiner(list, (b, i) => {
       const act = b.action || "ha";
       const advOpen = b.ha_data_json ? "open" : "";
       return `
@@ -635,7 +661,7 @@ function createHaButtonsBuilder(container, getList, onChange, menu) {
           <button type="button" class="btn btn-danger btn-small" data-bdel>Retirer</button>
         </div>
       </div>`;
-    }).join("") || `<div class="hint" style="margin:0;">Aucun bouton pour l'instant.</div>`;
+    });
 
     container.querySelectorAll(".ha-btn-row").forEach(row => {
       const idx = +row.dataset.bidx;
@@ -802,8 +828,8 @@ function montrerLigne(root) {
   if (!ligne) return;
   const groupe = ligne.closest("details");
   if (groupe) groupe.open = true;
-  ligne.classList.add("bp-ici");
   ligne.scrollIntoView({ block: "center" });
+  if (window.Anim) Anim.reflet(ligne);
   if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
 }
 

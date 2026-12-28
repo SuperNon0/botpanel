@@ -13,7 +13,7 @@ from contextlib import nullcontext
 
 import uvicorn
 
-from app import log_buffer
+from app import cles_api, log_buffer
 from app.api.server import app
 from app.bot.client import start_bot, stop_bot
 from app.config import settings
@@ -69,14 +69,29 @@ async def _entretien() -> None:
             logger.exception("Entretien de l'historique impossible")
 
 
-# Les avertissements du serveur passent de la memoire a la base (journal_serveur).
+# De la memoire a la base : les avertissements du serveur (journal_serveur), et moins
+# souvent les appels des appareils (cles_api_appels).
 _JOURNAL_ATTENTE = 5
+_APPELS_ATTENTE = 300
 
 
 async def _journal() -> None:
     while True:
         await asyncio.sleep(_JOURNAL_ATTENTE)
         await log_buffer.ecrire()
+
+
+async def _ecrire_appels() -> None:
+    try:
+        await cles_api.ecrire_appels()
+    except Exception:  # noqa: BLE001 — ils restent en memoire jusqu'au prochain passage
+        logger.exception("Appels des appareils impossibles à enregistrer")
+
+
+async def _appels() -> None:
+    while True:
+        await asyncio.sleep(_APPELS_ATTENTE)
+        await _ecrire_appels()
 
 
 async def _main() -> None:
@@ -107,6 +122,7 @@ async def _main() -> None:
     stop_task = asyncio.create_task(stop_event.wait(), name="stop")
     entretien_task = asyncio.create_task(_entretien(), name="entretien")
     journal_task = asyncio.create_task(_journal(), name="journal")
+    appels_task = asyncio.create_task(_appels(), name="appels")
     bot_task = asyncio.create_task(run_bot(), name="bot") if settings.is_configured else None
     garde_tasks = [
         asyncio.create_task(surveillance_passerelle.surveiller(), name="surveillance-passerelle"),
@@ -123,7 +139,7 @@ async def _main() -> None:
                 raise RuntimeError("Le serveur HTTP s’est arrêté de façon inattendue.")
     finally:
         logger.info("Arrêt des services…")
-        tasks = [api_task, stop_task, entretien_task, journal_task, *garde_tasks]
+        tasks = [api_task, stop_task, entretien_task, journal_task, appels_task, *garde_tasks]
         if bot_task is not None:
             tasks.append(bot_task)
         for task in tasks:
@@ -133,6 +149,7 @@ async def _main() -> None:
             await stop_bot()
         finally:
             await ha_client.close()
+            await _ecrire_appels()
             await log_buffer.ecrire()   # rien ne se perd a l'arret
 
 

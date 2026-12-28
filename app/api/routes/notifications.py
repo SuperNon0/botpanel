@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from app import notif_config
 
-from app.db.models import Importance, Notification, NotificationIn, NotificationStats
+from app.db.models import Importance, Notification, NotificationIn, NotificationLigne, NotificationStats
 from app.db.repositories import LogRepository, NotificationRepository
 
 router = APIRouter()
@@ -128,6 +128,12 @@ async def exporter_configuration(notif_id: int) -> dict:
 @router.get("", response_model=list[Notification])
 async def list_notifications() -> list[Notification]:
     return await repo.list_all()
+
+
+@router.get("/liste")
+async def liste_des_notifications() -> list[NotificationLigne]:
+    """Pour les listes et les suggestions du site : tout sauf le contenu des messages."""
+    return await repo.lignes()
 
 
 @router.get("/stats")

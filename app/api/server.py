@@ -51,19 +51,15 @@ def _est_public(path: str) -> bool:
     return path.startswith(_PUBLIC_PREFIXES)
 
 
-async def _setup_guard(request, call_next):
-    """En mode configuration, redirige les pages web vers l'assistant /setup.
+def _vers_setup(request, path: str) -> bool:
+    """En mode configuration, une page web mene a l'assistant /setup.
 
     IMPORTANT : ne bloque JAMAIS les routes /api/... utilisees par des machines
     (Home Assistant, Proxmox). Seule la navigation web (GET HTML) est redirigee.
     """
-    if not settings.is_configured:
-        path = request.url.path
-        if not any(path.startswith(p) for p in _SETUP_ALLOWED_PREFIXES) and not K.pour_le_kit(path):
-            accept = request.headers.get("accept", "")
-            if request.method == "GET" and "text/html" in accept:
-                return RedirectResponse("/setup")
-    return await call_next(request)
+    return (not settings.is_configured and request.method == "GET"
+            and "text/html" in request.headers.get("accept", "")
+            and not path.startswith(_SETUP_ALLOWED_PREFIXES) and not K.pour_le_kit(path))
 
 
 def _refus(request, statut: int, titre: str, texte: str, email: str | None = None):
@@ -73,8 +69,8 @@ def _refus(request, statut: int, titre: str, texte: str, email: str | None = Non
         # Import differe pour eviter un cycle a l'import du module.
         from app.api.routes.web import templates
         return templates.TemplateResponse(
-            "acces.html",
-            {"request": request, "titre": titre, "texte": texte, "email": email,
+            request, "acces.html",
+            {"titre": titre, "texte": texte, "email": email,
              "deconnexion": P.LIEN_DECONNEXION},
             status_code=statut,
         )
@@ -123,7 +119,7 @@ async def _garde_machine(request, call_next, path: str):
 
 
 async def _auth_guard(request, call_next):
-    """Controle d'acces derriere la passerelle Authentik.
+    """Controle d'acces derriere la passerelle Authentik (et assistant /setup au premier demarrage).
 
     - Machines : /api/notify et /api/integration/* demandent une cle par appareil
       (app/cles_api.py), jamais une personne. Verifie TOUJOURS.
@@ -134,6 +130,8 @@ async def _auth_guard(request, call_next):
     """
     K.retenir_boucle()
     path = request.url.path
+    if _vers_setup(request, path):
+        return RedirectResponse("/setup")
     if cles_api.chemin_machine(path):
         return await _garde_machine(request, call_next, path)
 
@@ -166,10 +164,8 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json",
     )
 
-    # Middlewares (le dernier ajoute s'execute en premier) :
-    # connexion (passerelle Authentik), puis redirection vers l'assistant de config.
+    # Middlewares (le dernier ajoute s'execute en premier).
     app.add_middleware(BaseHTTPMiddleware, dispatch=_auth_guard)
-    app.add_middleware(BaseHTTPMiddleware, dispatch=_setup_guard)
     app.add_middleware(Compression)
 
     # --- API ---

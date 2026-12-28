@@ -44,23 +44,14 @@ function emptyBox(icon, title, sub, cta) {
   </div>`;
 }
 
-// Lance `action` en bloquant le bouton jusqu'à la fin : un double-clic n'envoie pas
-// deux fois, et on voit que ça travaille. Les erreurs s'affichent toutes seules.
-// Renvoie ce que rend `action`, ou undefined si elle a échoué.
-async function occupe(bouton, action) {
+// Lance `action` en bloquant le bouton jusqu'à la fin : un double-clic n'envoie pas deux
+// fois. Le bouton du hub (Encre.occupe) tourne, puis dessine sa coche, ou dit « non ».
+// Les erreurs s'affichent toutes seules. Renvoie ce que rend `action`, ou undefined.
+function occupe(bouton, action) {
   if (!bouton) return action();
-  if (bouton.getAttribute("aria-busy") === "true") return undefined;
-  bouton.setAttribute("aria-busy", "true");
-  bouton.classList.add("bp-occupe");
-  try {
-    return await action();
-  } catch (e) {
-    toast(e && e.message ? e.message : String(e), "error");
-    return undefined;
-  } finally {
-    bouton.removeAttribute("aria-busy");
-    bouton.classList.remove("bp-occupe");
-  }
+  return Encre.occupe(bouton, async () => {
+    try { return await action(); } catch (e) { Encre.toastErr(e); return undefined; }
+  });
 }
 
 // Relance `fn` toutes les `ms`, seulement quand la page est visible, et dès qu'on y revient.
