@@ -72,6 +72,14 @@ window.BP_HELP["placeholders"] = {
     '<div class="hbox hbox-info">L\'aperçu à droite résout les valeurs Home Assistant <b>en direct</b> quand HA est joignable. Le bouton <b>« + entité »</b> insère l\'entité choisie.</div>',
 };
 
+window.BP_HELP["valeurs_envoi"] = {
+  title: "Valeurs du dernier envoi",
+  html:
+    '<p>L\'aperçu remplit les <code>{var:…}</code> avec les valeurs du dernier vrai envoi. Tu vois tout de suite un texte trop long ou une image qui manque.</p>' +
+    '<p><b>Tester</b> envoie ce que montre l\'aperçu. Les boutons de l\'essai, eux, n\'ont pas ces valeurs : un clic n\'agit pas sur le vrai dernier envoi.</p>' +
+    '<div class="hbox hbox-info">Les essais, et les envois sans valeurs, ne changent rien ici.</div>',
+};
+
 window.BP_HELP["buttons"] = {
   title: "Boutons",
   html:
@@ -182,7 +190,7 @@ window.BP_HELP["commands_intro"] = {
   title: "Commandes slash",
   html:
     '<p>Tes propres commandes Discord (<code>/temperature</code>, <code>/allumer_salon</code>…) : chacune répond un message et/ou déclenche une action Home Assistant.</p>' +
-    '<div class="hbox hbox-info">Toujours disponibles en plus : <code>/ha</code> (appeler n\'importe quel service HA) et <code>/clear</code> (vider un salon). Ces deux noms sont réservés.</div>' +
+    '<div class="hbox hbox-info">Toujours disponibles en plus : <code>/ha</code> (appeler un service HA autorisé), <code>/clear</code> (vider un salon) et <code>/demande</code> (poser une question à ta maison). Ces trois noms sont réservés.</div>' +
     '<div class="hbox hbox-tip"><b>TESTER</b> exécute la commande depuis le panel, <b>CLONER</b> en fait une copie désactivée. Discord accepte 100 commandes max.</div>',
 };
 

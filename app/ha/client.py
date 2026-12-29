@@ -6,9 +6,11 @@ Le token longue duree provient de la config.
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import time
 from typing import Any, Optional
+from urllib.parse import quote
 
 import httpx
 
@@ -128,6 +130,23 @@ class HomeAssistantClient:
             return await self._request("GET", f"/api/states/{entity_id}")
         except HomeAssistantError:
             return None
+
+    async def get_history(self, entity_ids: list[str], debut: dt.datetime) -> dict[str, list[dict[str, Any]]]:
+        """Le passe de quelques entites, de `debut` a maintenant : {entity_id: [{state, last_changed}, ...]}.
+
+        Sans `end_time`, HA s'arrete un jour apres le debut. Seul le premier point de chaque
+        entite porte son `entity_id` (`minimal_response`).
+        """
+        def utc(d: dt.datetime) -> str:
+            return d.astimezone(dt.timezone.utc).isoformat(timespec="seconds")
+
+        listes = await self._request(
+            "GET", f"/api/history/period/{quote(utc(debut))}",
+            params={"filter_entity_id": ",".join(entity_ids), "end_time": utc(dt.datetime.now(dt.timezone.utc)),
+                    "minimal_response": "", "no_attributes": ""},
+            timeout=30.0,
+        )
+        return {points[0]["entity_id"]: points for points in listes or [] if points}
 
     async def get_services(self) -> list[dict[str, Any]]:
         """Retourne la liste des domaines/services disponibles (gardee 5 min)."""

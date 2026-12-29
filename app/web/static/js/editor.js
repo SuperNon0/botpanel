@@ -74,9 +74,20 @@ function retenirValeurs(brut, resolu) {
   }
 }
 function avecValeurs(brut) {
-  if (!hasHaPlaceholder(brut)) return brut || "";
-  if (_textesResolus.has(brut)) return _textesResolus.get(brut);
-  return brut.replace(VALEUR_RE, c => _valeursHa.get(c) ?? c);
+  const texte = !hasHaPlaceholder(brut) ? brut || ""
+    : _textesResolus.get(brut) ?? brut.replace(VALEUR_RE, c => _valeursHa.get(c) ?? c);
+  return _valeursEnvoi ? remplirVariables(texte, _valeursEnvoi) : texte;
+}
+
+// ---- Valeurs d'un envoi ({var:…}) dans l'aperçu ----
+let _valeursEnvoi = null;           // null : les {var:…} restent écrits tels quels
+const VAR_RE = /\{var:([a-zA-Z0-9_]+)(?:\|([^}]*))?\}/g;
+// Comme resolve_vars (app/bot/webhooks.py) : remplies en dernier, vides si elles manquent.
+function remplirVariables(texte, valeurs) {
+  return texte.replace(VAR_RE, (_, nom, defaut) => {
+    const v = valeurs[nom];
+    return v == null ? defaut || "" : Array.isArray(v) ? v.join(", ") : String(v);
+  });
 }
 
 // Voyant d'etat de l'apercu (valeurs HA en direct / HA injoignable)

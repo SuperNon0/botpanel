@@ -1,4 +1,12 @@
 [
+  {"version": "2.11.0", "date": "2026-12-28", "titre": "Pose une question à ta maison, et un aperçu avec un vrai envoi",
+   "points": [
+     "Dans Discord, /demande répond à une question sur ta maison : « La porte est verrouillée ? », « Quand le chat a été pesé ? ». Toi seul vois la réponse, et elle ne lance jamais d'action.",
+     "Claude reçoit les noms de tes appareils, puis seulement les valeurs utiles à ta question. La clé et le plafond se règlent dans la Passerelle, Paramètres, Intelligence artificielle.",
+     "L'aperçu d'une notification se remplit avec les valeurs du dernier vrai envoi, à la place des variables.",
+     "Il prévient si Discord va couper un texte, et montre la place d'une image absente.",
+     "« Tester » envoie ce que montre l'aperçu."
+   ]},
   {"version": "2.10.0", "date": "2026-12-27", "titre": "Plus léger, et plus de clic sans réponse",
    "points": [
      "Dans Multi-outils, quitter une page modifiée te demande enfin « Quitter sans enregistrer ? ». Avant, le clic ne faisait rien et le site semblait figé.",

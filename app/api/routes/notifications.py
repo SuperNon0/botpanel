@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -215,6 +215,13 @@ async def get_notification(notif_id: int) -> Notification:
     return notif
 
 
+@router.get("/{notif_id}/valeurs")
+async def valeurs_du_dernier_envoi(notif_id: int) -> dict:
+    """Les {var:...} du dernier vrai envoi, pour remplir l'aperçu : {quand, valeurs}."""
+    quand, valeurs = await repo.dernier_envoi(notif_id)
+    return {"quand": quand, "valeurs": valeurs}
+
+
 @router.put("/{notif_id}", response_model=Notification)
 async def update_notification(notif_id: int, payload: NotificationIn) -> Notification:
     # Verifie l'unicite du slug (si on le change)
@@ -237,21 +244,26 @@ async def delete_notification(notif_id: int):
 
 @router.post("/{notif_id}/test", status_code=202)
 async def test_notification(notif_id: int) -> dict[str, str]:
-    """Envoie la notification pour test."""
+    """Envoie la notification pour test, avec les valeurs de son dernier vrai envoi."""
     from app.bot.notifications import send_notification
 
     notif = await repo.get_by_id(notif_id)
     if notif is None:
         raise HTTPException(404, "Notification introuvable")
-    msg = await send_notification(notif.slug, source="test")
+    _, valeurs = await repo.dernier_envoi(notif_id)
+    msg = await send_notification(notif.slug, valeurs, source="test")
     if msg is None:
         raise HTTPException(502, await _raison_echec())
     return {"status": "sent", "message_id": str(msg.id)}
 
 
+class EssaiIn(NotificationIn):
+    valeurs: dict[str, Any] = Field(default_factory=dict)   # les {var:...} montrées dans l'aperçu
+
+
 @router.post("/preview", status_code=202)
 async def preview_notification(
-    payload: NotificationIn,
+    payload: EssaiIn,
     as_id: int | None = None,
 ) -> dict[str, str]:
     """Envoie une notification non persistee pour test depuis l'editeur.
@@ -267,10 +279,10 @@ async def preview_notification(
     connus = {b.id for b in existing.buttons} if existing else set()
     boutons = [b if b.id in connus else b.model_copy(update={"id": None}) for b in payload.buttons]
     ephemeral = Notification(
-        id=existing.id if existing else 0, **payload.model_dump(exclude={"buttons"}), buttons=boutons,
+        id=existing.id if existing else 0, **payload.model_dump(exclude={"buttons", "valeurs"}), buttons=boutons,
     )
 
-    msg = await send_notification_object(ephemeral, source="test")
+    msg = await send_notification_object(ephemeral, payload.valeurs, source="test")
     if msg is None:
         raise HTTPException(502, await _raison_echec())
     return {"status": "sent", "message_id": str(msg.id)}

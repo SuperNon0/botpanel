@@ -112,7 +112,7 @@ function buildProxmoxHelp() {
       '<p><code>{var:statut}</code> <code>{var:vmid}</code> <code>{var:nom}</code> <code>{var:duree}</code> ' +
       '<code>{var:taille}</code> <code>{var:datastore}</code> <code>{var:message}</code></p>' +
       '<div class="hbox hbox-ok">Couleur <b>rouge</b> automatique si le backup est en erreur, verte/ta couleur si OK.</div>' +
-      '<div class="hbox hbox-info">Le bouton <b>Tester</b> remplit des valeurs d\'exemple pour te montrer le rendu, sans attendre un vrai backup.</div>',
+      '<div class="hbox hbox-info">Avant le premier vrai backup, l\'aperçu et <b>Tester</b> utilisent des valeurs d\'exemple.</div>',
   };
 }
 
@@ -121,6 +121,7 @@ function setProxmoxMode(on) {
   $("proxmox-panel").style.display = on ? "" : "none";
   $("msg-proxmox").classList.toggle("active", on);
   if (on) { renderProxmoxVars(); buildProxmoxHelp(); }
+  updatePreview();
 }
 
 $("msg-proxmox").addEventListener("click", () => setProxmoxMode(!proxmoxMode));
@@ -132,11 +133,6 @@ function detectProxmox() {
   return new Set(hay.match(/\{var:(statut|vmid|nom|duree|taille|datastore|severite)\}/g)).size > 1;
 }
 
-function fillProxmoxSample(text) {
-  return (text||"").replace(/\{var:([a-zA-Z0-9_]+)(?:\|([^}]*))?\}/g,
-    (_, n, def) => (PVE_SAMPLE[n] !== undefined ? PVE_SAMPLE[n] : (def !== undefined ? def : "")));
-}
-
 // ============================================================
 // Aperçu en direct
 // ============================================================
@@ -146,13 +142,16 @@ const champsDe = () => (blocs || []).filter(b => b.champ)
   .map(b => ({ name: b.nom, value_template: b.text, inline: b.inline !== false }));
 
 const estUneImage = (url) => /^https?:\/\/[^{}\s]+$/i.test(url);
-// Une adresse remplie à l'envoi ({var:affiche}) ne peut pas être montrée : on garde sa place.
+// Une image qu'on ne peut pas montrer garde sa place, avec la raison.
+const sansImage = (classe, raison) => `<div class="${classe} bp-image-a-venir">${esc(raison)}</div>`;
 function imageHtml(brut, classe) {
   const url = avecValeurs(brut).trim();
-  if (!url) return "";
-  return estUneImage(url) ? `<img class="${classe}" src="${esc(url)}" alt="">`
-    : `<div class="${classe} bp-image-a-venir">${esc(url)}</div>`;
+  if (!url) return (brut || "").trim() ? sansImage(classe, "Image absente") : "";
+  return estUneImage(url) ? `<img class="${classe}" src="${esc(url)}" alt="">` : sansImage(classe, url);
 }
+$("preview").addEventListener("error", ({ target: img }) => {
+  if (img.tagName === "IMG") img.outerHTML = sansImage(img.className, "Cette image ne s'affiche pas");
+}, true);
 
 function piedHtml() {
   const f = avecValeurs($("f-footer").value);
@@ -248,6 +247,46 @@ function updatePreview() {
     : `Part en enrichi (raison : ${raisonEnrichi()}) : pas de colonnes, chaque champ a son nom puis sa valeur.`;
   montrerReglages(classique);
   direPlis();
+  direValeurs();
+  direTropLong(classique);
+}
+
+// ============================================================
+// Valeurs du dernier vrai envoi : l'aperçu montre un vrai message, pas des {var:…}
+// ============================================================
+let dernierEnvoi = { quand: null, valeurs: {} };
+let valeursMontrees = true;         // false : tu as demandé à voir les {var:…}
+// « de 14:05 », « d'hier 09:12 », « du 22/12 09:12 »
+const quandDit = (s) => { const t = dateCourte(s); return t.startsWith("hier") ? `d'${t}` : `${t.includes("/") ? "du" : "de"} ${t}`; };
+
+function direValeurs() {
+  const utiles = [...form.querySelectorAll("input, textarea")].some(c => c.value.includes("{var:"));
+  const exemple = !dernierEnvoi.quand && proxmoxMode;
+  const valeurs = dernierEnvoi.quand ? dernierEnvoi.valeurs : exemple ? PVE_SAMPLE : null;
+  const voulues = valeursMontrees ? valeurs : null;
+  if (voulues !== _valeursEnvoi) { _valeursEnvoi = voulues; return updatePreview(); }
+  montrer("valeurs-envoi", utiles);
+  montrer("valeurs-changer", !!valeurs);
+  $("valeurs-dit").textContent = !valeurs ? "Se remplira au prochain vrai envoi."
+    : !valeursMontrees ? "Les variables sont montrées telles quelles."
+    : exemple ? "Rempli avec des valeurs d'exemple."
+    : `Rempli avec l'envoi ${quandDit(dernierEnvoi.quand)}.`;
+  $("valeurs-changer").textContent = valeursMontrees ? "Voir les variables" : "Remettre les valeurs";
+}
+$("valeurs-changer").addEventListener("click", () => { valeursMontrees = !valeursMontrees; updatePreview(); });
+
+// Ce que Discord coupera (limites de build_embed et de mise_en_page.py).
+function direTropLong(classique) {
+  const textes = classique
+    ? [["Titre", $("f-title").value, 256], ["Message", $("f-message").value, 4096],
+      ...blocs.filter(b => b.type === "text").flatMap(b => [[`Nom « ${b.nom} »`, b.champ ? b.nom : "", 256],
+        [b.champ ? `Champ « ${avecValeurs(b.nom)} »` : "Texte", b.text, 1024]])]
+    : [["Message entier", ["f-title", "f-message", "f-footer"].map(id => $(id).value)
+      .concat(blocs.filter(b => b.type === "text").flatMap(b => [b.champ ? b.nom : "", b.text])).join(""), 4000]];
+  const trop = textes.map(([nom, brut, max]) => [nom, [...avecValeurs(brut)].length, max]).filter(([, n, max]) => n > max);
+  montrer("apercu-trop-long", trop.length > 0);
+  $("apercu-trop-long").textContent = trop
+    .map(([nom, n, max]) => `${nom} : ${n} caractères, Discord coupe à ${max}.`).join(" ");
 }
 
 // Ce que contient chaque partie repliée, sans l'ouvrir.
@@ -262,7 +301,7 @@ function direPlis() {
 }
 
 // ============================================================
-// Valeurs Home Assistant ({state:…}, {attr:…}, {unit:…}, Jinja). Les {var:…} restent visibles.
+// Valeurs Home Assistant ({state:…}, {attr:…}, {unit:…}, Jinja).
 // ============================================================
 const statusEl = $("resolve-status");
 let resolus = "";        // textes déjà résolus (inutile de redemander si rien n'a changé)
@@ -1010,23 +1049,11 @@ $("btn-test-now").addEventListener("click", (e) => {
   if (!form.checkValidity()) { form.reportValidity(); return; }
   if (!pretAEnvoyer()) return;
   const payload = buildPayload();
-  // En mode Proxmox : remplace les {var:...} par des valeurs d'exemple pour voir le rendu.
-  if (proxmoxMode) {
-    for (const cle of ["title", "message", "footer"]) payload[cle] = payload[cle] && fillProxmoxSample(payload[cle]);
-    payload.fields.forEach(f => {
-      f.name = fillProxmoxSample(f.name);
-      f.value_template = fillProxmoxSample(f.value_template);
-    });
-    (payload.blocks || []).forEach(b => {
-      b.text = fillProxmoxSample(b.text);
-      b.fold = b.fold && fillProxmoxSample(b.fold);
-      b.fold_hint = b.fold_hint && fillProxmoxSample(b.fold_hint);
-    });
-  }
+  payload.valeurs = _valeursEnvoi || {};      // l'essai ressemble à l'aperçu
   const url = NOTIF_ID ? `/notifications/preview?as_id=${NOTIF_ID}` : "/notifications/preview";
   occupe(e.currentTarget, async () => {
     await API.post(url, payload);
-    toast(proxmoxMode ? "Essai envoyé, avec des valeurs d'exemple." : "Essai envoyé sur Discord.");
+    toast(_valeursEnvoi === PVE_SAMPLE ? "Essai envoyé, avec des valeurs d'exemple." : "Essai envoyé sur Discord.");
   });
 });
 
@@ -1213,6 +1240,8 @@ async function boot() {
     chargerAutres();
     API.voir("/notifications/stats", (d) => { $("vie").innerHTML = vieHtml(d[NOTIF_ID]); })
       .catch(() => { /* une ligne en moins */ });
+    API.get(`/notifications/${NOTIF_ID}/valeurs`).then((d) => { dernierEnvoi = d; updatePreview(); })
+      .catch(() => { /* l'aperçu garde les {var:…} */ });
     await loadExisting();
   } else {
     if (matchMedia("(pointer: fine)").matches && location.hash !== "#coller") $("f-title").focus();

@@ -100,10 +100,13 @@ async def importer_tables(tables: dict) -> dict[str, int]:
                 "SELECT id, channel_id, message_id, message_channel_id FROM monitoring_blocks "
                 "WHERE message_id IS NOT NULL")
         }
-        # Les compteurs de chaque notification partent avec elle : remis après l'import
-        # pour celles qui reviennent (même id, même slug).
-        compteurs = [dict(r) for r in await db.execute_fetchall(
-            "SELECT s.*, n.slug FROM notification_stats s JOIN notifications n ON n.id = s.notification_id")]
+        # Les compteurs et les valeurs du dernier envoi partent avec leur notification :
+        # remis après l'import pour celles qui reviennent (même id, même slug).
+        vecu = {
+            table: [dict(r) for r in await db.execute_fetchall(
+                f"SELECT s.*, n.slug FROM {table} s JOIN notifications n ON n.id = s.notification_id")]
+            for table in ("notification_stats", "notification_valeurs")
+        }
         try:
             for table in reversed(EXPORT_TABLES):
                 if table == "settings":
@@ -138,13 +141,12 @@ async def importer_tables(tables: dict) -> dict[str, int]:
                     )
                     count += 1
                 imported[table] = count
-            for c in compteurs:
-                await db.execute(
-                    """
-                    INSERT INTO notification_stats
-                    SELECT id, :envois, :echecs, :clics, :dernier_envoi, :dernier_echec, :dernier_clic
-                    FROM notifications WHERE id = :notification_id AND slug = :slug
-                    """, c)
+            for table, lignes in vecu.items():
+                for ligne in lignes:
+                    cols = [c for c in ligne if c != "slug"]
+                    await db.execute(
+                        f"INSERT INTO {table} ({', '.join(cols)}) SELECT {', '.join(f':{c}' for c in cols)} "
+                        "FROM notifications WHERE id = :notification_id AND slug = :slug", ligne)
             await db.commit()
         except Exception:
             await db.rollback()

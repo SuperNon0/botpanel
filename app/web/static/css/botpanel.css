@@ -680,7 +680,7 @@ form.is-dirty .savebar .dirty-flag { display: inline; }
 .bp-jour + .card-row { border-top: 1px solid var(--line); }
 .bp-ev { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; font-size: 14px; overflow-wrap: anywhere; }
 .bp-heure { flex: none; align-self: flex-start; padding-top: 1px; font-family: var(--f-mono); }
-.bp-souci { color: var(--danger); line-height: 1.5; }
+.bp-souci, .hint.bp-souci { color: var(--danger); line-height: 1.5; }
 .bp-suite { text-align: center; margin-bottom: 14px; }
 .empty-ico { color: var(--line2); }
 .empty-ico svg { width: 34px; height: 34px; }

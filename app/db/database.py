@@ -260,6 +260,18 @@ CREATE TABLE IF NOT EXISTS notification_stats (
 );
 
 -- ==========================================================
+-- VALEURS DU DERNIER VRAI ENVOI
+-- Les {var:...} du dernier envoi reussi de chaque notification (essais et envois sans
+-- valeurs non comptes) : l'apercu de l'editeur, « Tester » et /demande les relisent.
+-- ==========================================================
+CREATE TABLE IF NOT EXISTS notification_valeurs (
+    notification_id INTEGER PRIMARY KEY,
+    vars_json       TEXT NOT NULL,
+    envoye_le       TEXT NOT NULL,
+    FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE CASCADE
+);
+
+-- ==========================================================
 -- CLES API PAR APPAREIL (Passerelle, Home Assistant, Proxmox...)
 -- Seule l'empreinte SHA-256 de la cle est gardee : la cle n'est montree
 -- qu'une fois, a la creation ou a la regeneration.
@@ -362,6 +374,20 @@ WHERE l.kind IN ('send', 'button', 'snooze', 'delete') AND COALESCE(l.source, ''
 GROUP BY n.id
 """
 
+# Une seule fois : les valeurs des messages encore gardees pour leurs boutons (30 jours).
+_REPRISE_VALEURS = """
+INSERT INTO notification_valeurs (notification_id, vars_json, envoye_le)
+SELECT l.notification_id, v.vars_json, l.created_at
+FROM notification_logs l
+JOIN message_vars v ON v.message_id = l.message_id
+JOIN notifications n ON n.id = l.notification_id
+WHERE l.id IN (
+    SELECT MAX(l2.id) FROM notification_logs l2 JOIN message_vars v2 ON v2.message_id = l2.message_id
+    WHERE l2.kind = 'send' AND l2.success = 1 AND COALESCE(l2.source, '') != 'test'
+    GROUP BY l2.notification_id
+)
+"""
+
 
 async def _migrate(db: aiosqlite.Connection) -> None:
     """Migrations douces pour bases pre-refonte (passage block_type fixe -> N blocs libres)."""
@@ -442,13 +468,13 @@ async def init_db() -> None:
         except sqlite3.OperationalError as exc:
             logger.warning("Mode WAL indisponible : %s", exc)
         await db.execute("PRAGMA foreign_keys = ON")
-        cursor = await db.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'notification_stats'")
-        reprendre = await cursor.fetchone() is None
+        cursor = await db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        tables = {r[0] for r in await cursor.fetchall()}
         await db.executescript(SCHEMA)
         await _migrate(db)
-        if reprendre:
-            await db.execute(_REPRISE_STATS)
+        for table, reprise in (("notification_stats", _REPRISE_STATS), ("notification_valeurs", _REPRISE_VALEURS)):
+            if table not in tables:
+                await db.execute(reprise)
         await db.commit()
 
     logger.info("Base SQLite initialisee : %s", db_path)

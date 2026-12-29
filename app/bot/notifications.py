@@ -598,7 +598,8 @@ async def send_notification_object(
     try:
         # Garde les {var:...} pour les boutons (resolues au clic) et pour le Snooze
         # (le re-envoi reprend les memes valeurs au lieu de cases vides).
-        if variables and (notif.snooze_button or any(b.action != "link" for b in notif.buttons)):
+        # Pas pour un essai : cliquer dans l'essai n'agit pas sur le vrai dernier envoi.
+        if variables and src != "test" and (notif.snooze_button or any(b.action != "link" for b in notif.buttons)):
             await store_message_vars(str(message.id), variables)
         await log_repo.add(
             kind="send",
@@ -609,6 +610,7 @@ async def send_notification_object(
             success=True,
             detail=log_detail,
             source=src,
+            valeurs=variables,
         )
     except Exception:  # noqa: BLE001
         logger.exception("Notification '%s' envoyee, mais pas notee dans l'historique", notif.slug)

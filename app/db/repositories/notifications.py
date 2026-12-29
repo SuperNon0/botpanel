@@ -168,6 +168,13 @@ class NotificationRepository:
             )
         return {r["id"]: NotificationStats(**{k: r[k] for k in r.keys() if k != "id"}) for r in rows}
 
+    async def dernier_envoi(self, notif_id: int) -> tuple[Optional[str], dict]:
+        """Date (UTC) et {var:...} du dernier vrai envoi qui en portait ; (None, {}) sinon."""
+        async with get_connection() as db:
+            rows = await db.execute_fetchall(
+                "SELECT vars_json, envoye_le FROM notification_valeurs WHERE notification_id = ?", (notif_id,))
+        return (rows[0]["envoye_le"], json.loads(rows[0]["vars_json"])) if rows else (None, {})
+
     async def delete(self, notif_id: int) -> bool:
         async with get_connection() as db:
             cursor = await db.execute(

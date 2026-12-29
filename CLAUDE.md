@@ -81,7 +81,11 @@ pour toute contribution.
    `HANDLERS` **et** `TITRES_OUTILS`.
    `verifier` (outil `site`) ouvre les pages de `kit.menu` et de `kit.parcours`, FastAPI
    comprises : une page hors de la barre → l'ajouter à `kit.parcours`.
-5. `passerelle.json` (racine) décrit le site à l'agent ; `nouveautes.json` (racine,
+5. **L'IA passe toujours par le hub** : `kit.ia(consigne, texte, schema=…, usage=…)`, dans
+   `asyncio.to_thread` (l'appel bloque jusqu'à 100 s). Jamais de clé Anthropic ni d'appel direct
+   à Claude dans BotPanel. `/demande` (`app/demande.py`) est en **lecture seule** et n'envoie que
+   des noms, puis les valeurs utiles : ne pas y ajouter d'action.
+6. `passerelle.json` (racine) décrit le site à l'agent ; `nouveautes.json` (racine,
    la plus récente d'abord) donne la version : à compléter à chaque version.
 
 ## Design (interface commune de la Passerelle)
